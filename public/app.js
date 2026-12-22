@@ -762,6 +762,66 @@ function options(slug, poolSlugs, must) {
   return shuffle([slug, ...[...picked].slice(0, 3)]);
 }
 
+/* ---------------- Comparar dos países ---------------- */
+
+// Parejas que más confundes, en los dos sentidos: [["chile", "argentina", 5], …]
+function confusedPairs(min = 2) {
+  const n = {};
+  for (const [a, m] of Object.entries(S.confusion)) for (const [b, k] of Object.entries(m)) {
+    if (!BY_SLUG[a] || !BY_SLUG[b]) continue;
+    const key = [a, b].sort().join(">"); n[key] = (n[key] || 0) + k;
+  }
+  return Object.entries(n).filter(([, k]) => k >= min).sort((x, y) => y[1] - x[1]).map(([key, k]) => [...key.split(">"), k]);
+}
+const pairBtn = (a, b, extra = "") => `<button class="chip pair" data-cmp="${a}>${b}">${flag(a)} ${esc(countryName(a))} <span class="muted">y</span> ${flag(b)} ${esc(countryName(b))}${extra}</button>`;
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-cmp]"); if (b) openCompare(...b.dataset.cmp.split(">")); });
+
+function compareGroups(a, b) {
+  const guide = (slug) => DATA[slug].steps.flatMap((st, i) => (/maps and resources/i.test(st.title) ? [] : st.tips.map((t) => ({ ...withMeta(t, slug), main: st === idStep(DATA[slug]) }))));
+  const A = guide(a), B = guide(b);
+  // Pistas donde la guía de uno nombra al otro: casi siempre explican la diferencia
+  const names = (slug) => { const t = (BY_SLUG[slug]?.title || "").toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); return t ? new RegExp(`(?<![a-z])${t}(?![a-z])`, "i") : null; };
+  const cites = (list, other) => { const re = names(other); return re ? list.filter((t) => re.test(t.text.join(" ").replace(/\]\([^)]*\)/g, "]"))) : []; };
+  const order = (l) => l.sort((x, y) => (y.main - x.main) || (!!y.img - !!x.img)).slice(0, 8);
+  const groups = [{ id: "dif", icon: "🔀", name: "Diferencias", a: order(cites(A, b)), b: order(cites(B, a)) }];
+  for (const c of CATS.filter((c) => c.re)) groups.push({ id: c.id, icon: c.icon, name: c.name, a: order(A.filter((t) => t.cats.includes(c.id) && t.img)), b: order(B.filter((t) => t.cats.includes(c.id) && t.img)) });
+  // Primero lo que se puede comparar de verdad (hay de los dos); lo que solo tiene uno va al final
+  return groups.filter((g) => (g.id === "dif" ? g.a.length + g.b.length : g.a.length || g.b.length)).sort((x, y) => (y.id === "dif") - (x.id === "dif") || !!(y.a.length && y.b.length) - !!(x.a.length && x.b.length));
+}
+async function openCompare(a, b) {
+  if (document.querySelector(".cmp")) return;
+  const box = document.createElement("div");
+  box.className = "lightbox cmp";
+  box.innerHTML = `<div class="cmphead"><button class="x" aria-label="Cerrar">✕</button><b>Comparar</b></div><div class="loading">Cargando…</div>`;
+  box.querySelector(".x").onclick = () => box.remove();
+  document.body.appendChild(box);
+  try { await Promise.all([loadCountry(a), loadCountry(b)]); }
+  catch { if (box.isConnected) box.querySelector(".loading").textContent = navigator.onLine ? "No se pudieron cargar los dos países. Prueba en un rato." : "Sin conexión: uno de los dos países aún no está en el móvil."; return; }
+  if (!box.isConnected) return;
+  const groups = compareGroups(a, b);
+  const body = document.createElement("div");
+  body.className = "cmpwrap";
+  box.querySelector(".loading").replaceWith(body);
+  if (!groups.length) { body.innerHTML = `<div class="loading">No hay pistas de los dos para comparar.</div>`; return; }
+  const col = (g, side, slug) => g[side].length ? g[side].map((t) => `<div class="cmptip">${t.img ? `<div class="clue" data-zoom>${imgHTML(t.img)}</div>` : ""}<div class="cmptext">${tipTextHTML(t)}</div></div>`).join("")
+    : `<p class="small muted">La guía de ${esc(countryName(slug))} no dice nada de esto.</p>`;
+  const draw = (id) => {
+    const g = groups.find((x) => x.id === id);
+    body.innerHTML = `<div class="chips cmpcats">${groups.map((x) => `<button class="chip ${x === g ? "on" : ""}" data-g="${x.id}">${x.icon} ${esc(x.name)}</button>`).join("")}</div>
+      <div class="cmpscroll"><div class="cmpgrid">
+        ${[["a", a], ["b", b]].map(([k, slug]) => `<div class="cmpname">${flag(slug)} ${esc(countryName(slug))}</div>`).join("")}
+        <div class="cmpcol">${col(g, "a", a)}</div><div class="cmpcol">${col(g, "b", b)}</div></div>
+        <p class="small muted">Toca un texto para leerlo entero y una foto para ampliarla. Contenido de Plonk It, CC BY-NC-SA 4.0.</p></div>
+      ${session ? "" : `<div class="cmpfoot"><button class="btn" id="cmpgo">🎯 Practicar los dos</button></div>`}`;
+    body.querySelectorAll("[data-g]").forEach((x) => (x.onclick = () => draw(x.dataset.g)));
+    const on = body.querySelector(".cmpcats .on"); on.parentElement.scrollLeft = on.offsetLeft - 60;
+    body.querySelectorAll(".cmptext").forEach((x) => (x.onclick = (e) => { if (!e.target.closest(".linkbtn")) x.classList.toggle("open"); }));
+    if (!session) $("#cmpgo", body).onclick = () => { box.remove(); startCountryPractice([a, b]); };
+    fillTranslations(body);
+  };
+  draw(groups[0].id);
+}
+
 /* ---------------- Sesiones ---------------- */
 
 let session = null;
@@ -986,12 +1046,12 @@ function endSession(paused, popped) {
     }
     // Confusiones de esta ronda
     const pairs = Object.entries(s.conf || {}).sort((a, b) => b[1] - a[1]).slice(0, 2)
-      .map(([k]) => k.split(">").map((x) => esc(countryName(x))).join(" ↔ "));
+      .map(([k]) => pairBtn(...k.split(">")));
     const first = s.mode === "practice" ? `<div class="stat"><b>${s.firstRight}/${s.shownFirst || s.goal}</b><span>a la primera</span></div>` : `<div class="stat"><b>${s.right}</b><span>aciertos</span></div>`;
     app.innerHTML = `
       <h1>${paused ? "Sesión en pausa" : s.mode === "daily" ? "Sesión terminada" : "Práctica terminada"}</h1>
       <div class="stats">${first}<div class="stat"><b>${s.wrong}</b><span>fallos</span></div></div>
-      ${pairs.length ? `<div class="panel small">Te has liado con: <b>${pairs.join("</b> · <b>")}</b></div>` : ""}
+      ${pairs.length ? `<div class="panel"><div class="small muted" style="margin-bottom:8px">Te has liado con estos. Tócalos para ver en qué se diferencian:</div><div class="chips wrap">${pairs.join("")}</div></div>` : ""}
       ${paused ? `<button class="btn" id="cont">▶ Continuar</button><div style="height:10px"></div>` : ""}
       ${s.mode === "practice" && !paused ? `<div class="row"><button class="btn" id="again">Otra ronda</button><button class="btn ghost" id="mode">Cambiar modo</button></div><div style="height:10px"></div>` : ""}
       <button class="btn ghost" id="home">${s.mode === "daily" ? "Volver al inicio" : "Volver"}</button>`;
@@ -1010,7 +1070,7 @@ function goBack() { if (nav.d > 0) history.back(); else go("home"); }
 window.addEventListener("popstate", (e) => {
   if (skipPop) { skipPop--; if (e.state && e.state.tab) nav = e.state; return; }
   const stay = () => { skipPop++; history.forward(); };
-  const box = document.querySelector(".lightbox");
+  const box = [...document.querySelectorAll(".lightbox")].pop(); // la de encima: la foto antes que la comparación
   if (box) { box.remove(); return stay(); }
   if (session && session.done && !confirm(QUIT_MSG)) return stay();
   scrollPos[nav.tab] = window.scrollY;
@@ -1203,6 +1263,7 @@ function answer(item, tip, isLoc, chosen) {
       </div>
       <button class="whybtn" id="why">${correct ? "Ver por qué ▾" : "Ocultar explicación ▴"}</button>
       <div class="sheet-body">
+        ${correct ? "" : `<button class="btn ghost small cmpbtn" data-cmp="${tip.slug}>${esc(chosen)}">🔀 ${esc(countryName(tip.slug))} o ${esc(countryName(chosen))}: ver las diferencias</button>`}
         ${catsHTML(tip)}
         ${tipTextHTML(tip)}
         ${tip.img && isLoc ? `<div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
@@ -1308,6 +1369,7 @@ function renderPractice() {
   const level = S.settings.level;
   const snap = getSnapshot();
   const lp = S.settings.lastPractice;
+  const pairs = confusedPairs().slice(0, 4);
   const lpLabel = lp ? (lp.countries ? lp.countries.filter((x) => BY_SLUG[x]).map(countryName).join(", ") : `${CATS.find((c) => c.id === lp.catId)?.name} · ${LEVELS[lp.level]?.name}`) : "";
   app.innerHTML = `
     <h1>Practicar</h1>
@@ -1320,6 +1382,7 @@ function renderPractice() {
     <h3>Por país</h3>
     <button class="mode wide" id="pickc"><span>🌍</span>Elegir uno o varios países…</button>
     ${(S.settings.recent || []).length ? `<div class="chips recent">${S.settings.recent.filter((x) => BY_SLUG[x]).map((x) => `<button class="chip" data-rc="${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>` : ""}
+    ${pairs.length ? `<h3>Los que más confundes</h3><div class="chips wrap">${pairs.map(([a, b, n]) => pairBtn(a, b, ` <span class="muted">· ${n} fallos</span>`)).join("")}</div>` : ""}
     <h3>Por tipo de pista</h3>
     <div class="modes">${CATS.map((c) => `<button class="mode" data-c="${c.id}"><span>${c.icon}</span>${esc(c.name)}</button>`).join("")}</div>`;
   $("#pickc").onclick = () => go("pick");
@@ -1411,7 +1474,8 @@ async function renderCountry(slug) {
     <div class="guidebar"><button class="x" id="b" aria-label="Volver">←</button><b>${flag(slug)} ${esc(countryName(slug))}</b>
       <span class="chips">${d.steps.map((st, i) => `<button class="chip" data-go="${i}">${esc(stepTitle(st.title))}</button>`).join("")}</span></div>
     <button class="btn" id="pc">🎯 Practicar ${esc(countryName(slug))}</button>
-    <div style="height:10px"></div>
+    <div class="small muted" style="margin:12px 0 6px">¿En qué se diferencia de…?</div>
+    <div class="chips wrap" style="margin-bottom:12px">${lookalikes(slug, 4).map((x) => `<button class="chip" data-cmp="${slug}>${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>
     ${unlocked
       ? `<div class="panel small"><div class="progress" style="margin-bottom:6px"><i style="width:${p.pct * 100}%"></i></div>${p.seen}/${p.total} pistas vistas · ${p.mastered} dominadas</div>`
       : `<button class="btn ghost" id="unl">🔓 Añadir al repaso diario</button>`}

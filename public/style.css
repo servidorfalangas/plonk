@@ -292,3 +292,25 @@ html.light .inst p.small:not(.muted) b { color: #000; }
 /* Pantallas bajas (iPhone SE y similares) */
 @media (max-height: 620px) { .opt { min-height: 52px; padding: 8px; } .cardscreen .media, .cardscreen .sv { min-height: 140px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Comparar dos países: a pantalla completa, un país por columna */
+.chips.wrap { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip.pair { padding: 8px 14px; font-size: .9rem; }
+.cmpbtn { width: 100%; margin: 10px 0 4px; }
+.lightbox.cmp { background: var(--bg); padding: 0; gap: 0; z-index: 40; color: var(--text); }
+.cmphead { display: flex; align-items: center; gap: 10px; padding: calc(8px + var(--safe-t)) 14px 6px; font-size: 1.1rem; }
+.cmphead .x { min-width: 44px; min-height: 44px; }
+.cmpwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 900px; margin: 0 auto; }
+.cmpcats { display: flex; gap: 6px; overflow-x: auto; padding: 2px 14px 10px; flex: none; scrollbar-width: none; }
+.cmpcats .on { background: var(--accent); color: #1a1406; border-color: var(--accent); font-weight: 700; }
+.cmpscroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px calc(16px + var(--ins) + var(--safe-b)); }
+.cmpgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; }
+.cmpname { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 8px 0; font-weight: 700; }
+.cmptip { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 10px; }
+.cmptip .clue { border-radius: 0; min-height: 90px; }
+.cmptext { padding: 8px 10px; font-size: .86rem; line-height: 1.4; max-height: 8.6em; overflow: hidden; position: relative; cursor: pointer; }
+.cmptext::after { content: ""; position: absolute; inset: auto 0 0; height: 2.6em; background: linear-gradient(transparent, var(--card)); }
+.cmptext.open { max-height: none; } .cmptext.open::after { display: none; }
+.cmptext p { margin: 0 0 6px; } .cmptext ul { margin: 0 0 6px; padding-left: 16px; }
+.cmpfoot { flex: none; padding: 10px 14px calc(12px + var(--ins) + var(--safe-b)); border-top: 1px solid var(--line); }
+.cmpfoot + *, .cmpscroll:has(+ .cmpfoot) { padding-bottom: 16px; }

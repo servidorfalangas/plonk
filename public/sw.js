@@ -1,5 +1,5 @@
-const VERSION = "plonk-v12";
-const SHELL = ["/", "/style.css?v=12", "/app.js?v=12", "/manifest.webmanifest", "/icon.svg", "/icon-180.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
+const VERSION = "plonk-v13";
+const SHELL = ["/", "/style.css?v=13", "/app.js?v=13", "/manifest.webmanifest", "/icon.svg", "/icon-180.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 
 self.addEventListener("install", (e) => {
   // cache: "reload" para no guardar una copia vieja de la caché del navegador

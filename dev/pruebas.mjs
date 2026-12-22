@@ -232,6 +232,39 @@ console.log("Guardar todas las fotos y Street View que no carga");
   await p.ctx.close();
 }
 
+console.log("Comparar dos países");
+for (const n of ["android", "estrecho"]) {
+  const p = await abrir(n, { estado: { v: 1, unlocked: ["spain", "japan", "italy"], cards: {}, introduced: {}, confusion: { spain: { portugal: 3 }, portugal: { spain: 2 }, japan: { "south-korea": 1 } } } });
+  await inicio(p); await p.click("#tabs [data-tab=practice]"); await p.waitForSelector("[data-cmp]");
+  ok((await p.locator("[data-cmp]").count()) === 1 && (await p.textContent("[data-cmp]")).includes("5 fallos"), "Practicar enseña con cuáles te lías (suma los dos sentidos)", (await p.textContent("[data-cmp]")).trim());
+  await foto(p, "15-los-que-confundes"); await p.click("[data-cmp]"); await p.waitForSelector(".cmptip");
+  await foto(p, "16-comparar");
+  const g = await p.evaluate(() => [...document.querySelectorAll(".cmpcats .chip")].map((b) => b.textContent.trim()));
+  ok(g.some((x) => x.includes("Bolardos")), "compara por tipo de pista", g.join(", "));
+  await p.evaluate(() => [...document.querySelectorAll(".cmpcats .chip")].find((b) => b.textContent.includes("Bolardos")).click()); await p.waitForTimeout(300);
+  const cols = await p.evaluate(() => [...document.querySelectorAll(".cmpcol")].map((c) => [c.getBoundingClientRect().width | 0, c.querySelectorAll(".cmptip").length, new Set([...c.querySelectorAll("[data-tr]")].map((t) => t.dataset.tr.split("/")[0])).size]));
+  ok(cols.length === 2 && Math.abs(cols[0][0] - cols[1][0]) < 2 && cols.every((c) => c[1] > 0 && c[2] === 1), "un país en cada columna", JSON.stringify(cols));
+  ok((await desborda(p)) <= 0 && await p.evaluate(() => document.querySelector(".cmpscroll").scrollWidth <= document.querySelector(".cmpscroll").clientWidth), "no se desplaza de lado"); await foto(p, "17-comparar-bolardos");
+  await p.click(".cmptext"); ok(await p.evaluate(() => document.querySelector(".cmptext").classList.contains("open")), "tocar un texto lo abre entero");
+  await p.click(".cmptip [data-zoom] img"); await p.waitForSelector(".lbimg"); await p.goBack(); await p.waitForTimeout(150);
+  ok(!(await p.$(".lbimg")) && !!(await p.$(".cmp")), "«atrás» cierra primero la foto"); await p.goBack(); await p.waitForTimeout(150);
+  ok(!(await p.$(".cmp")) && (await pestana(p)) === "practice", "y luego la comparación, sin salir de Practicar");
+  const dif = await p.evaluate(() => { // la guía de uno que nombra al otro va delante; el nombre dentro de un enlace no cuenta
+    const t = DATA.spain.steps[1].tips; t[0].text = ["Unlike Portugal, the bollards have no reflector."]; t[1].text = ["See [here](https://x.com/Portugal)."]; t[2].text = ["Portuguese is not spoken."];
+    const g = compareGroups("portugal", "spain")[0]; return [g.id, g.b.map((x) => x.id).join()]; });
+  ok(dif[0] === "dif" && dif[1] === "re-0", "primero, lo que la guía dice de las diferencias entre los dos", dif.join(" "));
+  await p.click("[data-cmp]"); await p.click("#cmpgo"); await p.waitForSelector(".opt:enabled", { timeout: 60000 });
+  ok(await p.evaluate(() => session.countries.join() === "portugal,spain"), "«Practicar los dos» empieza la ronda");
+  const mal = await p.evaluate(() => [...document.querySelectorAll(".opt")].find((b) => b.dataset.s !== session.current.key.split("/")[0]).dataset.s);
+  await p.click(`.opt[data-s="${mal}"]`); await p.waitForSelector(".cmpbtn"); await foto(p, "18-fallo"); await p.click(".cmpbtn"); await p.waitForSelector(".cmptip, .cmp .loading");
+  ok(!(await p.$("#cmpgo")), "a mitad de una ronda no ofrece empezar otra"); await p.goBack(); await p.waitForTimeout(150);
+  ok(await p.evaluate(() => !!session && !document.querySelector(".cmp")), "al cerrar sigue la ronda donde estaba"); await p.click("#next:enabled"); await p.waitForSelector(".opt, #ok, h1");
+  await p.evaluate(() => { session.goal = 1; session.shown = 1; session.retryQueue = []; session.current = null; nextItem(); }); await p.waitForSelector("h1"); await foto(p, "19-final");
+  ok((await p.locator("[data-cmp]").count()) === 1, "al terminar la ronda también se puede comparar");
+  ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
+  await p.ctx.close();
+}
+
 console.log("Insignia de Netlify");
 {
   const p = await abrir("android"); await inicio(p);
