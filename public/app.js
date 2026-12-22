@@ -259,6 +259,7 @@ async function loadCountryLocal(slug) {
   return null;
 }
 const refreshing = new Set();
+const downloading = {};
 async function loadCountry(slug) {
   const local = await loadCountryLocal(slug);
   if (local) {
@@ -270,7 +271,11 @@ async function loadCountry(slug) {
     return local;
   }
   userWaiting++;
-  try { return (DATA[slug] = await downloadCountry(slug)); }
+  try {
+    // Si ya se está descargando (p. ej. por detrás), se espera a esa misma descarga
+    downloading[slug] = downloading[slug] || downloadCountry(slug).finally(() => delete downloading[slug]);
+    return (DATA[slug] = await downloading[slug]);
+  }
   finally { userWaiting--; }
 }
 async function downloadCountry(slug) {
@@ -939,7 +944,7 @@ function beginSession(s) {
   session = Object.assign({ done: 0, right: 0, wrong: 0, firstRight: 0, shown: 0, retryQueue: [], total: s.queue.length }, s);
   delete session.t;
   document.body.classList.add("in-session");
-  try { history.pushState({ s: 1 }, ""); } catch {}
+  if (!nav.s) hist("pushState", { s: 1, tab: currentTab === "pick" ? "practice" : currentTab, d: nav.d + 1, prev: nav.tab, pp: nav.prev, arg: nav.arg });
   prefetchSessionLocations();
   nextItem();
 }
@@ -956,13 +961,15 @@ function prefetchSessionLocations() {
   }
 }
 
+const QUIT_MSG = "¿Salir? Lo que has respondido ya está guardado y podrás continuar luego.";
 function quitSession() {
   if (!session) return;
-  if (session.done && !confirm("¿Salir? Lo que has respondido ya está guardado y podrás continuar luego.")) return;
+  if (session.done && !confirm(QUIT_MSG)) return;
   endSession(true);
 }
-function endSession(paused) {
-  document.body.classList.remove("in-session", "answered");
+// popped: se ha salido con el "atrás" del móvil, así que el historial ya está en la pantalla de antes
+function endSession(paused, popped) {
+  document.body.classList.remove("in-session", "answered", "fija");
   const s = session;
   if (paused && s && s.done) saveSnapshot(); else clearSnapshot();
   session = null;
@@ -988,17 +995,24 @@ function endSession(paused) {
     if ($("#again")) $("#again").onclick = () => (s.countries ? startCountryPractice(s.countries) : startPractice(s.catId, s.level));
     if ($("#mode")) $("#mode").onclick = () => go("practice");
     $("#home").onclick = () => go(s.mode === "daily" ? "home" : "practice");
-  } else go(currentTab === "practice" || currentTab === "pick" ? "practice" : "home");
+  } else if (popped) show(nav.tab, nav.arg, true);
+  else go(nav.prev && nav.prev !== "home" ? nav.prev : currentTab === "practice" || currentTab === "pick" ? "practice" : "home", nav.prev === "country" ? nav.arg : undefined);
   prefetchAll();
+  prepareOffline();
 }
 
-// Gesto/botón "atrás" del móvil: no sale de la app
-window.addEventListener("popstate", () => {
-  if (document.querySelector(".lightbox")) { document.querySelector(".lightbox").remove(); history.pushState({}, ""); return; }
-  if (session) { history.pushState({ s: 1 }, ""); quitSession(); return; }
-  if (currentTab === "country") return go("countries");
-  if (currentTab === "pick") return go("practice");
-  if (currentTab !== "home") return go("home");
+// Botón o gesto "atrás" del móvil (y las flechas ← de la app, que hacen lo mismo)
+function goBack() { if (nav.d > 0) history.back(); else go("home"); }
+window.addEventListener("popstate", (e) => {
+  if (skipPop) { skipPop--; if (e.state && e.state.tab) nav = e.state; return; }
+  const stay = () => { skipPop++; history.forward(); };
+  const box = document.querySelector(".lightbox");
+  if (box) { box.remove(); return stay(); }
+  if (session && session.done && !confirm(QUIT_MSG)) return stay();
+  scrollPos[nav.tab] = window.scrollY;
+  nav = e.state && e.state.tab ? e.state : { tab: "home", d: 0 };
+  if (session) return endSession(true, true);
+  show(nav.tab, nav.arg, true);
 });
 
 function requeue(item, gap) {
@@ -1010,6 +1024,7 @@ function requeue(item, gap) {
 
 async function nextItem() {
   if (!session) return;
+  document.body.classList.remove("fija");
   window.scrollTo(0, 0);
   // Práctica: 20 tarjetas y después, aparte, el repaso de las falladas
   if (session.goal && (session.shown >= session.goal || !session.queue.length) && !session.inRetry) {
@@ -1021,7 +1036,11 @@ async function nextItem() {
   if (!item) return endSession();
   saveSnapshot();
   prefetchSessionLocations();
-  if (item.type === "intro") return showIntro(item);
+  if (item.type === "intro") {
+    const t = !navigator.onLine && findTip(item.key);
+    if (t && t.img && !(await imgCached(t.img))) return nextItem(); // sin conexión y sin la foto: otro día
+    return session && showIntro(item);
+  }
   const tipKey = item.key.replace(/\|[pl]$/, "");
   const tip = findTip(tipKey);
   if (!tip) {
@@ -1033,7 +1052,9 @@ async function nextItem() {
   bindQuit();
   const loc = tip.links.length && navigator.onLine ? await pickLocation(tip, lastLink[tip.key], item.retry) : null;
   if (!session) return;
-  if (!loc && (item.locOnly || !tip.img)) {
+  const noPhoto = !loc && !(tip.img && (navigator.onLine || (await imgCached(tip.img))));
+  if (!session) return;
+  if (!loc && (item.locOnly || noPhoto)) {
     if (item.type === "card" && S.cards[item.key]) {
       if (tip.links.length && tip.links.every((l) => RES[l] === false)) S.hidden[tip.key] = 1; // ya no tiene ubicaciones
       else S.cards[item.key].due = Date.now() + 3600e3; // sin conexión: más tarde
@@ -1094,6 +1115,7 @@ function showCard(item, tip, loc) {
     <div class="media">${loc ? svHTML(loc) : `<div class="clue loading-img">${imgHTML(tip.img)}</div>`}</div>
     <div class="opts">${opts.map((s) => `<button class="opt" data-s="${s}" ${loc ? "" : "disabled"}><span class="f">${flag(s)}</span><span class="n">${esc(countryName(s))}</span></button>`).join("")}</div>
     </div><div id="back"></div>`;
+  document.body.classList.add("fija"); // la tarjeta cabe entera: sin desplazamiento
   bindQuit();
   if (!loc) {
     // No dejar responder hasta ver la foto
@@ -1178,24 +1200,37 @@ function answer(item, tip, isLoc, chosen) {
 /* ---------------- Pantallas ---------------- */
 
 let currentTab = "home";
+/* Historial: cada pantalla es una entrada con su profundidad (Inicio = 0), para que el botón o
+   gesto "atrás" vuelva a la pantalla anterior y, desde Inicio, salga de la app a la primera. */
+let nav = { tab: "home", d: 0 };
+let skipPop = 0;
+const scrollPos = {};
+function hist(how, st) { nav = st; try { history[how](st, ""); } catch {} }
 function go(tab, arg) {
-  if (tab !== currentTab || arg) { try { history.pushState({ tab }, ""); } catch {} }
+  scrollPos[nav.tab] = window.scrollY;
+  if (tab === "home" && nav.d > 0) { const n = nav.d; nav = { tab: "home", d: 0 }; skipPop++; history.go(-n); }
+  else if (tab === nav.prev && (!arg || arg === nav.arg)) { nav = { tab, d: nav.d - 1, prev: nav.pp }; skipPop++; history.back(); return show(tab, arg, true); }
+  else if (nav.d === 0 && tab !== "home" || (tab === "country" || tab === "pick") && nav.tab !== tab && !nav.s)
+    hist("pushState", { tab, arg, d: nav.d + 1, prev: nav.tab, pp: nav.prev });
+  else hist("replaceState", { tab, arg, d: nav.d, prev: nav.prev, pp: nav.pp });
+  return show(tab, arg);
+}
+async function show(tab, arg, back) {
   currentTab = tab;
   if (trObserver) { trObserver.disconnect(); trObserver = null; }
+  document.body.classList.remove("fija");
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab || (tab === "country" && b.dataset.tab === "countries") || (tab === "pick" && b.dataset.tab === "practice")));
   window.scrollTo(0, 0);
-  if (tab === "home") renderHome();
-  else if (tab === "practice") renderPractice();
-  else if (tab === "countries") renderCountries();
-  else if (tab === "country") renderCountry(arg);
-  else if (tab === "settings") renderSettings();
-  else if (tab === "pick") renderPick();
+  const screens = { home: renderHome, practice: renderPractice, countries: renderCountries, country: renderCountry, settings: renderSettings, pick: renderPick };
+  await screens[tab](arg);
+  // Al volver a una lista larga, se queda por donde ibas
+  if (back && currentTab === tab && !session) window.scrollTo(0, scrollPos[tab] || 0);
 }
 document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => { if (!session && !starting) go(b.dataset.tab); }));
 
 async function renderHome() {
   rollDay();
-  for (const s of S.unlocked) await loadCountryLocal(s);
+  await Promise.all(S.unlocked.map(loadCountryLocal));
   if (currentTab !== "home") return;
   const due = dueCards().length;
   const fresh = Math.min(newLeftToday(), newTipsAvailable(999).length || (S.unlocked.some((s) => !DATA[s]) ? newLeftToday() : 0));
@@ -1221,7 +1256,9 @@ async function renderHome() {
     </div>
     <div class="clist">${shown.map(countryItem).join("")}</div>
     ${S.unlocked.length > shown.length ? `<p class="small muted">…y ${S.unlocked.length - shown.length} más en la pestaña Países.</p>` : ""}
+    <div id="install" style="margin-top:14px">${installHTML(false)}</div>
     <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google.</p>`;
+  bindInstall();
   $("#start").onclick = () => { if (snap && snap.mode === "daily") clearSnapshot(); startDaily(); };
   if ($("#cont")) $("#cont").onclick = resumeSnapshot;
   bindCountryItems();
@@ -1264,7 +1301,7 @@ function renderPick() {
       <span class="flag">${flag(x)}</span><span class="info"><b>${esc(countryName(x))}</b></span>
       <input type="checkbox" value="${x}" ${pickSel.includes(x) ? "checked" : ""}></label>`).join("")}</div>
     <div class="sticky"><button class="btn" id="go" ${pickSel.length ? "" : "disabled"}>Practicar${pickSel.length ? ` (${pickSel.length})` : ""}</button></div>`;
-  $("#b").onclick = () => go("practice");
+  $("#b").onclick = goBack;
   const norm = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   $("#q").oninput = (e) => {
     const q = norm(e.target.value.trim());
@@ -1296,7 +1333,7 @@ function bindCountryItems() {
 }
 
 async function renderCountries() {
-  for (const s of S.unlocked) await loadCountryLocal(s);
+  await Promise.all(S.unlocked.map(loadCountryLocal));
   if (currentTab !== "countries") return;
   const order = unlockOrder();
   const unl = order.filter((s) => S.unlocked.includes(s));
@@ -1325,7 +1362,7 @@ async function renderCountry(slug) {
   catch (e) {
     if (my !== guideReq) return;
     app.innerHTML = `<div class="panel">No se pudo cargar ${esc(countryName(slug))}. ${navigator.onLine ? "Inténtalo de nuevo en un rato." : "Parece que no tienes conexión."}</div><button class="btn ghost" id="b">Volver</button>`;
-    $("#b").onclick = () => go("countries"); return;
+    $("#b").onclick = goBack; return;
   }
   if (currentTab !== "country" || my !== guideReq) return;
   const unlocked = S.unlocked.includes(slug);
@@ -1352,7 +1389,7 @@ async function renderCountry(slug) {
     sec.scrollIntoView({ block: "start" });
     setTimeout(() => sec.scrollIntoView({ block: "start" }), 400);
   }));
-  $("#b").onclick = () => go("countries");
+  $("#b").onclick = goBack;
   $("#pc").onclick = () => startCountryPractice([slug]);
   const u = $("#unl");
   if (u) u.onclick = async () => { await unlock(slug); go("country", slug); };
@@ -1369,10 +1406,12 @@ function stepTitle(t) {
 
 async function renderSettings() {
   let cached = 0;
-  for (const s of unlockOrder()) if (await loadCountryLocal(s)) cached++;
+  cached = (await Promise.all(unlockOrder().map(loadCountryLocal))).filter(Boolean).length;
+  const ready = await offlineReady();
   if (currentTab !== "settings") return;
   app.innerHTML = `
     <h1>Ajustes</h1>
+    <div id="install">${installHTML(true)}</div>
     <div class="panel">
       <label class="set">Pistas nuevas al día
         <select id="npd">${[5, 10, 15, 20, 30, 50].map((n) => `<option ${n === S.settings.newPerDay ? "selected" : ""}>${n}</option>`).join("")}</select>
@@ -1388,7 +1427,7 @@ async function renderSettings() {
       </label>
     </div>
     <h2>Datos sin conexión</h2>
-    <p class="small muted">Países descargados: ${cached}/${COUNTRIES.length}. Se descargan solos poco a poco mientras usas la app.</p>
+    <p class="small muted">Países descargados: ${cached}/${COUNTRIES.length}. Se descargan solos poco a poco mientras usas la app.<br>Fotos de las próximas tarjetas listas sin conexión: ${ready.n}/${ready.total}. Las panorámicas de Street View sí necesitan internet; sin él se pregunta con la foto.</p>
     ${cached < COUNTRIES.length ? `<button class="btn ghost small" id="dl">Descargar todos ahora</button>` : ""}
     <h2>Copia de seguridad</h2>
     <p class="small muted">El progreso se guarda solo en este móvil. Exporta una copia de vez en cuando por si borras los datos del navegador.</p>
@@ -1407,6 +1446,7 @@ async function renderSettings() {
       <button class="btn ghost small" id="reset" style="color:var(--bad)">Borrar progreso</button>
     </div>
     <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google Street View. Traducción automática.</p>`;
+  bindInstall();
   $("#npd").onchange = (e) => { S.settings.newPerDay = +e.target.value; save(); toast("Guardado"); };
   $("#orig").onchange = (e) => { S.settings.original = e.target.checked; save(); toast("Guardado"); };
   $("#theme").onchange = (e) => { S.settings.theme = e.target.value; save(); applyLook(); };
@@ -1420,12 +1460,21 @@ async function renderSettings() {
     toast("Listo");
     go("settings");
   };
-  $("#exp").onclick = () => {
+  $("#exp").onclick = async () => {
+    const name = `plonk-progreso-${today()}.json`;
     const blob = new Blob([JSON.stringify(S)], { type: "application/json" });
+    // En la app de iPhone no hay descargas normales: se usa el menú Compartir (Guardar en Archivos)
+    if (IOS && navigator.canShare) {
+      const file = new File([blob], name, { type: "application/json" });
+      if (navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
+      }
+    }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `plonk-progreso-${today()}.json`;
+    a.download = name;
     a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   };
   $("#imp").onclick = () => $("#file").click();
   $("#file").onchange = async (e) => {
@@ -1438,6 +1487,7 @@ async function renderSettings() {
       if (!confirm("¿Sustituir tu progreso actual por el de la copia?")) return;
       localStorage.setItem(STORE_KEY, JSON.stringify(s));
       S = loadState(); save();
+      clearSnapshot(); applyLook();
       await initUnlocked();
       toast("Progreso importado");
       go("home");
@@ -1456,10 +1506,100 @@ async function renderSettings() {
   $("#reset").onclick = async () => {
     if (!confirm("¿Seguro? Se borrará todo tu progreso de este móvil.")) return;
     S = defaultState(); save();
+    clearSnapshot(); applyLook();
     await initUnlocked();
     toast("Progreso borrado");
     go("home");
   };
+}
+
+/* ---------------- Aplicación en el móvil ---------------- */
+
+const INSTALLED = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let installEvent = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installEvent = e;
+  if (!session && (currentTab === "home" || currentTab === "settings") && $("#install")) $("#install").innerHTML = installHTML(currentTab === "settings"), bindInstall();
+});
+window.addEventListener("appinstalled", () => { installEvent = null; if ($("#install")) $("#install").innerHTML = ""; toast("Instalada: ya la tienes en la pantalla de inicio"); });
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+function installHTML(full) {
+  if (INSTALLED || (!full && lsGet("plonk_noinstall"))) return "";
+  const hasData = Object.keys(S.cards).length > 0;
+  const how = installEvent ? `<button class="btn" id="doinst">📲 Instalar</button>`
+    : IOS ? `<p class="small">En Safari: botón <b>Compartir</b> → <b>Añadir a pantalla de inicio</b>.</p>${hasData ? `<p class="small muted">En iPhone la app instalada empieza de cero: antes usa <b>Exportar</b> en Ajustes y, ya dentro de la app nueva, <b>Importar</b>.</p>` : ""}`
+    : `<p class="small">En Chrome: menú <b>⋮</b> → <b>Añadir a pantalla de inicio</b> → <b>Instalar</b>.</p>`;
+  return `<div class="panel inst"><b>Ponla como app en el móvil</b>
+    <p class="small muted">A pantalla completa, con su icono y con el repaso de hoy listo sin conexión.</p>${how}
+    ${full ? "" : `<button class="linkbtn" id="noinst">Ahora no</button>`}</div>`;
+}
+function bindInstall() {
+  if ($("#doinst")) $("#doinst").onclick = async () => { const ev = installEvent; installEvent = null; if (!ev) return; try { await ev.prompt(); } catch {} };
+  if ($("#noinst")) $("#noinst").onclick = () => { lsSet("plonk_noinstall", "1"); $("#install").innerHTML = ""; };
+}
+
+// La insignia que Netlify pone abajo en las webs gratuitas: solo se le deja hueco si de verdad está
+function watchBadge() {
+  const root = document.documentElement;
+  const set = (on) => { root.classList.toggle("sin-insignia", !on); };
+  if (lsGet("plonk_insignia") === "0") set(false);
+  const mine = (el) => /^(SCRIPT|STYLE|LINK|META|TITLE|NOSCRIPT|HEAD|BODY)$/.test(el.tagName) || el.id === "app" || el.id === "tabs" || el.id === "toast" || el.classList.contains("lightbox");
+  const isBadge = (el) => {
+    if (mine(el)) return false;
+    if (/netlify/i.test(el.outerHTML.slice(0, 2000))) return true;
+    const b = el.getBoundingClientRect();
+    return b.height > 0 && b.height < 140 && b.bottom > innerHeight - 140 && getComputedStyle(el).position === "fixed";
+  };
+  const look = (sure) => {
+    const on = [...document.body.children, ...root.children].some(isBadge);
+    if (on) { set(true); lsSet("plonk_insignia", "1"); }
+    else if (sure) { set(false); lsSet("plonk_insignia", "0"); }
+  };
+  new MutationObserver(() => look(false)).observe(document.body, { childList: true });
+  new MutationObserver(() => look(false)).observe(root, { childList: true });
+  look(false);
+  setTimeout(() => { if (navigator.onLine) look(true); }, 5000);
+}
+
+/* Deja preparadas sin conexión las tarjetas de hoy y de mañana: fotos y traducciones */
+const imgURL = (path) => "/pimg/" + path.replace(/^\/images\//, "").split("/").map(encodeURIComponent).join("/");
+async function imgCached(path) {
+  if (!path) return false;
+  try { return !!(await caches.match(imgURL(path))); } catch { return false; }
+}
+function upcomingTips() {
+  const soon = Date.now() + 36 * 3600e3;
+  const due = Object.entries(S.cards).filter(([, c]) => c.due <= soon).sort((a, b) => a[1].due - b[1].due).map(([k]) => k.replace(/\|[pl]$/, ""));
+  const keys = [...new Set([...due.slice(0, 120), ...newTipsAvailable(newLeftToday() + S.settings.newPerDay)])];
+  return keys.filter((k) => S.unlocked.includes(k.split("/")[0]) && !S.hidden[k]).map(findTip).filter(Boolean);
+}
+let preparing = false;
+async function prepareOffline() {
+  const conn = navigator.connection;
+  if (preparing || !navigator.onLine || (conn && conn.saveData) || !("serviceWorker" in navigator) || !navigator.serviceWorker.controller) return;
+  preparing = true;
+  try {
+    // Primero, los países del repaso que aún no estén en el móvil (los que ya tienen tarjetas, y si no, los primeros)
+    await Promise.all(S.unlocked.map(loadCountryLocal));
+    const used = new Set(Object.keys(S.cards).map((k) => k.split("/")[0]));
+    const missing = S.unlocked.filter((s) => !DATA[s]);
+    for (const s of [...missing.filter((s) => used.has(s)), ...missing.filter((s) => !used.has(s)).slice(0, 6)]) { try { await loadCountry(s); } catch {} }
+    for (const t of upcomingTips()) {
+      while (session || userWaiting || document.hidden) await sleep(3000);
+      if (!navigator.onLine) break;
+      if (t.img && /^\/images\/[\w\-./%() ]+$/.test(t.img) && !(await imgCached(t.img))) { try { await pide(imgURL(t.img), 15000); } catch {} await sleep(250); }
+      if (!S.settings.original) { try { await translateTip(t); } catch {} }
+    }
+  } finally { preparing = false; }
+}
+async function offlineReady() {
+  const tips = upcomingTips();
+  const ok = await Promise.all(tips.map((t) => imgCached(t.img)));
+  return { n: ok.filter(Boolean).length, total: tips.filter((t) => t.img).length };
 }
 
 /* ---------------- Utilidades ---------------- */
@@ -1470,8 +1610,18 @@ document.addEventListener("click", (e) => {
   if (!z) return;
   const box = document.createElement("div");
   box.className = "lightbox";
-  box.innerHTML = `<img src="${z.src}" alt=""><span>Toca para cerrar</span>`;
-  box.onclick = () => box.remove();
+  box.innerHTML = `<div class="lbimg"><img src="${esc(z.src)}" alt=""></div><button class="btn ghost" aria-label="Cerrar">Cerrar</button>`;
+  // Un toque en la foto la acerca justo ahí (y se arrastra con el dedo); otro la devuelve a su tamaño
+  const pane = box.firstChild, img = pane.firstChild;
+  img.onclick = (ev) => {
+    const b = img.getBoundingClientRect();
+    const fx = (ev.clientX - b.left) / b.width, fy = (ev.clientY - b.top) / b.height;
+    const on = pane.classList.toggle("near");
+    img.style.width = on ? b.width * 2.5 + "px" : "";
+    if (on) pane.scrollTo(fx * b.width * 2.5 - pane.clientWidth / 2, fy * b.height * 2.5 - pane.clientHeight / 2);
+  };
+  pane.onclick = (ev) => { if (ev.target === pane) box.remove(); };
+  box.lastChild.onclick = () => box.remove();
   document.body.appendChild(box);
 });
 
@@ -1546,6 +1696,10 @@ try { matchMedia("(prefers-color-scheme: light)").addEventListener("change", app
 
 async function boot() {
   applyLook();
+  watchBadge();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  // Que el móvil no borre el progreso cuando le falte espacio
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   // Limpieza de la caché antigua (versión 1 guardaba los países en localStorage)
   try { Object.keys(localStorage).filter((k) => k.startsWith("plonk_c_") || k === "plonk_countries" || k === "plonk_res_v3").forEach((k) => localStorage.removeItem(k)); } catch {}
   await pinGate();
@@ -1553,11 +1707,15 @@ async function boot() {
     loadingScreen("Cargando…");
     await loadCountries();
     await initUnlocked();
-    go("home");
+    hist("replaceState", nav);
+    await show("home");
+    const go2 = new URLSearchParams(location.search).get("ir"); // accesos directos del icono
+    if (go2 === "repaso") startDaily(); else if (go2 === "practicar") go("practice");
+    if (go2) hist("replaceState", nav), history.replaceState(nav, "", "/");
     setTimeout(prefetchAll, 4000);
+    setTimeout(prepareOffline, 6000);
   } catch (e) {
     app.innerHTML = `<h1>Plonk Tarjetas</h1><div class="panel">No se pudieron cargar los datos de Plonkit.<br><span class="small muted">${esc(e.message)}</span></div><button class="btn" onclick="location.reload()">Reintentar</button>`;
   }
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
 boot();

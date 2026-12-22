@@ -11,14 +11,16 @@
   --radius: 14px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
+  --ins: 64px; /* hueco para la insignia de Netlify; 0 si no está */
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
 body {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 16px; line-height: 1.45;
-  padding-top: calc(58px + var(--safe-t));
-  padding-bottom: calc(70px + var(--safe-b)); /* hueco para la insignia de Netlify */
+  padding-top: var(--safe-t);
+  padding-bottom: calc(66px + var(--ins) + var(--safe-b)); /* barra de abajo e insignia */
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
   overscroll-behavior-y: none;
 }
 main { max-width: 640px; margin: 0 auto; padding: 14px 14px 24px; }
@@ -92,7 +94,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tiptext ul { margin: 0 0 8px; padding-left: 20px; }
 .tiptext b { color: #fff; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-.sticky { position: sticky; bottom: calc(64px + var(--safe-b)); margin-top: 14px; }
+.sticky { position: sticky; bottom: calc(74px + var(--ins) + var(--safe-b)); margin-top: 14px; }
 
 .intro-head { display: flex; align-items: center; gap: 10px; margin: 12px 0 8px; }
 .intro-head .flag { font-size: 2rem; }
@@ -103,9 +105,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .guide-tip .body { padding: 12px; }
 
 #tabs {
-  position: fixed; left: 0; right: 0; top: 0; display: flex; justify-content: space-around;
-  background: rgba(17,20,24,.96); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
-  padding: calc(4px + var(--safe-t)) 0 4px; z-index: 10;
+  position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around;
+  background: rgba(17,20,24,.96); backdrop-filter: blur(8px); border-top: 1px solid var(--line);
+  padding: 5px 0 calc(5px + var(--ins) + var(--safe-b)); z-index: 10;
 }
 #tabs button { background: none; border: 0; color: var(--muted); font-size: 0.75rem; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 18px; }
 #tabs button span { font-size: 1.3rem; }
@@ -114,7 +116,7 @@ body.in-session #tabs { display: none; }
 body.in-session { padding-top: var(--safe-t); }
 
 #toast {
-  position: fixed; left: 50%; bottom: calc(76px + var(--safe-b)); transform: translateX(-50%) translateY(20px);
+  position: fixed; left: 50%; bottom: calc(82px + var(--ins) + var(--safe-b)); transform: translateX(-50%) translateY(20px);
   background: var(--card2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 99px;
   opacity: 0; transition: .25s; pointer-events: none; z-index: 20; max-width: 90vw; text-align: center;
 }
@@ -141,7 +143,7 @@ label.set:last-child { border-bottom: 0; }
   background: var(--card); border-top: 3px solid var(--line); border-radius: 18px 18px 0 0;
   box-shadow: 0 -10px 30px rgba(0,0,0,.45); animation: up .18s ease-out;
   display: flex; flex-direction: column; max-height: 62vh; max-height: 62dvh;
-  padding-bottom: calc(64px + var(--safe-b)); /* hueco para la insignia de Netlify */
+  padding-bottom: calc(var(--ins) + var(--safe-b)); /* hueco para la insignia de Netlify */
 }
 .sheet.good { border-top-color: var(--good); }
 .sheet { border-top-width: 4px; }
@@ -169,19 +171,22 @@ body.answered .opts { pointer-events: none; }
 .faded { opacity: .55; }
 
 /* Guías */
-.guidebar { position: sticky; top: calc(66px + var(--safe-t)); z-index: 5; background: rgba(17,20,24,.97); margin: -14px -14px 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.guidebar { position: sticky; top: var(--safe-t); z-index: 5; background: rgba(17,20,24,.97); margin: -14px -14px 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .guidebar .chips { display: flex; gap: 6px; overflow-x: auto; width: 100%; padding-bottom: 2px; }
 .chip { flex: none; border: 1px solid var(--line); background: var(--card2); border-radius: 99px; padding: 6px 12px; font-size: .85rem; }
-.gsec { margin-bottom: 10px; scroll-margin-top: 170px; }
+.gsec { margin-bottom: 10px; scroll-margin-top: calc(112px + var(--safe-t)); }
 .gsec > summary { cursor: pointer; list-style: none; font-weight: 700; font-size: 1.1rem; padding: 12px 4px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
 .gsec > summary::before { content: "▸ "; color: var(--accent); }
 .gsec[open] > summary::before { content: "▾ "; }
 
 /* Ampliar imagen */
 [data-zoom] img { cursor: zoom-in; }
-.lightbox { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.92); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; }
-.lightbox img { max-width: 100%; max-height: 85vh; object-fit: contain; background: #dfe4ea; border-radius: 10px; }
-.lightbox span { color: var(--muted); font-size: .85rem; }
+.lightbox { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.92); display: flex; flex-direction: column; gap: 10px; padding: calc(12px + var(--safe-t)) 12px calc(12px + var(--ins) + var(--safe-b)); }
+.lbimg { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.lbimg img { max-width: 100%; max-height: 100%; object-fit: contain; background: #dfe4ea; border-radius: 10px; cursor: zoom-in; }
+.lbimg.near { display: block; overflow: auto; overscroll-behavior: contain; }
+.lbimg.near img { max-width: none; max-height: none; display: block; cursor: zoom-out; }
+.lightbox .btn { max-width: 616px; margin: 0 auto; }
 
 #toast { width: max-content; }
 .tiptext { overflow-wrap: anywhere; }
@@ -196,7 +201,7 @@ body.answered .opts { pointer-events: none; }
 
 /* ===== Comodidad (v9) ===== */
 /* Pantalla de tarjeta: imagen arriba ocupando el hueco, opciones siempre abajo */
-.cardscreen { display: flex; flex-direction: column; height: calc(100vh - var(--safe-t) - 14px); height: calc(100dvh - var(--safe-t) - 14px); padding-bottom: calc(64px + var(--safe-b)); }
+.cardscreen { display: flex; flex-direction: column; height: calc(100vh - var(--safe-t) - 14px); height: calc(100dvh - var(--safe-t) - 14px); padding-bottom: calc(var(--ins) + var(--safe-b)); }
 .cardscreen .media { flex: 1 1 auto; min-height: 200px; display: flex; }
 .cardscreen .media > * { flex: 1; }
 .cardscreen .sv { height: auto; min-height: 200px; }
@@ -215,7 +220,7 @@ body.answered .opts { pointer-events: none; }
 @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
 
 /* Botón principal fijo (Entendido) en la misma franja que Siguiente */
-.actionbar { position: fixed; left: 0; right: 0; bottom: calc(64px + var(--safe-b)); z-index: 12; padding: 10px 14px; max-width: 640px; margin: 0 auto;
+.actionbar { position: fixed; left: 0; right: 0; bottom: calc(var(--ins) + var(--safe-b)); z-index: 12; padding: 10px 14px; max-width: 640px; margin: 0 auto;
   background: linear-gradient(transparent, var(--bg) 30%); }
 .actionbar .btn { min-height: 56px; }
 .spacer { height: 150px; }
@@ -253,3 +258,33 @@ html.light .seg button.on { color: #fff; }
 html.light .sheet { box-shadow: 0 -10px 30px rgba(0,0,0,.15); }
 html.big body { font-size: 18px; }
 html.big .tiptext { font-size: 1.05rem; }
+
+/* ===== Aplicación en el móvil (v12) ===== */
+html.sin-insignia { --ins: 0px; }
+/* Sin zoom por doble toque ni pellizco accidental (las fotos se amplían tocándolas) */
+main, #tabs, .sheet, .actionbar { touch-action: pan-x pan-y; }
+button, summary, label, .citem { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.lightbox { touch-action: pan-x pan-y; }
+/* Franja bajo el reloj y la cámara: el contenido no pasa por detrás */
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--safe-t); background: var(--bg); z-index: 30; }
+/* En iPhone el reloj es siempre blanco: con el tema claro la franja se queda oscura para que se lea */
+@supports (-webkit-touch-callout: none) { html.light body::before { background: #111418; } }
+/* La pantalla de tarjeta cabe entera y no se desplaza */
+body.fija { overflow: hidden; padding-bottom: 0; height: 100vh; height: 100dvh; }
+body.fija main { padding-bottom: 0; }
+.cardscreen { padding-bottom: calc(14px + var(--ins) + var(--safe-b)); }
+.actionbar { padding-bottom: 14px; }
+.spacer { height: 90px; }
+.sheet { padding-bottom: calc(6px + var(--ins) + var(--safe-b)); }
+#tabs button { min-height: 52px; }
+.opt { min-height: 64px; }
+.grab { position: relative; }
+.grab::after { content: ""; position: absolute; inset: -14px -60px; } /* más fácil de acertar */
+.whybtn { min-height: 44px; }
+label.set { min-height: 52px; }
+.btn.small { min-height: 48px; }
+.inst p { margin: 6px 0 10px; }
+html.light .inst p.small:not(.muted) b { color: #000; }
+/* Pantallas bajas (iPhone SE y similares) */
+@media (max-height: 620px) { .opt { min-height: 52px; padding: 8px; } .cardscreen .media, .cardscreen .sv { min-height: 140px; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
