@@ -1,5 +1,0 @@
-<!doctype html><meta charset="utf-8"><title>Resumen</title><script src="/subtemas.js?v=19"></script><pre id="o">…</pre><script>
-(async () => { let s = ""; for (const c of location.hash.slice(1).split(",")) { const r = await fetch("/api/c/" + c); if (!r.ok) { s += c + " NO\n"; continue; } const d = await r.json(), n = {}, no = [], lam = [];
-d.steps.forEach((st, i) => { if (!i && d.steps.length > 1) return; st.tips.forEach((t) => { const k = subtemaDe(t.text); if (!t.links.length) { if (t.img) lam.push((k || "?") + "=" + t.img.split("/").pop()); return; } if (k) n[k] = (n[k] || 0) + 1; else no.push(t.text[0].replace(/\]\([^)]*\)/g, "]").slice(0, 60)); }); });
-s += "# " + c + " " + Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + v).join(" ") + "\n  L: " + lam.join(" | ") + "\n  ?: " + no.join(" | ") + "\n"; } document.getElementById("o").textContent = s + "FIN"; })();
-</script>
