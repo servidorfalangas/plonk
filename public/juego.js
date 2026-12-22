@@ -23,6 +23,7 @@ const ICONOS = {
   racha: '<path d="M12 21c-4 0-6.5-2.700-6.5-6.300 0-3 2-4.700 3.200-6.700.5 1.200 1 1.900 2 2.300C10.5 7 11.5 4.5 14 3c0 3.200 4.5 5.700 4.5 11 0 4.200-2.5 7-6.5 7z"/>',
   mapa: '<path d="M3.5 6.5 9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5L3.5 20zM9 4v13.5M15 6.5V20"/>',
   ojo: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.800"/>',
+  telefono: '<path d="M6 3.5h3l1.5 5-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2 5 1.5v3c0 1.1-.9 2-2 2C10.5 20 4 13.5 4 5.5c0-1.1.9-2 2-2z"/>',
   libro: '<path d="M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5V20"/>',
 };
 const ic = (n) => (ICONOS[n] ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[n]}</svg>` : "");
@@ -150,6 +151,8 @@ async function buscaSitio() {
   const g = juego, usados = new Set(g.rondas.map((r) => r.link)), paises = g.rondas.map((r) => r.key.split("/")[0]);
   const orden = shuffle([...g.pool]).sort((a, b) => paises.includes(a) - paises.includes(b));
   let intentos = 0;
+  // Dentro de un país, la mitad de las rondas son pueblos cualesquiera; en el mundo, una de cada cuatro
+  if (Math.random() < (g.slug ? .5 : .25)) { const p = await unPueblo(orden[0], usados); if (juego !== g) return null; if (p) return p; }
   for (let vuelta = 0; vuelta < (g.slug ? 1 : 2); vuelta++) for (const x of orden) {
     const pistas = shuffle(DATA[x].steps.flatMap((s) => s.tips).filter((t) => t.links.length && !t.graf && !S.hidden[x + "/" + t.id]));
     for (const t of pistas.slice(0, g.slug ? 40 : 2)) {
@@ -160,10 +163,24 @@ async function buscaSitio() {
       // La guía también enlaza ejemplos de otros países («esto se parece a…»): no valen
       if (r && (r.a || r.o) && GEO && GEO[codigo(x)] && !enPais(codigo(x), [r.a, r.o]) && !juntoA(codigo(x), [r.a, r.o], 60)) continue;
       if (r && (r.a || r.o)) return { key: x + "/" + t.id, link: l, r };
-      if (++intentos > 24) return null;
+      if (++intentos > 24) return unPueblo(orden[0], usados);
     }
   }
-  return null;
+  return unPueblo(orden[0], usados);
+}
+// Pueblos repartidos por el país: Street View se abre por coordenadas. Así no salen siempre los mismos sitios de la guía
+const PUEBLOS = {};
+async function pueblosDe(slug) {
+  const k = codigo(slug); if (BY_SLUG[slug]?.code.length !== 2) return [];
+  if (!PUEBLOS[k]) { PUEBLOS[k] = []; try { const r = await pide(`/mapas/pueblos/${k}.json`, 8000); if (r.ok) PUEBLOS[k] = await r.json(); } catch {} }
+  const malos = S.sinCalle || {};
+  return PUEBLOS[k].filter(([a, o]) => !malos[a + "," + o]);
+}
+async function unPueblo(slug, usados) {
+  const l = (await pueblosDe(slug)).filter(([a, o]) => !usados.has(a + "," + o));
+  if (!l.length) return null;
+  const [a, o] = l[Math.floor(Math.random() * l.length)];
+  return { key: slug + "/pueblo", link: a + "," + o, r: { a, o, h: Math.floor(Math.random() * 360), c: 1 } };
 }
 let sitioListo = null;
 const preparaSitio = () => (sitioListo = buscaSitio().catch(() => null));
@@ -194,17 +211,24 @@ function pantallaMapa({ media, hud, pregunta = "", slug, boton = "Es aquí", tie
   app.innerHTML = `<div class="juego"><div class="calle media">${media}</div>
     <div class="hud"><button class="x" id="quit" aria-label="Salir">✕</button>${hud}${tiempo ? `<div class="dato" id="reloj"><span>Tiempo</span><b>${tiempo}</b></div>` : ""}</div>
     ${pregunta ? `<div class="kind preg">${pregunta}</div>` : ""}
-    <div class="mapa"><div class="lienzo"></div><button class="abre" id="abre" aria-label="Abrir el mapa"><span>Marcar en el mapa</span></button>
+    <button class="fuera" aria-label="Volver a la calle"></button><div class="mapa"><div class="lienzo"></div><button class="abre" id="abre" aria-label="Abrir el mapa"><span>Marcar en el mapa</span></button>
       <div class="lupa"><button id="mas" aria-label="Acercar">+</button><button id="menos" aria-label="Alejar">−</button></div><button class="x" id="cierra" aria-label="Volver a la calle">✕</button></div>
     <button class="btn" id="aqui" disabled>Toca el mapa donde crees que estás</button><div id="back"></div></div>`;
   $("#quit").onclick = alSalir;
   document.body.classList.add("jugando");
   const caja = app.querySelector(".juego"), aqui = $("#aqui"), m = (mapaJ = creaMapa(app.querySelector(".lienzo"), slug));
   encuadra(m, slug);
-  let pin = null, hecho = false;
-  const abre = (si) => { if (hecho) return; caja.classList.toggle("abierto", si); requestAnimationFrame(() => { if (mapaJ !== m) return; m.invalidateSize(); if (!pin) encuadra(m, slug); }); };
+  let pin = null, hecho = false, visto = false, sale = 0;
+  const abre = (si) => { if (hecho) return; caja.classList.toggle("abierto", si); requestAnimationFrame(() => { if (mapaJ !== m) return; m.invalidateSize(); if (si && !visto) { visto = true; encuadra(m, slug); setTimeout(() => { if (mapaJ === m && !pin && !hecho) { m.invalidateSize(); encuadra(m, slug); } }, 210); } }); };
   $("#abre").onclick = () => { if (!aqui.dataset.espera) abre(true); };
-  $("#cierra").onclick = () => abre(false);
+  $("#cierra").onclick = caja.querySelector(".fuera").onclick = () => abre(false);
+  // Con ratón, como en un mapa de juego: se agranda al pasar por encima y se encoge al salir
+  if (matchMedia("(hover: hover) and (pointer: fine)").matches && innerWidth >= 900) {
+    const cajaMapa = caja.querySelector(".mapa"); caja.classList.add("raton");
+    cajaMapa.onmouseenter = () => { clearTimeout(sale); if (!aqui.dataset.espera) abre(true); };
+    cajaMapa.onmouseleave = (e) => { if (e.buttons) return; sale = setTimeout(() => { if (!caja.classList.contains("detema") && !aqui.matches(":hover")) abre(false); }, 450); };
+    aqui.onmouseenter = () => clearTimeout(sale);
+  }
   $("#mas").onclick = () => m.zoomIn(1); $("#menos").onclick = () => m.zoomOut(1);
   m.on("click", (e) => {
     if (hecho || !caja.classList.contains("abierto")) return;
@@ -249,7 +273,14 @@ function ensenaSitio(m, mio, sitio, tapa, otros = []) {
 
 function pintaRonda(ronda, n) {
   const g = juego;
-  pantallaMapa({
+  // Un pueblo puede no tener calle fotografiada: se cambia por otro sin contar la ronda
+  const cambia = (caja, hecho) => {
+    if (!ronda.r.c) return;
+    const b = document.createElement("button"); b.className = "chip cambia"; b.textContent = "¿En negro? Otro sitio";
+    b.onclick = () => { if (hecho() || juego !== g) return; (S.sinCalle = S.sinCalle || {})[ronda.link] = 1; save(); g.rondas.pop(); siguienteRonda(); };
+    caja.append(b);
+  };
+  pantallaMapa({ listo: cambia,
     media: svHTML(ronda.r), slug: g.slug, tiempo: g.tiempo, alSalir: salJuego,
     hud: `<div class="dato"><span>Ronda</span><b>${n}/${RONDAS}</b></div><div class="dato"><span>Puntos</span><b>${miles(totalJuego())}</b></div>`,
     alMarcar: (yo, caja, m) => {
@@ -288,12 +319,12 @@ function pintaResultado(ronda, n, m) {
       <div class="donde"><b>${flag(slug)} ${esc(countryName(slug))}</b><span>${ronda.g ? `${frase(ronda.pts)}${/[!]$/.test(frase(ronda.pts)) ? "" : "."} A ${kmTexto(ronda.km)}` : "Se acabó el tiempo"}</span></div></div>
       <div class="progress"><i style="width:0"></i></div>
       <button class="btn" id="next">${n < RONDAS ? "Siguiente ronda" : "Ver el resultado"}</button>
-      <button class="whybtn" id="why">¿Cómo se sabía?</button><div class="pista" hidden>${pistaHTML(ronda.key)}</div></div>`;
+      ${findTip(ronda.key) ? `<button class="whybtn" id="why">¿Cómo se sabía?</button>` : `<p class="small muted center" style="margin:12px 0 4px">Un pueblo cualquiera, para ver el país entero.</p>`}<div class="pista" hidden>${pistaHTML(ronda.key)}</div></div>`;
   cuenta($("#pts"), ronda.pts);
   requestAnimationFrame(() => requestAnimationFrame(() => { const i = app.querySelector(".panelj .progress i"); if (i) i.style.width = ronda.pts / 50 + "%"; }));
   suena(ronda.pts >= 2500 ? "bien" : "mal");
   if (navigator.vibrate) try { navigator.vibrate(ronda.pts >= 2500 ? 15 : 30); } catch {}
-  $("#why").onclick = () => { const p = app.querySelector(".pista"); p.hidden = !p.hidden; $("#why").textContent = p.hidden ? "¿Cómo se sabía?" : "Ocultar la pista"; if (!p.hidden) fillTranslations(p, true); };
+  if ($("#why")) $("#why").onclick = () => { const p = app.querySelector(".pista"); p.hidden = !p.hidden; $("#why").textContent = p.hidden ? "¿Cómo se sabía?" : "Ocultar la pista"; if (!p.hidden) fillTranslations(p, true); };
   $("#next").onclick = siguienteRonda;
   ensenaSitio(m, ronda.g, [ronda.r.a, ronda.r.o], ".panelj");
 }
@@ -306,7 +337,7 @@ function finJuego() {
   app.innerHTML = `<div class="final"><div class="marcador"><span>${g.slug ? flag(g.slug) + " " : ""}${esc(nombre)}</span><b id="total">0</b><span>de 25.000 puntos</span>${nuevo ? `<em>${antes ? `¡Récord! Antes ${miles(antes)}` : "Tu primera marca"}</em>` : `<span>Tu récord: ${miles(antes)}</span>`}</div>
     <div class="lienzo fijo"></div>
     <div class="row"><button class="btn" id="otra">Otra partida</button><button class="btn ghost" id="home">Salir</button></div>
-    <h2>Ronda a ronda</h2><div class="rondas">${g.rondas.map((r, i) => { const s = r.key.split("/")[0]; return `<details><summary><span class="num">${i + 1}</span><span class="info"><b>${flag(s)} ${esc(countryName(s))}</b><span class="small muted">${r.g ? "A " + kmTexto(r.km) : "Sin marcar"}</span></span><b class="p">${miles(r.pts)}</b></summary><div class="pista">${pistaHTML(r.key)}</div></details>`; }).join("")}</div></div>`;
+    <h2>Ronda a ronda</h2><div class="rondas">${g.rondas.map((r, i) => { const s = r.key.split("/")[0]; return `<details><summary><span class="num">${i + 1}</span><span class="info"><b>${flag(s)} ${esc(countryName(s))}</b><span class="small muted">${r.g ? "A " + kmTexto(r.km) : "Sin marcar"}</span></span><b class="p">${miles(r.pts)}</b></summary><div class="pista">${pistaHTML(r.key) || `<p class="small muted">Un pueblo cualquiera, sin pista de la guía.</p>`}</div></details>`; }).join("")}</div></div>`;
   window.scrollTo(0, 0);
   cuenta($("#total"), total, 1200); suena("fin");
   $("#otra").onclick = () => { cierraFinal(); jugar({ slug: g.slug, level: g.level }); };
