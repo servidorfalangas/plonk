@@ -72,7 +72,7 @@ function today() {
 function defaultState() {
   return {
     v: 1, unlocked: [], cards: {}, introduced: {}, learned: {}, confusion: {}, hidden: {}, dias: {}, records: {},
-    day: today(), newToday: 0, settings: { newPerDay: 10, level: "facil", original: false }, history: [],
+    day: today(), newToday: 0, curso: {}, settings: { newPerDay: 0, level: "facil", original: false }, history: [],
   };
 }
 function loadState() {
@@ -82,6 +82,7 @@ function loadState() {
       const st = Object.assign(defaultState(), s);
       st.settings = Object.assign(defaultState().settings, s.settings || {});
       delete st.res; delete st.res2;
+      if (!s.curso) st.settings.newPerDay = 0; // desde los cursos, el repaso es de lo aprendido: las pistas nuevas salen en las lecciones
       return st;
     }
   } catch {}
@@ -1066,11 +1067,11 @@ const SESSION_KEY = "plonk_session_v1";
 const snapKey = (mode) => SESSION_KEY + (mode === "daily" ? "_d" : "");
 function saveSnapshot() {
   if (!session || session.mode === "juego" || session.mode === "racha") return;
-  const { retryQueue, mode, done, right, wrong, firstRight, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, current, counted, meta, aprendidas, fallos } = session;
+  const { retryQueue, mode, done, right, wrong, firstRight, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, current, counted, meta, aprendidas, fallos, leccion } = session;
   // La tarjeta que está en pantalla sin responder también se guarda
   const queue = current ? [current, ...session.queue] : session.queue;
   const shown = session.shown - (current && counted ? 1 : 0);
-  try { localStorage.setItem(snapKey(mode), JSON.stringify({ v: 2, t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, meta, aprendidas, fallos })); } catch {}
+  try { localStorage.setItem(snapKey(mode), JSON.stringify({ v: 2, t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, meta, aprendidas, fallos, leccion })); } catch {}
 }
 function getSnapshot(mode) {
   try {
@@ -1124,6 +1125,7 @@ function prefetchSessionLocations() {
     const t = findTip(q.key.replace(/\|[pl]$/, ""));
     if (!t) continue;
     translateTip(t).catch(() => {});
+    if (q.q === "foto" || q.simple) { for (const k of [q.key, q.other]) { const x = k && findTip(k); if (x && x.img && /^\/images\/[\w\-./%() ]+$/.test(x.img)) new Image().src = imgURL(x.img); } continue; }
     if (q.q === "mapa" || q.learn) { t.links.slice(0, 4).forEach((l) => resolveLink(l)); continue; }
     if (t.links.length && !t.links.some((l) => RES[l])) {
       (async () => { for (const l of shuffle([...t.links])) { if (await resolveLink(l)) break; } })();
@@ -1147,6 +1149,7 @@ function endSession(paused, popped) {
   session = null;
   if (s && !s.done && s.total && !paused) toast(navigator.onLine ? "No se pudo cargar ninguna tarjeta" : "Sin conexión: prueba más tarde");
   if (s && s.mode === "racha" && s.done) finRacha(s);
+  else if (s && s.leccion && s.done && !paused) finLeccion(s);
   else if (s && s.done) {
     apuntaDia();
     if (s.mode === "daily" && !paused) {
@@ -1213,7 +1216,7 @@ async function nextItem() {
   session.current = item; session.counted = false;
   saveSnapshot();
   prefetchSessionLocations();
-  if (item.type === "intro" && item.learn) {
+  if (item.type === "intro" && item.learn && !item.simple) {
     // Si no se puede saber dónde está, ni se enseña ni se pregunta
     const t = findTip(item.key), m = t && MAPS[BY_SLUG[t.slug]?.code], s = session;
     const spots = m && navigator.onLine ? await Promise.race([mapSpots(t, m), sleep(9000).then(() => [])]) : [];
@@ -1221,6 +1224,7 @@ async function nextItem() {
     if (!spots.length) { session.queue = session.queue.filter((q) => q.key !== item.key); session.current = null; return nextItem(); }
     return showIntro(item);
   }
+  if (item.q === "foto") { const t = findTip(item.key); if (!t || !t.img) return nextItem(); if (!session.inRetry) { session.shown++; session.counted = true; } return preguntaFoto(item, t); }
   if (item.type === "intro") {
     const t = !navigator.onLine && findTip(item.key);
     if (t && t.img && !(await imgCached(t.img))) return nextItem(); // sin conexión y sin la foto: otro día
@@ -1287,7 +1291,7 @@ function showIntro(item) {
   const tip = findTip(item.key);
   if (!tip) return nextItem();
   app.innerHTML = `${topbar()}
-    <div class="kind">${item.learn ? `Fíjate en esto: solo se ve en una parte de ${esc(countryName(tip.slug))}` : "Pista nueva"}</div>
+    <div class="kind">${item.simple ? `Así se reconoce ${esc(countryName(tip.slug))}` : item.learn ? `Fíjate en esto: solo se ve en una parte de ${esc(countryName(tip.slug))}` : "Pista nueva"}</div>
     ${tip.img ? `<div class="clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
     <div class="intro-head"><span class="flag">${flag(tip.slug)}</span><b>${esc(countryName(tip.slug))}</b></div>
     ${catsHTML(tip)}
@@ -1487,12 +1491,10 @@ document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => { if
 
 async function renderHome() {
   rollDay();
-  await Promise.all(S.unlocked.map(loadCountryLocal));
+  await Promise.all([...new Set([...S.unlocked, ...cursosEmpezados().slice(0, 12)])].map(loadCountryLocal));
   if (currentTab !== "home") return;
   const due = dueCards().length;
   const fresh = Math.min(newLeftToday(), newTipsAvailable(999).length || (S.unlocked.some((s) => !DATA[s]) ? newLeftToday() : 0));
-  const next = nextLocked();
-  const hechas = S.unlocked.filter((x) => DATA[x] && countryProgress(x).pct >= UNLOCK_THRESHOLD).length;
   const daily = getSnapshot("daily"), prac = getSnapshot("practice"), part = juegoGuardado(), dias = diasSeguidos();
   const level = S.settings.level, rec = record("mundo:" + level), n = due + fresh;
   app.innerHTML = `
@@ -1509,12 +1511,9 @@ async function renderHome() {
       <button class="carta" id="jpais">${ic("mapa")}<b>Un país</b><span>Las cinco rondas en el que elijas</span></button>
       <button class="carta" id="jracha">${ic("racha")}<b>Racha</b><span>${record("racha:" + level) ? `Tu récord: ${record("racha:" + level)} seguidos` : "Países seguidos sin fallar"}</span></button>
     </div>
-    <h2>Aprender pistas</h2>
-    <p class="muted">${n || daily ? `Hoy tienes ${[due ? `<b>${due}</b> para repasar` : "", fresh ? `<b>${fresh}</b> ${fresh === 1 ? "nueva" : "nuevas"}` : ""].filter(Boolean).join(" y ") || "una sesión a medias"}. Cada una sale varias veces hasta que te la sabes.` : "Ya has hecho el repaso de hoy. Mañana habrá más."}</p>
-    <button class="btn dos" id="start" ${n || daily ? "" : "disabled"}>${daily ? esc(snapshotLabel(daily)) : n ? `Empezar repaso (${n} ${n === 1 ? "pista" : "pistas"})` : "Repaso de hoy hecho"}</button>
-    <h2>Tus países</h2>
-    <div class="banderas">${S.unlocked.slice(0, 40).map((x) => { const p = DATA[x] ? countryProgress(x).pct : 0; return `<button class="bandera" data-slug="${x}" style="--p:${Math.round(p * 100)}"><span>${flag(x)}</span>${esc(countryName(x))}</button>`; }).join("")}</div>
-    <p class="small muted">${hechas ? `${hechas} dominado${hechas === 1 ? "" : "s"}. ` : ""}${next ? `Cuando te sepas estos se añade ${flag(next)} ${esc(countryName(next))}.` : "Los tienes todos."}</p>
+    ${cursoHTML()}
+    ${n || daily ? `<h2>Repaso</h2><p class="muted">${n ? `${due ? `<b>${due}</b> ${due === 1 ? "pista" : "pistas"} de las que ya sabes` : ""}${due && fresh ? " y " : ""}${fresh ? `<b>${fresh}</b> ${fresh === 1 ? "nueva" : "nuevas"}` : ""}.` : "Lo tienes a medias."}</p>
+    <button class="btn ghost" id="start">${daily ? esc(snapshotLabel(daily)) : `Empezar repaso (${n} ${n === 1 ? "pista" : "pistas"})`}</button>` : ""}
     <div id="install" style="margin-top:14px">${installHTML(false)}</div>
     <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google. Mapas © OpenStreetMap, y de geoBoundaries (CC BY 4.0).</p>`;
   drawWorld(app.querySelector(".world"));
@@ -1523,9 +1522,9 @@ async function renderHome() {
   if ($("#sigue")) $("#sigue").onclick = () => jugar({ sigue: part });
   $("#jpais").onclick = () => go("pick"); $("#jracha").onclick = jugarRacha;
   app.querySelectorAll("[data-l]").forEach((b) => (b.onclick = () => { S.settings.level = b.dataset.l; save(); const y = scrollY; renderHome().then(() => scrollTo(0, y)); }));
-  $("#start").onclick = () => (daily ? resumeSnapshot("daily") : startDaily());
+  ataCurso();
+  if ($("#start")) $("#start").onclick = () => (daily ? resumeSnapshot("daily") : startDaily());
   if ($("#cont")) $("#cont").onclick = () => resumeSnapshot("practice");
-  app.querySelectorAll(".bandera").forEach((b) => (b.onclick = () => go("country", b.dataset.slug)));
 }
 
 function renderPractice() {
@@ -1586,7 +1585,8 @@ function renderPick() {
 function countryItem(slug) {
   const unlocked = S.unlocked.includes(slug);
   const p = DATA[slug] ? countryProgress(slug) : null;
-  const right = unlocked ? (p ? `<span class="badge on">${Math.round(p.pct * 100)}%</span>` : `<span class="badge on">✓</span>`) : `<span class="badge">+ Añadir</span>`;
+  const cur = S.curso && S.curso[slug] && Object.keys(S.curso[slug].h || {}).length, e = cur && DATA[slug] ? estadoCurso(slug) : null;
+  const right = e ? `<span class="badge on">${e.n}/${e.total}</span>` : unlocked ? (p ? `<span class="badge on">${Math.round(p.pct * 100)}%</span>` : `<span class="badge on">✓</span>`) : `<span class="badge">+ Añadir</span>`;
   const CONT = { Europe: "Europa", Asia: "Asia", Africa: "África", "North America": "Norteamérica", "South America": "Sudamérica", Oceania: "Oceanía", Antarctica: "Antártida" };
   const sub = p && unlocked ? `${p.seen}/${p.total} vistas · ${p.mastered} dominadas` : (BY_SLUG[slug]?.cat || []).map((c) => CONT[c] || c).join(", ");
   return `<button class="citem ${unlocked ? "" : "locked"}" data-slug="${slug}">
@@ -1653,21 +1653,18 @@ async function renderCountry(slug) {
     $("#b").onclick = goBack; return;
   }
   if (currentTab !== "country" || my !== guideReq) return;
-  const unlocked = S.unlocked.includes(slug);
-  const p = countryProgress(slug);
   const views = d.steps.flatMap((st) => st.tips.filter((t) => t.img && !t.graf));
   const cover = views.find((t) => t.main && t.cats.includes("naturaleza")) || views.find((t) => t.main && t.cats.includes("arquitectura")) || views.find((t) => t.main) || views[0];
   app.innerHTML = `
     <div class="cover">${cover ? imgHTML(cover.img) : ""}<button class="x" id="b" aria-label="Volver">←</button><h1>${esc(countryName(slug))} ${flag(slug)}</h1></div>
-    <div class="steps">${d.steps.map((st, i) => `<button class="step" data-go="${i}">${i + 1}. ${esc(stepTitle(st.title))}</button>`).join("")}</div>
     <div class="row dosbtn"><button class="btn" id="pj">Jugar aquí</button><button class="btn dos" id="pc">Practicar</button></div>${record("pais:" + slug) ? `<p class="small muted center" style="margin-top:8px">Tu récord aquí: ${miles(record("pais:" + slug))} de 25.000</p>` : ""}
     <div class="small muted" style="margin:12px 0 6px">¿En qué se diferencia de…?</div>
     <div class="chips wrap" style="margin-bottom:12px">${lookalikes(slug, 4).map((x) => `<button class="chip" data-cmp="${slug}>${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>
-    ${unlocked
-      ? `<div class="panel small"><div class="progress" style="margin-bottom:6px"><i style="width:${p.pct * 100}%"></i></div>${p.seen}/${p.total} pistas vistas · ${p.mastered} dominadas</div>`
-      : `<button class="btn ghost" id="unl">Añadir al repaso diario</button>`}
+    ${rutaHTML(slug)}
+    <h2 class="center">Guía completa</h2>
+    <div class="steps">${d.steps.map((st, i) => `<button class="step" data-go="${i}">${i + 1}. ${esc(stepTitle(st.title))}</button>`).join("")}</div>
     ${d.steps.map((st, i) => `
-      <details class="gsec" id="sec${i}" ${i === 0 ? "open" : ""}>
+      <details class="gsec" id="sec${i}">
         <summary>Paso ${i + 1} - ${esc(stepTitle(st.title))} <span class="muted small">(${st.tips.length})</span></summary>
         ${st.tips.map((t) => `<div class="guide-tip">
             ${t.img ? `<div class="clue" data-zoom>${imgHTML(t.img)}</div>` : ""}
@@ -1683,8 +1680,7 @@ async function renderCountry(slug) {
   $("#b").onclick = goBack;
   $("#pc").onclick = () => startCountryPractice([slug]);
   $("#pj").onclick = () => jugar({ slug });
-  const u = $("#unl");
-  if (u) u.onclick = async () => { await unlock(slug); go("country", slug); };
+  app.querySelectorAll("[data-lec]").forEach((b) => (b.onclick = () => empezarLeccion(slug, b.dataset.lec)));
   fillTranslations();
 }
 function stepTitle(t) {
@@ -1706,8 +1702,8 @@ async function renderSettings() {
     <h1>Ajustes</h1>
     <div id="install">${installHTML(true)}</div>
     <div class="panel">
-      <label class="set">Pistas nuevas al día
-        <select id="npd">${[5, 10, 15, 20, 30, 50].map((n) => `<option ${n === S.settings.newPerDay ? "selected" : ""}>${n}</option>`).join("")}</select>
+      <label class="set">Pistas nuevas en el repaso, al día
+        <select id="npd">${[0, 5, 10, 15, 20, 30].map((n) => `<option value="${n}" ${n === S.settings.newPerDay ? "selected" : ""}>${n || "Ninguna"}</option>`).join("")}</select>
       </label>
       <label class="set">Textos en inglés (sin traducir)
         <input type="checkbox" class="switch" id="orig" ${S.settings.original ? "checked" : ""}>

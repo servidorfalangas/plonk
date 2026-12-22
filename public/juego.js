@@ -157,6 +157,8 @@ async function buscaSitio() {
       if (!l) continue;
       const r = await resolveLink(l);
       if (juego !== g) return null;
+      // La guía también enlaza ejemplos de otros países («esto se parece a…»): no valen
+      if (r && (r.a || r.o) && GEO && GEO[codigo(x)] && !enPais(codigo(x), [r.a, r.o]) && !juntoA(codigo(x), [r.a, r.o], 60)) continue;
       if (r && (r.a || r.o)) return { key: x + "/" + t.id, link: l, r };
       if (++intentos > 24) return null;
     }

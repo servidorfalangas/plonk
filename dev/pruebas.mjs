@@ -34,7 +34,7 @@ const MOVILES = {
 };
 async function abrir(nombre, { pin = true, estado, tema = "dark", mapa = false } = {}) {
   // Casi todas las pruebas contestan con 4 botones; las del mapa piden mapa: true
-  if (!mapa) estado = { v: 1, ...estado, settings: { ...(estado || {}).settings, resp: "opciones" } };
+  if (!mapa) estado = { v: 1, curso: {}, ...estado, settings: { newPerDay: 10, ...(estado || {}).settings, resp: "opciones" } };
   const { margenes, defaultBrowserType, ...disp } = MOVILES[nombre];
   const ctx = await nav.newContext({ ...disp, locale: "es-ES", colorScheme: tema });
   await ctx.route(/tile\.openstreetmap/, (r) => r.abort()); // sin teselas: tiene que servir igual con los países dibujados
@@ -61,7 +61,7 @@ async function abrir(nombre, { pin = true, estado, tema = "dark", mapa = false }
   return p;
 }
 const foto = (p, n) => FOTOS && p.waitForTimeout(350).then(() => p.screenshot({ path: `${FOTOS}/${p.nombre}-${n}.png` }));
-const inicio = (p) => p.waitForSelector("#start", { timeout: 30000 });
+const inicio = (p) => p.waitForSelector("#jugar", { timeout: 30000 });
 const desborda = (p) => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 const pestana = (p) => p.evaluate(() => currentTab);
 async function hastaTarjeta(p) {
@@ -89,7 +89,7 @@ for (const n of Object.keys(MOVILES)) {
   const chicos = await p.evaluate(() => [...document.querySelectorAll("button, select, summary, label.set")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 40).map((b) => b.id || b.textContent.trim().slice(0, 20)));
   ok(!chicos.length, "todos los botones miden al menos 40 px de alto", chicos.join(", "));
   await p.click("#tabs [data-tab=countries]"); await p.waitForSelector(".citem");
-  await p.click('.citem[data-slug="spain"]'); await p.waitForSelector(".gsec[open]"); await foto(p, "3-guia");
+  await p.click('.citem[data-slug="spain"]'); await p.waitForSelector(".gsec"); await p.click(".gsec summary"); await foto(p, "3-guia");
   ok((await desborda(p)) <= 0, "la guía no se desplaza de lado");
   await p.click("[data-zoom] img"); await p.click(".lbimg img"); await foto(p, "4-foto-ampliada");
   ok(await p.evaluate(() => { const e = document.querySelector(".lbimg"); return e.scrollWidth > e.clientWidth * 1.5; }), "tocar la foto la acerca");
@@ -329,6 +329,37 @@ for (const n of ["android", "estrecho"]) {
   ok(await p.evaluate(() => !!session && !document.querySelector(".cmp")), "al cerrar sigue la ronda donde estaba"); await p.click("#next:enabled"); await p.waitForSelector(".opt, #ok, h1");
   await p.evaluate(() => { session.goal = 1; session.shown = 1; session.retryQueue = []; session.current = null; nextItem(); }); await p.waitForSelector("h1"); await foto(p, "19-final");
   ok((await p.locator("[data-cmp]").count()) === 1, "al terminar la ronda también se puede comparar");
+  ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
+  await p.ctx.close();
+}
+
+console.log("Cursos");
+{
+  const p = await abrir("android", { mapa: true }); await inicio(p);
+  ok((await p.textContent(".curso-p")).includes("Rusia") && !(await p.$("#start")), "Inicio propone un curso, y sin nada aprendido no hay repaso"); await foto(p, "20-inicio");
+  await p.click(".curso-p"); await p.waitForSelector(".ruta"); await foto(p, "20-ruta"); ok((await desborda(p)) <= 0, "la página del curso no se desplaza de lado");
+  const c = await p.evaluate(() => { const l = cursoDe("russia"), t = l.flatMap((x) => x.tips); return { n: l.length, max: Math.max(...l.map((x) => x.tips.length)), unicas: new Set(t.map((x) => x.key)).size === t.length, niveles: l.map((x) => x.nivel).join(""), graf: t.some((x) => x.graf), main: l.filter((x) => x.nivel === 1).every((x) => x.tips.every((y) => y.main)), ids: new Set(l.map((x) => x.id)).size === l.length, nombres: l.map((x) => x.nombre) }; });
+  ok(c.n > 5 && c.max <= 4 && c.unicas && c.ids && !c.graf && c.main && /^1+2+3+$/.test(c.niveles), "lecciones cortas, sin repetir pistas y de fácil a difícil", `${c.n}: ${c.nombres.slice(0, 4).join(", ")}…`);
+  await p.click(".toca button"); await p.waitForSelector("#ok"); ok((await p.textContent(".kind")).includes("Así se reconoce"), "primero enseña la pista"); await foto(p, "21-aprende");
+  const vistas = new Set();
+  const paso = async (bien) => { // contesta lo que salga; devuelve false al terminar
+    await p.waitForSelector("#ok:enabled, .opt:enabled, #abre, #vc", { timeout: 30000 });
+    if (await p.$("#vc")) return false;
+    if (await p.$("#ok")) { await p.click("#ok"); await p.waitForTimeout(60); return true; }
+    const q = await p.evaluate(() => session.current.q); if (!vistas.has(q)) { vistas.add(q); await foto(p, "22-" + q); }
+    if (q === "mapa") { await p.click("#abre"); await p.waitForTimeout(250); await p.evaluate((b) => { const r = RES[lastLink[session.current.key]]; mapaJ.fire("click", { latlng: b ? L.latLng(r.a, r.o) : L.latLng(-50, -140) }); }, bien); await p.click("#aqui"); }
+    else { const s = await p.evaluate((b) => { const it = session.current, v = it.q === "esono" ? (it.key.startsWith(it.target + "/") ? "si" : "no") : it.key.split("/")[0]; const o = [...document.querySelectorAll(".opt")].map((x) => x.dataset.s); return b ? v : o.find((x) => x !== v); }, bien); await p.click(`.opt[data-s="${s}"]`); }
+    await p.waitForSelector("#next:enabled"); if (!bien) await foto(p, "23-mal-" + q); await p.click("#next"); return true;
+  };
+  await p.click("#ok:enabled"); await paso(true); await paso(false);
+  while (await paso(true)); await foto(p, "24-hecha");
+  const f = await p.evaluate(() => { const h = Object.values(S.curso.russia.h); return { n: h.length, pct: h[0], cartas: Object.keys(S.cards).filter((k) => k.startsWith("russia/")).length, due: dueCards().length }; });
+  ok(f.n === 1 && f.pct < 100 && f.cartas > 0 && f.due === 0, "al terminar: lección hecha, y lo aprendido vuelve mañana en el repaso", JSON.stringify(f));
+  ok(vistas.has("foto") && vistas.has("esono"), "pregunta con dos fotos y con «¿esto es Rusia?»", [...vistas].join(", "));
+  await p.click("#sigl"); await p.waitForSelector("#ok, .opt, #abre"); ok(await p.evaluate(() => session.leccion.id === cursoDe("russia")[1].id), "«Siguiente» lleva a la segunda lección"); await p.click("#quit"); await p.waitForTimeout(300);
+  await p.evaluate(() => { const l = cursoDe("russia").find((x) => x.nivel === 2); return empezarLeccion("russia", l.id); }); while (await paso(true)); ok(vistas.has("mapa"), "las regiones se preguntan en el mapa");
+  await p.click("#home"); await inicio(p); ok((await p.textContent(".curso-p")).includes("Lección"), "Inicio enseña por dónde vas", (await p.textContent(".curso-p")).trim()); await foto(p, "25-inicio-con-curso");
+  await p.evaluate(() => { for (const c of Object.values(S.cards)) c.due = 0; save(); }); await p.click("#tabs [data-tab=practice]"); await p.click("#tabs [data-tab=home]"); await p.waitForSelector("#start"); ok(/repaso \(\d+ pistas\)/.test(await p.textContent("#start")), "cuando toca, aparece el repaso de lo aprendido", (await p.textContent("#start")).trim());
   ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
   await p.ctx.close();
 }
