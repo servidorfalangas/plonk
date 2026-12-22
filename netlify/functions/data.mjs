@@ -22,6 +22,9 @@ export default async (req, context) => {
   }
 
   if (req.method === "PUT") {
+    // Solo la propia app: otra web no puede escribir aquí
+    const de = req.headers.get("origin");
+    if (!de || new URL(de).host !== new URL(req.url).host) return new Response("no permitido", { status: 403 });
     const text = await req.text();
     if (text.length > 600000) return new Response("demasiado grande", { status: 413 });
     let d;
@@ -57,6 +60,10 @@ export default async (req, context) => {
       };
       if (clean.title === null) throw 0;
     } catch { return new Response("formato no válido", { status: 400 }); }
+    // Lo guardado solo se cambia por una versión más nueva de la guía, y no por una a la que le falte la mitad
+    const cuantas = (x) => x.steps.reduce((n, st) => n + st.tips.length, 0), fecha = Date.parse(clean.updatedAt || "");
+    const hay = await store().get("c/" + slug, { type: "json" });
+    if (hay && (!(fecha > Date.parse(hay.updatedAt || 0)) || fecha > Date.now() + 864e5 || cuantas(clean) < cuantas(hay) / 2)) return new Response(null, { status: 204 });
     await store().setJSON("c/" + slug, clean);
     return new Response(null, { status: 204 });
   }
