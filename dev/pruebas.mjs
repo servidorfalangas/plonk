@@ -364,6 +364,31 @@ console.log("Cursos");
   await p.ctx.close();
 }
 
+console.log("Mapas por tema");
+{
+  // Los prefijos que se ven en los carteles, comprobados a mano
+  const cod = JSON.parse(await leer("mapas/codigos.json")), de = async (k, n) => { const m = JSON.parse(await leer(`mapas/${k}.json`)); return (cod[k].c.find((x) => x[0] === n) || [0, []])[1].map((i) => m.r[i][0]).join("/"); };
+  const saben = [["JP", "3", "Tokio"], ["JP", "11", "Hokkaido"], ["JP", "6", "Osaka"], ["JP", "988", "Okinawa"], ["BR", "11", "Sao Paulo"], ["BR", "71", "Bahia"], ["BR", "92", "Amazonas"], ["ID", "361", ""], ["TR", "312", "Ankara"], ["RU", "423", "Krai de Primorsky"], ["ES", "988", "Ourense"], ["US", "305", "Florida"], ["MX", "33", "Jalisco"]];
+  const mal = []; for (const [k, n, r] of saben) if (r && (await de(k, n)) !== r) mal.push(`${k} ${n}: ${await de(k, n)}`);
+  ok(!mal.length, "los prefijos caen en su región", mal.join("; "));
+  let fuera = 0; for (const [k, v] of Object.entries(cod)) { const m = JSON.parse(await leer(`mapas/${k}.json`)); fuera += v.c.filter(([n, r]) => !/^\d+$/.test(n) || !r.length || r.some((i) => !m.r[i])).length; } ok(!fuera, "todos apuntan a regiones que existen", Object.keys(cod).length + " países");
+  const p = await abrir("android", { mapa: true }); await inicio(p);
+  await p.evaluate(() => go("country", "japan")); await p.waitForSelector("[data-tema=codigos]", { timeout: 30000 }); ok((await desborda(p)) <= 0, "la página del país no se desplaza de lado");
+  await p.click("[data-tema=codigos]"); await p.waitForSelector(".etq span"); await p.waitForTimeout(400); await foto(p, "30-chuleta"); ok((await p.textContent(".chuleta")).includes("011–01"), "la chuleta junta los prefijos seguidos");
+  await p.goBack(); await p.waitForTimeout(200); ok(!(await p.$(".chuleta")) && (await pestana(p)) === "country", "«atrás» cierra la chuleta"); await p.click("[data-tema=codigos]"); await p.click("#temago");
+  const contesta = async (bien) => { await p.waitForSelector(".letrero"); await p.waitForTimeout(150); await p.evaluate((b) => { const n = document.querySelector(".letrero b").textContent, x = CODIGOS.JP.c.find(([k]) => "0" + k === n), r = regiones(MAPS.JP)[x[1][0]].aros.sort((u, v) => v.length - u.length)[0]; mapaJ.fire("click", { latlng: b ? L.latLng(r[0]) : L.latLng(20, 160) }); }, bien); await p.click("#aqui:enabled"); await p.waitForSelector("#next"); };
+  await contesta(false); await foto(p, "31-prefijo-mal"); ok((await p.textContent(".panelj")).includes("No era ahí"), "fuera de la región: fallo, y dice de dónde es", (await p.textContent(".panelj .grande")).trim());
+  await p.click("#next"); for (let k = 0; k < 9; k++) { await contesta(true); await p.click("#next"); } ok((await p.textContent(".hud")).includes("fallado"), "al final repite las falladas"); await contesta(true); await p.click("#next"); await p.waitForSelector("#otra");
+  ok((await p.textContent(".marcador")).includes("9/10") && await p.evaluate(() => Object.keys(S.temas["japan:codigos"]).length === 10 && !session), "resultado, y recuerda los que te sabes"); await p.click("#home"); await p.waitForSelector("[data-tema=regiones]");
+  await p.click("[data-tema=regiones]"); await p.click("#temago"); await p.waitForSelector(".letrero"); await p.goBack(); await p.waitForSelector("[data-tema=regiones]"); ok(await p.evaluate(() => !session && !document.body.classList.contains("jugando")), "«atrás» en mitad de una ronda vuelve al país");
+  await p.click("[data-tema='cat:postes']"); await p.waitForSelector(".hojas .guide-tip"); await p.click("#temago"); await p.waitForSelector("#ok, #abre"); ok(await p.evaluate(() => [session.current, ...session.queue].every((q) => { const t = findTip(q.key); return t.slug === "japan" && !t.main && t.cats.includes("postes"); })), "postes por zonas: solo postes de las regiones de Japón"); await p.click("#quit"); await p.waitForTimeout(200);
+  // Un pueblo sin Street View se cambia y no vuelve a salir
+  await p.evaluate(async () => { const real = Math.random; Math.random = () => .01; await jugar({ slug: "japan" }); Math.random = real; }); await p.waitForSelector(".cambia"); const antes = await p.evaluate(() => juego.rondas[0].link); await p.click(".cambia"); await p.waitForFunction((a) => juego.rondas.length === 1 && juego.rondas[0].link !== a, antes); ok(await p.evaluate((a) => S.sinCalle[a] === 1, antes), "si un pueblo sale en negro, se cambia sin perder la ronda");
+  await p.waitForSelector("#abre"); await p.click("#abre"); await p.waitForTimeout(250); await p.mouse.click(200, 160); await p.waitForTimeout(150); ok(await p.evaluate(() => !document.querySelector(".juego").classList.contains("abierto")), "tocar la calle cierra el mapa");
+  ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
+  await p.ctx.close();
+}
+
 console.log("Jugar");
 {
   const p = await abrir("android", { mapa: true }); await inicio(p);

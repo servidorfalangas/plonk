@@ -447,6 +447,7 @@ async function pickLocation(tip, avoid, mustDiffer) {
 }
 
 function svHTML(r) {
+  if (r.c) return `<div class="sv"><iframe src="https://www.google.com/maps/embed?pb=!4v0!6m6!1m5!2m2!1d${+r.a}!2d${+r.o}!3f${+r.h || 0}!4f0!5f0.4" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe></div>`;
   if (!/^[\w-]{10,}$/.test(String(r.p))) return "";
   const zoom = Math.max(0, Math.min(2.5, Math.log2(90 / (r.f || 75)) - 0.3));
   const pb = `!4v0!6m8!1m7!1s${r.p}!2m2!1d${r.a || 0}!2d${r.o || 0}!3f${(+r.h || 0).toFixed(2)}!4f${(+r.t || 0).toFixed(2)}!5f${zoom.toFixed(2)}`;
@@ -1066,12 +1067,12 @@ async function mapSpots(tip, m) {
 const SESSION_KEY = "plonk_session_v1";
 const snapKey = (mode) => SESSION_KEY + (mode === "daily" ? "_d" : "");
 function saveSnapshot() {
-  if (!session || session.mode === "juego" || session.mode === "racha") return;
-  const { retryQueue, mode, done, right, wrong, firstRight, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, current, counted, meta, aprendidas, fallos, leccion } = session;
+  if (!session || ["juego", "racha", "tema"].includes(session.mode)) return;
+  const { retryQueue, mode, done, right, wrong, firstRight, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, current, counted, meta, aprendidas, fallos, leccion, tema } = session;
   // La tarjeta que está en pantalla sin responder también se guarda
   const queue = current ? [current, ...session.queue] : session.queue;
   const shown = session.shown - (current && counted ? 1 : 0);
-  try { localStorage.setItem(snapKey(mode), JSON.stringify({ v: 2, t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, meta, aprendidas, fallos, leccion })); } catch {}
+  try { localStorage.setItem(snapKey(mode), JSON.stringify({ v: 2, t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, meta, aprendidas, fallos, leccion, tema })); } catch {}
 }
 function getSnapshot(mode) {
   try {
@@ -1142,6 +1143,7 @@ function quitSession() {
 // popped: se ha salido con el "atrás" del móvil, así que el historial ya está en la pantalla de antes
 function endSession(paused, popped) {
   if (session && session.mode === "juego") return salJuego(popped);
+  if (session && session.mode === "tema") return salTema(popped);
   cierraFinal();
   document.body.classList.remove("in-session", "answered", "explica", "fija");
   const s = session;
@@ -1169,7 +1171,7 @@ function endSession(paused, popped) {
       ${s.mode === "practice" && !paused ? `<div class="row"><button class="btn" id="again">Otra ronda</button><button class="btn ghost" id="mode">Cambiar modo</button></div><div style="height:10px"></div>` : ""}
       <button class="btn ghost" id="home">${s.mode === "daily" ? "Volver al inicio" : "Volver"}</button>`;
     if ($("#cont")) $("#cont").onclick = () => resumeSnapshot(s.mode);
-    if ($("#again")) $("#again").onclick = () => (s.countries ? startCountryPractice(s.countries) : startPractice(s.catId, s.level));
+    if ($("#again")) $("#again").onclick = () => (s.tema ? empezarTema(s.tema.slug, s.tema.tema) : s.countries ? startCountryPractice(s.countries) : startPractice(s.catId, s.level));
     if ($("#mode")) $("#mode").onclick = () => go("practice");
     $("#home").onclick = () => go(s.mode === "daily" ? "home" : "practice");
   } else if (popped) show(nav.tab, nav.arg, true);
@@ -1185,7 +1187,7 @@ window.addEventListener("popstate", (e) => {
   const stay = () => { skipPop++; history.forward(); };
   const box = [...document.querySelectorAll(".lightbox")].pop(); // la de encima: la foto antes que la comparación
   if (box) { box.remove(); return stay(); }
-  if (session && session.done && session.mode !== "juego" && !confirm(QUIT_MSG)) return stay();
+  if (session && session.done && session.mode !== "juego" && session.mode !== "tema" && !confirm(QUIT_MSG)) return stay();
   if (!session) cierraFinal();
   scrollPos[nav.tab] = window.scrollY;
   nav = e.state && e.state.tab ? e.state : { tab: "home", d: 0 };
@@ -1515,7 +1517,7 @@ async function renderHome() {
     ${n || daily ? `<h2>Repaso</h2><p class="muted">${n ? `${due ? `<b>${due}</b> ${due === 1 ? "pista" : "pistas"} de las que ya sabes` : ""}${due && fresh ? " y " : ""}${fresh ? `<b>${fresh}</b> ${fresh === 1 ? "nueva" : "nuevas"}` : ""}.` : "Lo tienes a medias."}</p>
     <button class="btn ghost" id="start">${daily ? esc(snapshotLabel(daily)) : `Empezar repaso (${n} ${n === 1 ? "pista" : "pistas"})`}</button>` : ""}
     <div id="install" style="margin-top:14px">${installHTML(false)}</div>
-    <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google. Mapas © OpenStreetMap, y de geoBoundaries (CC BY 4.0).</p>`;
+    <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google. Mapas © OpenStreetMap y geoBoundaries (CC BY 4.0). Pueblos de GeoNames (CC BY 4.0) y prefijos de libphonenumber (Apache 2.0).</p>`;
   drawWorld(app.querySelector(".world"));
   bindInstall();
   $("#jugar").onclick = () => { if (part && !confirm("¿Empezar otra? La que tienes a medias se pierde.")) return; olvidaJuego(); jugar({ level: S.settings.level }); };
@@ -1660,6 +1662,7 @@ async function renderCountry(slug) {
     <div class="row dosbtn"><button class="btn" id="pj">Jugar aquí</button><button class="btn dos" id="pc">Practicar</button></div>${record("pais:" + slug) ? `<p class="small muted center" style="margin-top:8px">Tu récord aquí: ${miles(record("pais:" + slug))} de 25.000</p>` : ""}
     <div class="small muted" style="margin:12px 0 6px">¿En qué se diferencia de…?</div>
     <div class="chips wrap" style="margin-bottom:12px">${lookalikes(slug, 4).map((x) => `<button class="chip" data-cmp="${slug}>${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>
+    <div id="temas"></div>
     ${rutaHTML(slug)}
     <h2 class="center">Guía completa</h2>
     <div class="steps">${d.steps.map((st, i) => `<button class="step" data-go="${i}">${i + 1}. ${esc(stepTitle(st.title))}</button>`).join("")}</div>
@@ -1679,6 +1682,7 @@ async function renderCountry(slug) {
   }));
   $("#b").onclick = goBack;
   $("#pc").onclick = () => startCountryPractice([slug]);
+  temasDe(slug).then((l) => { const d = $("#temas"); if (d && my === guideReq && currentTab === "country") { d.innerHTML = temasHTML(slug, l); ataTemas(slug, l); } }).catch(() => {});
   $("#pj").onclick = () => jugar({ slug });
   app.querySelectorAll("[data-lec]").forEach((b) => (b.onclick = () => empezarLeccion(slug, b.dataset.lec)));
   fillTranslations();
