@@ -50,7 +50,8 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   if (url.pathname.startsWith("/pk/") || url.pathname.startsWith("/api/")) return; // la app gestiona su propia caché
   if (url.pathname.startsWith("/pimg/")) {
-    return e.respondWith(cacheFirst(e.request, "plonk-img").then((r) => { e.waitUntil(trim("plonk-img", 600)); return r; }));
+    if (e.request.headers.has("x-plonk-guardar")) return; // la guarda la app en plonk-off (todo el repaso sin conexión)
+    return e.respondWith(caches.open("plonk-off").then((c) => c.match(e.request)).then((hit) => hit || cacheFirst(e.request, "plonk-img")).then((r) => { e.waitUntil(trim("plonk-img", 600)); return r; }));
   }
   if (e.request.mode === "navigate") {
     if (url.pathname === "/" || url.pathname === "/index.html") e.respondWith(shell(e, "/"));

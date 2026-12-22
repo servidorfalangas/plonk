@@ -911,8 +911,11 @@ async function startCountryPractice(selected) {
 const SESSION_KEY = "plonk_session_v1";
 function saveSnapshot() {
   if (!session) return;
-  const { queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label } = session;
-  try { localStorage.setItem(SESSION_KEY, JSON.stringify({ t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label })); } catch {}
+  const { retryQueue, mode, done, right, wrong, firstRight, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, current, counted } = session;
+  // La tarjeta que está en pantalla sin responder también se guarda
+  const queue = current ? [current, ...session.queue] : session.queue;
+  const shown = session.shown - (current && counted ? 1 : 0);
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify({ t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf })); } catch {}
 }
 function getSnapshot() {
   try {
@@ -924,6 +927,7 @@ function getSnapshot() {
 function clearSnapshot() { try { localStorage.removeItem(SESSION_KEY); } catch {} }
 function snapshotLabel(x) {
   if (x.mode === "daily") return `Continuar repaso · ${x.queue.length} restantes`;
+  if (x.inRetry) return `Continuar repaso de fallos · ${x.queue.length} restantes`;
   return `Continuar ${x.label || "práctica"} · ${x.shown}/${x.goal}`;
 }
 async function resumeSnapshot() {
@@ -1034,6 +1038,7 @@ async function nextItem() {
   }
   const item = session.queue.shift();
   if (!item) return endSession();
+  session.current = item; session.counted = false;
   saveSnapshot();
   prefetchSessionLocations();
   if (item.type === "intro") {
@@ -1068,7 +1073,7 @@ async function nextItem() {
     return nextItem();
   }
   if (loc) lastLink[tip.key] = loc.link;
-  if (!session.inRetry) session.shown++;
+  if (!session.inRetry) { session.shown++; session.counted = true; }
   showCard(item, tip, loc);
 }
 
@@ -1106,7 +1111,7 @@ function showIntro(item) {
     S.newToday++;
     S.cards[tip.key + "|p"] = S.cards[tip.key + "|p"] || newCard();
     save();
-    session.done++;
+    session.done++; session.current = null;
     requeue({ type: "card", key: tip.key + "|p" }, 4);
     nextItem();
   };
@@ -1123,25 +1128,44 @@ function showCard(item, tip, loc) {
   document.body.classList.add("fija"); // la tarjeta cabe entera: sin desplazamiento
   bindQuit();
   let answered = false;
-  if (!loc) {
+  // Si a los 7 s no ha cargado, se ofrece otra salida
+  const media = app.querySelector(".media");
+  const slow = setTimeout(() => {
+    if (answered || !media.isConnected) return;
+    const b = document.createElement("button");
+    b.className = "rescue";
+    b.textContent = loc && tip.img ? "¿No carga? Ver la foto de la pista" : "¿No carga? Saltar esta tarjeta";
+    b.onclick = () => { if (answered || !session) return; if (loc && tip.img) showCard(item, tip, null); else skipCard(item, 10 * 60000); };
+    media.appendChild(b);
+  }, 7000);
+  const loaded = () => { clearTimeout(slow); media.querySelector(".rescue")?.remove(); };
+  if (loc) media.querySelector("iframe")?.addEventListener("load", loaded);
+  else {
     // No dejar responder hasta ver la foto
     const img = app.querySelector(".clue img");
-    const enable = () => { app.querySelector(".clue")?.classList.remove("loading-img"); app.querySelectorAll(".opt").forEach((b) => (b.disabled = false)); };
-    if (!img || img.complete) enable();
+    const enable = () => { loaded(); app.querySelector(".clue")?.classList.remove("loading-img"); app.querySelectorAll(".opt").forEach((b) => (b.disabled = false)); };
+    if (!img || (img.complete && img.naturalWidth)) enable();
     else {
       img.addEventListener("load", enable);
       // El primer error prueba la copia de Plonkit; si también falla, la tarjeta se deja para luego en vez de preguntar a ciegas
       let errors = 0;
       img.addEventListener("error", () => {
         if (++errors < 2 || answered || !session || !img.isConnected) return;
-        if (item.type === "card" && S.cards[item.key]) { S.cards[item.key].due = Date.now() + 3600e3; save(); }
-        if (!session.inRetry) session.shown--;
         toast("No se pudo cargar la foto: esa tarjeta queda para luego");
-        nextItem();
+        skipCard(item, 3600e3);
       });
     }
   }
-  app.querySelectorAll(".opt").forEach((b) => (b.onclick = () => { if (answered) return; answered = true; answer(item, tip, !!loc, b.dataset.s); }));
+  app.querySelectorAll(".opt").forEach((b) => (b.onclick = () => { if (answered) return; answered = true; loaded(); answer(item, tip, !!loc, b.dataset.s); }));
+}
+
+// Pasa a la siguiente sin contar esta como respondida
+function skipCard(item, wait) {
+  if (!session) return;
+  if (item.type === "card" && S.cards[item.key]) { S.cards[item.key].due = Date.now() + wait; save(); }
+  if (session.counted) session.shown--;
+  session.current = null;
+  nextItem();
 }
 
 function answer(item, tip, isLoc, chosen) {
@@ -1160,7 +1184,7 @@ function answer(item, tip, isLoc, chosen) {
     if (!S.cards[item.key]) S.cards[item.key] = newCard();
     again = grade(item.key, correct);
   }
-  session.done++;
+  session.done++; session.current = null;
   if (correct) session.right++; else session.wrong++;
   if (correct && !item.retry && !session.inRetry) session.firstRight++;
   if (!correct) { session.conf = session.conf || {}; const k = [tip.slug, chosen].sort().join(">"); session.conf[k] = (session.conf[k] || 0) + 1; }
@@ -1424,6 +1448,7 @@ async function renderSettings() {
   let cached = 0;
   cached = (await Promise.all(unlockOrder().map(loadCountryLocal))).filter(Boolean).length;
   const ready = await offlineReady();
+  const tips = reviewTips(), photos = await photosSaved(tips);
   if (currentTab !== "settings") return;
   app.innerHTML = `
     <h1>Ajustes</h1>
@@ -1444,7 +1469,9 @@ async function renderSettings() {
     </div>
     <h2>Datos sin conexión</h2>
     <p class="small muted">Países descargados: ${cached}/${COUNTRIES.length}. Se descargan solos poco a poco mientras usas la app.<br>Fotos de las próximas tarjetas listas sin conexión: ${ready.n}/${ready.total}. Las panorámicas de Street View sí necesitan internet; sin él se pregunta con la foto.</p>
-    ${cached < COUNTRIES.length ? `<button class="btn ghost small" id="dl">Descargar todos ahora</button>` : ""}
+    ${cached < COUNTRIES.length ? `<button class="btn ghost small" id="dl">Descargar todos ahora</button><div style="height:12px"></div>` : ""}
+    <p class="small muted">Fotos de todo tu repaso guardadas: ${photos}/${tips.length}.</p>
+    ${photos < tips.length ? `<button class="btn ghost small" id="pack">Guardar las fotos que faltan (${tips.length - photos})</button>` : ""}
     <h2>Copia de seguridad</h2>
     <p class="small muted">El progreso se guarda solo en este móvil. Exporta una copia de vez en cuando por si borras los datos del navegador.</p>
     <div class="row">
@@ -1475,6 +1502,15 @@ async function renderSettings() {
     await loadMany(missing, (i, n) => loadingScreen(`Descargando países… ${i}/${n}`));
     toast("Listo");
     go("settings");
+  };
+  if ($("#pack")) $("#pack").onclick = async () => {
+    if (!navigator.onLine) return toast("Ahora mismo no tienes conexión");
+    const b = $("#pack"), n = tips.length - photos;
+    if (n > 300 && !confirm(`Son ${n} fotos y pueden ocupar bastante. Mejor con wifi. ¿Seguir?`)) return;
+    b.disabled = true;
+    const res = await offlinePack(tips, (i, all) => { b.textContent = `Guardando… ${i}/${all}`; });
+    if (res) toast(res.failed ? `Faltan ${res.failed}: prueba otra vez en un rato` : "Listo: ya puedes repasar sin conexión");
+    if (currentTab === "settings" && !session) go("settings");
   };
   $("#exp").onclick = async () => {
     const name = `plonk-progreso-${today()}.json`;
@@ -1611,6 +1647,47 @@ async function prepareOffline() {
       if (!S.settings.original) { try { await translateTip(t); } catch {} }
     }
   } finally { preparing = false; }
+}
+/* Todo el repaso sin conexión, a petición (botón en Ajustes): foto y traducción de cada pista de tus países */
+const IMG_OFF = "plonk-off"; // el mismo nombre que en sw.js; esta caché no se recorta
+const canSave = (t) => !!t.img && /^\/images\/[\w\-./%() ]+$/.test(t.img);
+const reviewTips = () => S.unlocked.filter((s) => DATA[s]).flatMap(deckTips);
+async function photosSaved(tips) {
+  const have = new Set();
+  try { for (const n of [IMG_OFF, "plonk-img"]) for (const k of await (await caches.open(n)).keys()) have.add(new URL(k.url).pathname); } catch {}
+  return tips.filter((t) => !canSave(t) || have.has(new URL(imgURL(t.img), location.href).pathname)).length;
+}
+async function saveImg(path) {
+  const u = imgURL(path), c = await caches.open(IMG_OFF);
+  if (await c.match(u)) return true;
+  let res = await caches.match(u); // vista hace poco: se copia a la caché que no se recorta
+  if (!res) {
+    res = await pide(u, 20000, { headers: { "x-plonk-guardar": "1" } });
+    if (res.status === 429) { plonkCooldown = Date.now() + 60000; throw new Error("429"); }
+    if (!res.ok || !(res.headers.get("content-type") || "").startsWith("image/")) return false;
+  }
+  await c.put(u, res);
+  return true;
+}
+let packing = false;
+async function offlinePack(tips, onProgress) {
+  if (packing) return null;
+  packing = true;
+  const work = [...tips];
+  let done = 0, failed = 0, stop = false;
+  const worker = async () => {
+    while (work.length && !stop) {
+      const t = work.shift();
+      try {
+        if (canSave(t) && !(await saveImg(t.img))) failed++;
+        if (!S.settings.original) await translateTip(t).catch(() => {});
+      } catch { failed++; if (!navigator.onLine || Date.now() < plonkCooldown) stop = true; }
+      onProgress(++done, tips.length);
+      await sleep(120);
+    }
+  };
+  try { await Promise.all([worker(), worker()]); return { failed: failed + work.length }; }
+  finally { packing = false; }
 }
 async function offlineReady() {
   const tips = upcomingTips();

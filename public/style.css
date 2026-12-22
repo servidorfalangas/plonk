@@ -285,6 +285,10 @@ label.set { min-height: 52px; }
 .btn.small { min-height: 48px; }
 .inst p { margin: 6px 0 10px; }
 html.light .inst p.small:not(.muted) b { color: #000; }
+/* Salida cuando la ubicación o la foto no cargan */
+.cardscreen .media { position: relative; }
+.cardscreen .media > .rescue { flex: none; position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 2; width: max-content; max-width: 92%; min-height: 46px; padding: 10px 18px;
+  border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
 /* Pantallas bajas (iPhone SE y similares) */
 @media (max-height: 620px) { .opt { min-height: 52px; padding: 8px; } .cardscreen .media, .cardscreen .sv { min-height: 140px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
