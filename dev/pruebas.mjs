@@ -35,7 +35,7 @@ const MOVILES = {
 async function abrir(nombre, { pin = true, estado, tema = "dark" } = {}) {
   const { margenes, defaultBrowserType, ...disp } = MOVILES[nombre];
   const ctx = await nav.newContext({ ...disp, locale: "es-ES", colorScheme: tema });
-  await ctx.route(/google|gstatic/, (r) => {
+  await ctx.route(/^https:\/\/[^/]*(google|gstatic)/, (r) => {
     const u = r.request().url();
     if (u.includes("translate_a/single")) {
       const l = new URL(u).searchParams.get("q").split("\n");
@@ -134,6 +134,65 @@ console.log("Botón «atrás»");
   await p.ctx.close();
 }
 
+console.log("Preguntas con sentido");
+{
+  const p = await abrir("android"); await inicio(p);
+  const cola = () => p.evaluate(() => [session.current, ...session.queue].map((q) => { const t = findTip(q.key.replace(/\|[pl]$/, "")); return { q: q.q, slug: t.slug, main: t.main, graf: t.graf, among: q.among }; }));
+  const salir = async () => { await p.evaluate(() => { endSession(); go("practice"); }); await p.waitForSelector("#pickc"); };
+  await p.click("#tabs [data-tab=practice]"); await p.waitForSelector("[data-c=postes]"); await p.click("[data-c=postes]");
+  await p.waitForSelector(".opt:enabled", { timeout: 60000 });
+  let c = await cola();
+  ok(c.length > 5 && c.every((x) => x.q === "pais" && x.main && !x.graf), "por tipo: «¿qué país es?» nunca con mapas ni pistas de una región", `${c.length} pistas`);
+  await salir();
+  await p.evaluate(() => startCountryPractice(["japan"])); await p.waitForSelector(".mapbox svg, .opt:enabled", { timeout: 30000 });
+  c = await cola();
+  const e = c.filter((x) => x.q === "esono"), si = e.filter((x) => x.slug === "japan").length;
+  ok(c.every((x) => x.q === "mapa" || x.q === "esono"), "un país: nunca pregunta qué país es");
+  ok(c.some((x) => x.q === "mapa") && c.filter((x) => x.q === "mapa").every((x) => x.slug === "japan" && !x.main && !x.graf), "un país: el mapa es para las pistas de sus regiones");
+  ok(si > 0 && Math.abs(si - e.length / 2) <= 1, "un país: la mitad son de allí y la mitad no", `${si} de ${e.length}`);
+  const ver = (q) => p.evaluate(async (q) => { const it = session.current?.q === q ? session.current : session.queue.splice(session.queue.findIndex((x) => x.q === q), 1)[0]; session.queue.unshift(it); document.body.classList.remove("answered"); await nextItem(); }, q);
+  const tocar = async (lat, lng) => {
+    const [x, y] = await p.evaluate(([a, o]) => { const m = MAPS.JP || MAPS.ES, q = toMap(m, a, o), s = document.querySelector(".mapbox svg"), r = new DOMPoint(...q).matrixTransform(s.getScreenCTM()); return [r.x, r.y]; }, [lat, lng]);
+    await p.touchscreen.tap(x, y);
+  };
+  await ver("mapa"); await p.waitForSelector(".mapbox svg"); await p.waitForTimeout(300); await foto(p, "10-mapa");
+  ok(await p.evaluate(() => document.querySelector("#here").disabled), "el mapa no deja confirmar sin haber tocado");
+  ok(await p.evaluate(() => document.querySelector("#here").getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollHeight <= innerHeight), "la pregunta de mapa cabe entera");
+  await tocar(33.8, 133.2); await foto(p, "10-mapa-marcado"); await p.click("#here"); await p.waitForSelector("#next"); await foto(p, "10-mapa-bien");
+  ok((await p.textContent(".verdict")).includes("Bien"), "tocar donde es: acierto", (await p.textContent(".verdict")).trim());
+  ok(await p.evaluate(() => { const c = document.querySelector(".real").getBoundingClientRect(), s = document.querySelector(".sheet").getBoundingClientRect(); return c.bottom < s.top && c.top > 0; }), "el sitio de verdad se ve por encima de la respuesta");
+  await ver("mapa"); await p.waitForSelector(".mapbox svg"); await p.waitForTimeout(200);
+  await tocar(43.3, 142.8); await p.click("#here"); await p.waitForSelector("#next"); await foto(p, "10-mapa-mal");
+  ok(await p.evaluate(() => /No es por ahí/.test(document.querySelector(".verdict").textContent) && session.retryQueue.length === 1), "tocar en la otra punta: fallo, y vuelve al final", (await p.textContent(".verdict")).trim());
+  await p.click("#why"); await foto(p, "10-mapa-explicacion");
+  await ver("esono"); await p.waitForSelector(".opt:enabled"); await foto(p, "11-es-o-no");
+  ok((await p.$$(".opt")).length === 2 && (await p.textContent(".kind")).includes("¿Esto es Japón?"), "«¿Esto es Japón?» con Sí y No");
+  const esJ = await p.evaluate(() => findTip(session.current.key).slug === "japan");
+  await p.click(`.opt[data-s=${esJ ? "no" : "si"}]`); await p.waitForSelector("#next"); await foto(p, "11-es-o-no-mal");
+  ok((await p.textContent(".verdict")).includes(esJ ? "Sí que era" : "No, era"), "al fallar dice de dónde era", (await p.textContent(".verdict")).trim());
+  await salir();
+  await p.evaluate(() => startCountryPractice(["spain", "japan"])); await p.waitForSelector(".opt:enabled");
+  c = await cola();
+  ok((await p.$$(".opt")).length === 2 && c.every((x) => x.main && !x.graf && ["spain", "japan"].includes(x.slug)), "dos países: solo esos dos y dos botones"); await foto(p, "12-dos");
+  await salir();
+  await p.evaluate(() => startCountryPractice(["spain", "japan", "chile"])); await p.waitForSelector(".opt:enabled");
+  ok((await p.$$(".opt")).length === 3, "tres países: solo esos tres");
+  await salir();
+  await p.evaluate(() => startCountryPractice(["spain"])); await p.waitForSelector(".mapbox svg, .opt:enabled");
+  await ver("mapa"); await p.waitForSelector(".mapbox svg"); await foto(p, "13-espana");
+  ok(await p.evaluate(() => { const m = MAPS.ES, [x, y] = toMap(m, 28.1, -15.4), [a, o] = fromMap(m, x, y); return x > 0 && y < m.h && Math.abs(a - 28.1) < .01 && Math.abs(o + 15.4) < .01 && m.r[regionAt(m, x, y)]?.[0] === "Las Palmas"; }), "Canarias, en su recuadro");
+  await salir();
+  await p.evaluate(() => startCountryPractice(["russia"])); await p.waitForSelector(".mapbox svg, .opt:enabled"); await ver("mapa"); await p.waitForSelector(".mapbox svg");
+  ok(await p.evaluate(() => { const m = MAPS.RU, [x] = toMap(m, 66, -172); return x > 0 && x < m.w; }), "Rusia no se parte por la línea de fecha");
+  await salir();
+  await p.evaluate(() => startCountryPractice(["alaska"])); await p.waitForSelector(".opt:enabled", { timeout: 30000 });
+  ok((await cola()).every((x) => x.q === "esono"), "sin mapa propio: solo «¿es o no es?»");
+  await salir();
+  ok(await p.evaluate(() => { S.cards["spain/mapa-1|p"] = { ...newCard(), due: 0 }; return !dueCards().some((k) => k.includes("mapa-1")) && !deckTips("spain").some((t) => t.graf); }), "el repaso diario tampoco pregunta por mapas");
+  ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
+  await p.ctx.close();
+}
+
 console.log("Instalación, sin conexión y progreso");
 {
   // Progreso como lo guardaba la versión anterior: tiene que seguir valiendo
@@ -182,7 +241,7 @@ console.log("Mala cobertura");
   // Las fotos fallan: no se pregunta a ciegas ni se pierde la tarjeta
   await p.ctx.unroute(/api\/resolve/); await p.ctx.route(/api\/resolve/, (r) => r.fulfill({ json: { dead: true } }));
   await p.ctx.route(/plonkit\.net/, (r) => r.abort()); srv.sinFotos = true;
-  await p.evaluate(() => caches.delete("plonk-img")); await p.reload(); await p.waitForSelector("#cont"); await p.click("#cont");
+  await p.evaluate(() => { RES = {}; localStorage.removeItem(RES_KEY); return caches.delete("plonk-img"); }); await p.reload(); await p.waitForSelector("#cont"); await p.click("#cont");
   for (let i = 0; i < 40 && !(await p.$("h1")); i++) { const b = await p.$("#ok:enabled"); if (b) await b.click().catch(() => {}); await p.waitForTimeout(250); }
   const antes = 5; // las pistas que ya se habían visto
   ok(await p.evaluate((n) => Object.keys(S.cards).length >= n && !session && Object.values(S.cards).every((c) => !c.reps), antes), "si las fotos fallan, las tarjetas quedan para luego"); srv.sinFotos = false;

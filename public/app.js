@@ -192,9 +192,14 @@ function otherCountryMatcher(slug) {
   };
 }
 
+// Mapas e infografías de la guía (códigos de zona, banderas, relieve…): sirven para leer, no para preguntar
+const GRAFICO = /(?<![a-z])maps?(?![a-z])|infographic|darkmode|(?<![a-z])topo|locator|area.?codes?|(?:road|phone|telephone|post|cep).?codes|acronym|flags(?![a-z])|population|elevation/i;
+const ES_MAPA = /\b(?:this|the|a|an|on|following) (?:[\w-]+ ){0,3}maps?\b|divided into|(?:regions|provinces|prefectures|states) of\b/i;
+
 // Recalcula enlaces útiles y categorías de cada pista (vale para datos viejos y nuevos)
 function enrich(d) {
   const isOther = otherCountryMatcher(d.slug);
+  const main = d.steps.length ? idStep(d) : null;
   for (const st of d.steps) for (const t of st.tips) {
     const all = t.text.join("\n");
     const imageLinks = (t.links || []).filter((l) => !all.includes(l));
@@ -210,6 +215,9 @@ function enrich(d) {
     }
     t.links = good;
     t.cats = classify(t);
+    // main: vale para reconocer el país. Lo demás es de una región o un sitio concreto
+    t.main = st === main;
+    t.graf = GRAFICO.test(String(t.img || "").split("/").pop()) || (!good.length && ES_MAPA.test(String(t.text[0] || "")));
     t.info = !t.cats.length && !good.length; // pistas informativas (mapas, explicaciones): fuera de las tarjetas
   }
   return d;
@@ -351,13 +359,13 @@ function withMeta(t, slug) { return { ...t, slug, key: slug + "/" + t.id }; }
 function deckTips(slug) {
   const d = DATA[slug];
   if (!d || !d.steps.length) return [];
-  return idStep(d).tips.filter((t) => (t.img || t.links.length) && !t.info && !S.hidden[slug + "/" + t.id]).map((t) => withMeta(t, slug));
+  return idStep(d).tips.filter((t) => (t.img || t.links.length) && !t.info && !t.graf && !S.hidden[slug + "/" + t.id]).map((t) => withMeta(t, slug));
 }
 function allTips(slug, extraSteps) {
   const d = DATA[slug];
   if (!d) return [];
   const steps = extraSteps ? d.steps : [idStep(d)];
-  return steps.flatMap((s) => s.tips.filter((t) => (t.img || t.links.length) && !t.info && !S.hidden[slug + "/" + t.id]).map((t) => withMeta(t, slug)));
+  return steps.flatMap((s) => s.tips.filter((t) => (t.img || t.links.length) && !t.info && !t.graf && !S.hidden[slug + "/" + t.id]).map((t) => withMeta(t, slug)));
 }
 function findTip(key) {
   const [slug, id] = key.split("/");
@@ -369,9 +377,11 @@ function findTip(key) {
 
 /* ---------------- Imágenes y Street View ---------------- */
 
+const imgClean = (path) => (path && /^\/images\/[\w\-./%() ]+$/.test(path) ? path.replace(/^\/images\//, "").split("/").map(encodeURIComponent).join("/") : "");
+const imgSrc = (path) => "/pimg/" + imgClean(path);
 function imgHTML(path, alt = "") {
-  if (!path || !/^\/images\/[\w\-./%() ]+$/.test(path)) return "";
-  const clean = path.replace(/^\/images\//, "").split("/").map(encodeURIComponent).join("/");
+  const clean = imgClean(path);
+  if (!clean) return "";
   return `<img src="/pimg/${esc(clean)}" data-fb="https://www.plonkit.net/images/resize/600/80/${esc(clean)}" alt="${esc(alt)}" loading="lazy">`;
 }
 // Si el proxy de imágenes falla, se intenta directamente en Plonkit
@@ -830,7 +840,7 @@ let lastLink = {};
 function dueCards() {
   const now = Date.now();
   return Object.entries(S.cards)
-    .filter(([k, c]) => c.due <= now && S.unlocked.includes(k.split("/")[0]) && DATA[k.split("/")[0]] && !S.hidden[k.replace(/\|[pl]$/, "")])
+    .filter(([k, c]) => c.due <= now && S.unlocked.includes(k.split("/")[0]) && DATA[k.split("/")[0]] && !S.hidden[k.replace(/\|[pl]$/, "")] && !findTip(k.replace(/\|[pl]$/, ""))?.graf)
     .sort((a, b) => a[1].due - b[1].due)
     .map(([k]) => k);
 }
@@ -896,7 +906,8 @@ async function startPracticeInner(catId, level) {
   if (missing.length) await loadMany(missing, (i, n) => { if (currentTab === tab) loadingScreen(`Preparando países… ${i}/${n}\n(solo la primera vez)`); });
   if (currentTab !== tab) return;
   const loaded = slugs.filter((s) => DATA[s]);
-  let pool = loaded.flatMap((s) => allTips(s, true));
+  // «¿Qué país es?» solo se pregunta con pistas que distinguen países. En Ubicación aleatoria vale cualquier sitio
+  let pool = loaded.flatMap((s) => allTips(s, catId === "ubicacion"));
   if (catId === "ubicacion") pool = pool.filter((t) => t.links.length);
   else if (catId !== "mezcla") pool = pool.filter((t) => (t.cats || []).includes(catId));
   if (!pool.length) { toast("No hay pistas de este tipo en este nivel"); return go("practice"); }
@@ -909,7 +920,7 @@ async function startPracticeInner(catId, level) {
     const l = lists[i % lists.length];
     if (l.length) picked.push(l.shift());
   }
-  const queue = picked.map((t) => ({ type: "practice", key: t.key, locOnly: catId === "ubicacion" }));
+  const queue = picked.map((t) => ({ type: "practice", key: t.key, q: "pais", locOnly: catId === "ubicacion" }));
   S.settings.lastPractice = { catId, level }; save();
   const cat = CATS.find((c) => c.id === catId);
   beginSession({ mode: "practice", queue, pool: loaded, catId, level, goal: Math.min(20, queue.length), label: `${cat.name} (${LEVELS[level].name})` });
@@ -936,8 +947,10 @@ function lookalikes(slug, n) {
   return out.slice(0, n);
 }
 
-// Práctica de uno o varios países concretos. Con 1-2 países se mezclan sus "parecidos"
-// para que la respuesta no sea siempre la misma.
+// Práctica de países concretos. La pregunta depende de cuántos elijas, para que la respuesta nunca se sepa de antemano:
+//   uno      → «¿En qué parte se ve esto?» en su mapa, y «¿Esto es Japón?» mezclado con los que se le parecen
+//   dos      → «¿Cuál de los dos es?»
+//   tres o + → «¿Qué país es?», solo entre los elegidos
 async function startCountryPractice(selected) {
   if (starting || session || !selected.length) return;
   starting = true;
@@ -947,25 +960,98 @@ async function startCountryPractice(selected) {
     S.settings.recent = [...selected, ...(S.settings.recent || []).filter((x) => !selected.includes(x))].slice(0, 8);
     save();
     for (const x of selected) { if (!(await loadCountryLocal(x))) { try { await loadCountry(x); } catch {} } }
-    const extra = selected.length < 3 ? [...new Set(selected.flatMap((x) => lookalikes(x, 4)))].filter((x) => !selected.includes(x)).slice(0, 5) : [];
+    const extra = selected.length === 1 ? lookalikes(selected[0], 5) : [];
     const all = [...selected, ...extra];
     const missing = [];
     for (const x of all) if (!(await loadCountryLocal(x))) missing.push(x);
     if (missing.length) await loadMany(missing, (i, n) => { if (currentTab === tab) loadingScreen(`Preparando países… ${i}/${n}`); });
+    const mapa = selected.length === 1 && DATA[selected[0]] ? await countryMap(selected[0]) : null;
     if (currentTab !== tab) return;
-    const main = shuffle(selected.filter((x) => DATA[x]).flatMap((x) => allTips(x, true)));
-    const others = shuffle(extra.filter((x) => DATA[x]).flatMap((x) => allTips(x, true)));
-    if (!main.length) { toast("No se pudo cargar ese país"); return go("practice"); }
-    // ~65% del país elegido, ~35% de sus parecidos
-    const picked = [];
-    while (picked.length < 32 && (main.length || others.length)) {
-      const fromMain = others.length === 0 || (main.length && Math.random() < 0.65);
-      picked.push((fromMain ? main : others).shift());
-    }
-    const queue = picked.map((t) => ({ type: "practice", key: t.key }));
+    const queue = selected.length === 1 ? oneCountryQueue(selected[0], extra.filter((x) => DATA[x]), mapa) : severalQueue(selected.filter((x) => DATA[x]));
+    if (!queue.length) { toast(navigator.onLine ? "No hay pistas para practicar eso" : "Sin conexión: ese país aún no está en el móvil"); return go("practice"); }
     S.settings.lastPractice = { countries: selected }; save();
     beginSession({ mode: "practice", queue, pool: all.filter((x) => DATA[x]), catId: "mezcla", countries: selected, goal: Math.min(20, queue.length), label: selected.map(countryName).join(", ") });
   } finally { starting = false; }
+}
+function oneCountryQueue(slug, others, mapa) {
+  const where = mapa ? shuffle(allTips(slug, true).filter((t) => !t.main && t.links.length)) : [];
+  const yes = shuffle(allTips(slug));
+  // Los «no» salen de los parecidos, por turnos y con los mismos tipos de pista (poste con poste, señal con señal)
+  const cats = new Set(yes.flatMap((t) => t.cats));
+  const lists = shuffle(others.map((x) => shuffle(allTips(x)).sort((a, b) => b.cats.some((c) => cats.has(c)) - a.cats.some((c) => cats.has(c)))));
+  const no = [];
+  for (let i = 0; no.length < 32 && lists.some((l) => l.length); i++) { const t = lists[i % lists.length].shift(); if (t) no.push(t); }
+  const isIt = [];
+  while (isIt.length < 32 && yes.length && no.length) {
+    for (const t of shuffle([yes.shift(), no.shift()])) isIt.push({ type: "practice", key: t.key, q: "esono", target: slug });
+  }
+  // Que no se pueda adivinar por el orden (sí, no, sí, no…)
+  for (let i = 0; i < isIt.length; i += 6) isIt.splice(i, 6, ...shuffle(isIt.slice(i, i + 6)));
+  const queue = [];
+  while (queue.length < 32 && (where.length || isIt.length)) {
+    for (let k = 0; k < 2 && where.length; k++) queue.push({ type: "practice", key: where.shift().key, q: "mapa" });
+    if (isIt.length) queue.push(isIt.shift());
+  }
+  return queue;
+}
+function severalQueue(slugs) {
+  if (slugs.length < 2) return [];
+  const lists = shuffle(slugs.map((x) => shuffle(allTips(x))));
+  const out = [];
+  while (out.length < 32 && lists.some((l) => l.length)) for (const l of shuffle([...lists])) if (l.length && out.length < 32) out.push(l.shift());
+  return out.map((t) => ({ type: "practice", key: t.key, q: "pais", among: slugs }));
+}
+
+/* ---------------- Mapa de un país ---------------- */
+
+const MAPS = {};
+async function countryMap(slug) {
+  const code = BY_SLUG[slug]?.code || "";
+  if (!/^[A-Z]{2}$/.test(code)) return null;
+  if (MAPS[code]) return MAPS[code];
+  try { const r = await pide(`/mapas/${code}.json`, 10000); if (r.ok) return (MAPS[code] = await r.json()); } catch {}
+  return null;
+}
+const mercY = (lat) => (-180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+function toMap(m, lat, lng) {
+  const v = m.m;
+  if (v && lng > v[0] && lng < v[2] && lat > v[1] && lat < v[3]) { lng += v[4]; lat += v[5]; } // Canarias, en su recuadro
+  if (m.c && lng < 0) lng += 360;
+  return [(lng - m.b[0]) * m.b[2], (mercY(lat) - m.b[1]) * m.b[2]];
+}
+function fromMap(m, x, y) {
+  let lng = x / m.b[2] + m.b[0], lat = (Math.atan(Math.exp((-(y / m.b[2] + m.b[1]) * Math.PI) / 180)) * 360) / Math.PI - 90;
+  const v = m.m;
+  if (v && lng > v[0] + v[4] && lng < v[2] + v[4] && lat > v[1] + v[5] && lat < v[3] + v[5]) { lng -= v[4]; lat -= v[5]; }
+  return [lat, lng];
+}
+function kmBetween([a, b], [c, d]) {
+  const r = Math.PI / 180, h = Math.sin(((c - a) * r) / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(((d - b) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+const hitCtx = document.createElement("canvas").getContext("2d");
+function regionAt(m, x, y) {
+  const inside = (a, b) => m.r.findIndex(([, d]) => hitCtx.isPointInPath(new Path2D(d), a, b));
+  let i = inside(x, y);
+  // En la costa el mapa va simplificado y el punto puede caer en el agua: vale la región de al lado
+  for (const r of [4, 8, 14]) for (let k = 0; i < 0 && k < 8; k++) i = inside(x + r * Math.cos((k * Math.PI) / 4), y + r * Math.sin((k * Math.PI) / 4));
+  return i;
+}
+// Se da por bueno acertar la región o quedarse cerca, según lo grande que sea el país
+function mapMargin(m) {
+  const d = kmBetween(fromMap(m, 0, 0), fromMap(m, m.w, m.h));
+  return d * (d < 400 ? 0.15 : 0.08);
+}
+// Sitios reales de la pista que caen dentro del mapa
+async function mapSpots(tip, m) {
+  const out = [];
+  await Promise.all(tip.links.slice(0, 4).map(async (l) => {
+    const r = await resolveLink(l);
+    if (!r || (!r.a && !r.o)) return;
+    const [x, y] = toMap(m, r.a, r.o);
+    if (x >= 0 && y >= 0 && x <= m.w && y <= m.h) out.push({ lat: r.a, lng: r.o, x, y, first: l === tip.links[0] });
+  }));
+  return out.sort((a, b) => b.first - a.first);
 }
 
 const SESSION_KEY = "plonk_session_v1";
@@ -975,11 +1061,12 @@ function saveSnapshot() {
   // La tarjeta que está en pantalla sin responder también se guarda
   const queue = current ? [current, ...session.queue] : session.queue;
   const shown = session.shown - (current && counted ? 1 : 0);
-  try { localStorage.setItem(SESSION_KEY, JSON.stringify({ t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf })); } catch {}
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify({ v: 2, t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf })); } catch {}
 }
 function getSnapshot() {
   try {
     const x = JSON.parse(localStorage.getItem(SESSION_KEY));
+    if (x && x.mode === "practice" && x.v !== 2) return null; // de antes de cambiar las preguntas
     if (x && Date.now() - x.t < 12 * 3600e3 && (x.queue.length || (x.retryQueue || []).length)) return x;
   } catch {}
   return null;
@@ -1000,6 +1087,7 @@ async function resumeSnapshot() {
     const missing = [];
     for (const sl of slugs) if (!(await loadCountryLocal(sl))) missing.push(sl);
     if (missing.length) await loadMany(missing);
+    if (x.countries && x.countries.length === 1) await countryMap(x.countries[0]);
     beginSession(x);
   } finally { starting = false; }
 }
@@ -1016,9 +1104,11 @@ function beginSession(s) {
 // Prepara las siguientes tarjetas (ubicaciones y traducciones) mientras respondes
 function prefetchSessionLocations() {
   if (!session) return;
-  const tips = session.queue.slice(0, 4).map((q) => findTip(q.key.replace(/\|[pl]$/, ""))).filter(Boolean);
-  for (const t of tips) {
+  for (const q of session.queue.slice(0, 4)) {
+    const t = findTip(q.key.replace(/\|[pl]$/, ""));
+    if (!t) continue;
     translateTip(t).catch(() => {});
+    if (q.q === "mapa") { t.links.slice(0, 4).forEach((l) => resolveLink(l)); if (t.img) new Image().src = imgSrc(t.img); continue; }
     if (t.links.length && !t.links.some((l) => RES[l])) {
       (async () => { for (const l of shuffle([...t.links])) { if (await resolveLink(l)) break; } })();
     }
@@ -1115,6 +1205,15 @@ async function nextItem() {
   }
   app.innerHTML = topbar() + `<div class="loading">Cargando ubicación…</div>`;
   bindQuit();
+  if (item.q === "mapa") {
+    const m = MAPS[BY_SLUG[tip.slug]?.code], s = session;
+    const spots = m && navigator.onLine ? await Promise.race([mapSpots(tip, m), sleep(9000).then(() => [])]) : [];
+    if (session !== s) return;
+    // Sin saber dónde está de verdad no se pregunta
+    if (!spots.length) { session.current = null; return nextItem(); }
+    if (!session.inRetry) { session.shown++; session.counted = true; }
+    return showMapCard(item, tip, m, spots);
+  }
   let loc = null;
   if (tip.links.length && navigator.onLine) {
     const pick = pickLocation(tip, lastLink[tip.key], item.retry);
@@ -1178,12 +1277,14 @@ function showIntro(item) {
 }
 
 function showCard(item, tip, loc) {
-  const opts = options(tip.slug, session.mode === "practice" ? session.pool : null, session.countries && session.countries.length < 3 ? shuffle([...session.countries]) : null);
+  const isIt = item.q === "esono";
+  const opts = isIt ? [] : item.among ? shuffle([tip.slug, ...shuffle(item.among.filter((x) => x !== tip.slug)).slice(0, 3)]) : options(tip.slug, session.mode === "practice" ? session.pool : null);
+  const ask = isIt ? `${flag(item.target)} ¿Esto es ${esc(countryName(item.target))}?` : item.among && item.among.length === 2 ? (loc ? "📍 ¿En cuál de los dos estás?" : "🔎 ¿De cuál de los dos es?") : loc ? "📍 ¿En qué país estás?" : "🔎 ¿De qué país es esta pista?";
   const hint = session.mode === "practice" && CATS.find((c) => c.id === session.catId && c.re);
   app.innerHTML = `<div class="cardscreen">${topbar()}
-    <div class="kind">${loc ? "📍 ¿En qué país estás?" : "🔎 ¿De qué país es esta pista?"}${hint ? ` <span class="hint">· fíjate en ${hint.icon} ${esc(hint.name.toLowerCase())}</span>` : ""}</div>
+    <div class="kind">${ask}${hint ? ` <span class="hint">· fíjate en ${hint.icon} ${esc(hint.name.toLowerCase())}</span>` : ""}</div>
     <div class="media">${loc ? svHTML(loc) : `<div class="clue loading-img">${imgHTML(tip.img)}</div>`}</div>
-    <div class="opts">${opts.map((s) => `<button class="opt" data-s="${s}" ${loc ? "" : "disabled"}><span class="f">${flag(s)}</span><span class="n">${esc(countryName(s))}</span></button>`).join("")}</div>
+    <div class="opts">${isIt ? [["si", "✅", "Sí"], ["no", "❌", "No, es otro"]].map(([v, i, n]) => `<button class="opt" data-s="${v}" ${loc ? "" : "disabled"}><span class="f">${i}</span><span class="n">${n}</span></button>`).join("") : opts.map((s) => `<button class="opt" data-s="${s}" ${loc ? "" : "disabled"}><span class="f">${flag(s)}</span><span class="n">${esc(countryName(s))}</span></button>`).join("")}</div>
     </div><div id="back"></div>`;
   document.body.classList.add("fija"); // la tarjeta cabe entera: sin desplazamiento
   bindQuit();
@@ -1219,6 +1320,50 @@ function showCard(item, tip, loc) {
   app.querySelectorAll(".opt").forEach((b) => (b.onclick = () => { if (answered) return; answered = true; loaded(); answer(item, tip, !!loc, b.dataset.s); }));
 }
 
+// «¿En qué parte de Japón se ve esto?»: se toca el mapa y se confirma
+function showMapCard(item, tip, m, spots) {
+  const name = esc(countryName(tip.slug));
+  app.innerHTML = `<div class="cardscreen mapcard">${topbar()}
+    <div class="kind">📍 ¿En qué parte de ${name} se ve esto?</div>
+    <div class="media">${tip.img ? `<div class="clue" data-zoom>${imgHTML(tip.img)}</div>` : svHTML(RES[tip.links.find((l) => RES[l])] || {})}</div>
+    <div class="mapbox"><svg viewBox="0 0 ${m.w} ${m.h}" role="img" aria-label="Mapa de ${name}">${m.m ? mapFrame(m) : ""}${m.r.map(([, d]) => `<path d="${d}"/>`).join("")}<g class="marks"></g></svg></div>
+    <button class="btn" id="here" disabled>Toca el mapa</button></div><div id="back"></div>`;
+  document.body.classList.add("fija");
+  bindQuit();
+  const svg = app.querySelector(".mapbox svg"), marks = svg.querySelector(".marks"), here = $("#here");
+  const px = () => m.w / Math.min(svg.clientWidth, (svg.clientHeight * m.w) / m.h) || 1; // unidades del mapa por píxel
+  const pin = (x, y, cls) => `<circle class="${cls}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(8 * px()).toFixed(1)}" stroke-width="${(3 * px()).toFixed(1)}"/>`;
+  let at = null, done = false;
+  const put = (e) => {
+    if (done) return;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    at = [Math.max(0, Math.min(m.w, p.x)), Math.max(0, Math.min(m.h, p.y))];
+    marks.innerHTML = pin(...at, "mine");
+    here.disabled = false; here.textContent = "Es aquí";
+  };
+  svg.addEventListener("pointerdown", (e) => { put(e); try { svg.setPointerCapture(e.pointerId); } catch {} });
+  svg.addEventListener("pointermove", (e) => { if (e.buttons) put(e); });
+  here.onclick = () => {
+    if (done || !at) return;
+    done = true;
+    const me = fromMap(m, ...at);
+    const best = spots.map((s) => ({ ...s, km: kmBetween(me, [s.lat, s.lng]) })).sort((a, b) => a.km - b.km)[0];
+    const reg = regionAt(m, best.x, best.y);
+    const correct = best.km <= mapMargin(m) || (reg >= 0 && reg === regionAt(m, ...at));
+    app.querySelector(".mapcard").classList.add("seen"); // la foto pasa a la explicación y el mapa se queda con el sitio
+    requestAnimationFrame(() => {
+      if (reg >= 0) svg.querySelectorAll("path:not(.frame)")[reg].classList.add("hit");
+      marks.innerHTML = `<line x1="${at[0]}" y1="${at[1]}" x2="${best.x}" y2="${best.y}" stroke-width="${2.5 * px()}" stroke-dasharray="${6 * px()}"/>` + spots.filter((s) => s.x !== best.x || s.y !== best.y).map((s) => pin(s.x, s.y, "also")).join("") + pin(...at, "mine") + pin(best.x, best.y, "real");
+    });
+    const km = best.km < 10 ? "menos de 10 km" : `${Math.round(best.km / (best.km < 100 ? 5 : 10)) * (best.km < 100 ? 5 : 10)} km`;
+    answer(item, tip, true, null, { correct, title: correct ? "✓ ¡Bien!" : "✗ No es por ahí", sub: `${reg >= 0 && m.r[reg][0] ? esc(m.r[reg][0]) + " · " : ""}a ${km}` });
+  };
+}
+function mapFrame(m) { // la línea que separa Canarias
+  const v = m.m, [x0, y0] = toMap(m, v[3] - 0.01, v[0] + 0.01), [x1, y1] = toMap(m, v[1] + 0.01, v[2] - 0.01);
+  return `<path class="frame" d="M${x0} ${y0}H${x1}V${y1}"/>`;
+}
+
 // Pasa a la siguiente sin contar esta como respondida
 function skipCard(item, wait) {
   if (!session) return;
@@ -1228,14 +1373,19 @@ function skipCard(item, wait) {
   nextItem();
 }
 
-function answer(item, tip, isLoc, chosen) {
-  const correct = chosen === tip.slug;
+// where: el resultado de una pregunta de mapa (acierto y a qué distancia)
+function answer(item, tip, isLoc, chosen, where) {
+  const isIt = item.q === "esono";
+  const right = isIt ? (tip.slug === item.target ? "si" : "no") : tip.slug;
+  const correct = where ? where.correct : chosen === right;
   app.querySelectorAll(".opt").forEach((b) => {
     b.disabled = true;
-    if (b.dataset.s === tip.slug) b.classList.add("good");
+    if (b.dataset.s === right) b.classList.add("good");
     else if (b.dataset.s === chosen) b.classList.add("bad");
   });
-  if (!correct) {
+  // En «¿Esto es Japón?» el país confundido es Japón, y solo si dijiste que sí a otro
+  if (isIt) chosen = correct || tip.slug === item.target ? null : item.target;
+  if (!correct && chosen) {
     const c = (S.confusion[tip.slug] = S.confusion[tip.slug] || {});
     c[chosen] = (c[chosen] || 0) + 1;
   }
@@ -1247,23 +1397,27 @@ function answer(item, tip, isLoc, chosen) {
   session.done++; session.current = null;
   if (correct) session.right++; else session.wrong++;
   if (correct && !item.retry && !session.inRetry) session.firstRight++;
-  if (!correct) { session.conf = session.conf || {}; const k = [tip.slug, chosen].sort().join(">"); session.conf[k] = (session.conf[k] || 0) + 1; }
+  if (!correct && chosen) { session.conf = session.conf || {}; const k = [tip.slug, chosen].sort().join(">"); session.conf[k] = (session.conf[k] || 0) + 1; }
   if (again) requeue(item, correct ? 4 : 3);
   if (!correct && item.type === "practice" && !item.retry && !session.inRetry) session.retryQueue.push({ ...item, retry: true });
   save();
   saveSnapshot();
   if (navigator.vibrate) try { navigator.vibrate(correct ? 15 : [30, 40, 30]); } catch {}
   // Hoja inferior: veredicto + Siguiente siempre a mano, explicación desplazable debajo
-  $("#back").innerHTML = `<div class="sheet ${correct ? "good collapsed" : "bad"}">
+  const closed = correct || !!where; // en el mapa, primero se ve dónde era
+  const era = `${flag(tip.slug)} ${esc(countryName(tip.slug))}`;
+  $("#back").innerHTML = `<div class="sheet ${correct ? "good" : "bad"} ${closed ? "collapsed" : ""}">
       <div class="grab"></div>
       <div class="sheet-head">
-        <div class="verdict ${correct ? "good" : "bad"}">${correct ? "✓ ¡Correcto! " + flag(tip.slug) + " " + esc(countryName(tip.slug))
-          : `<span class="small muted">Elegiste ${esc(countryName(chosen))}</span><br>✗ Era ${flag(tip.slug)} ${esc(countryName(tip.slug))}`}</div>
+        <div class="verdict ${correct ? "good" : "bad"}">${where ? `${where.title}<br><span class="small muted">${where.sub}</span>`
+          : correct ? (isIt && right === "no" ? `✓ ¡Bien! Era ${era}` : `✓ ¡Correcto! ${era}`)
+          : isIt ? (chosen ? `✗ No, era ${era}` : `✗ Sí que era ${era}`)
+          : `<span class="small muted">Elegiste ${esc(countryName(chosen))}</span><br>✗ Era ${era}`}</div>
         <button class="btn" id="next">Siguiente</button>
       </div>
-      <button class="whybtn" id="why">${correct ? "Ver por qué ▾" : "Ocultar explicación ▴"}</button>
+      <button class="whybtn" id="why">${closed ? "Ver por qué ▾" : "Ocultar explicación ▴"}</button>
       <div class="sheet-body">
-        ${correct ? "" : `<button class="btn ghost small cmpbtn" data-cmp="${tip.slug}>${esc(chosen)}">🔀 ${esc(countryName(tip.slug))} o ${esc(countryName(chosen))}: ver las diferencias</button>`}
+        ${correct || !chosen ? "" : `<button class="btn ghost small cmpbtn" data-cmp="${tip.slug}>${esc(chosen)}">🔀 ${esc(countryName(tip.slug))} o ${esc(countryName(chosen))}: ver las diferencias</button>`}
         ${catsHTML(tip)}
         ${tipTextHTML(tip)}
         ${tip.img && isLoc ? `<div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
@@ -1358,7 +1512,7 @@ async function renderHome() {
     <div class="clist">${shown.map(countryItem).join("")}</div>
     ${S.unlocked.length > shown.length ? `<p class="small muted">…y ${S.unlocked.length - shown.length} más en la pestaña Países.</p>` : ""}
     <div id="install" style="margin-top:14px">${installHTML(false)}</div>
-    <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google.</p>`;
+    <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google. Mapas de geoBoundaries, CC BY 4.0.</p>`;
   bindInstall();
   $("#start").onclick = () => { if (snap && snap.mode === "daily") clearSnapshot(); startDaily(); };
   if ($("#cont")) $("#cont").onclick = resumeSnapshot;
@@ -1398,7 +1552,7 @@ function renderPick() {
   const order = unlockOrder();
   app.innerHTML = `
     <div class="topbar"><button class="x" id="b" aria-label="Volver">←</button><b>Practicar por país</b></div>
-    <p class="small muted">Elige uno o varios. Con uno o dos, también salen sus países más parecidos para que no sea siempre la misma respuesta.</p>
+    <p class="small muted"><b>Uno:</b> dónde está cada cosa en su mapa y si una foto es de allí o no. <b>Dos:</b> cuál de los dos es. <b>Tres o más:</b> qué país es, solo entre esos.</p>
     <input id="q" class="search" type="search" placeholder="Buscar país…" autocomplete="off">
     <div class="clist" id="plist">${order.map((x) => `<label class="citem pick" data-name="${esc(countryName(x).toLowerCase() + " " + (BY_SLUG[x]?.title || "").toLowerCase())}">
       <span class="flag">${flag(x)}</span><span class="info"><b>${esc(countryName(x))}</b></span>
