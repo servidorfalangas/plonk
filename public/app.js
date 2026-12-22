@@ -1694,6 +1694,16 @@ function applyLook() {
 }
 try { matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyLook); } catch {}
 
+// Instalada, la app se queda abierta días: al volver a ella se pone al día (cambio de día, tarjetas que ya tocan)
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (session || starting || !COUNTRIES.length) return;
+  if (currentTab === "home" && (S.day !== today() || Date.now() - hiddenAt > 10 * 60000)) show("home");
+  prepareOffline();
+});
+window.addEventListener("online", () => { if (COUNTRIES.length) { prefetchAll(); prepareOffline(); } });
+
 async function boot() {
   applyLook();
   watchBadge();
