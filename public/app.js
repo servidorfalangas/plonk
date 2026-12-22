@@ -52,6 +52,12 @@ const NAME_OVERRIDES = {
   "PT-AZ": "Azores", "PT-MA": "Madeira",
 };
 
+// fetch con límite de tiempo: con mala cobertura una petición puede quedarse colgada minutos
+function pide(url, ms = 12000, opts = {}) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), ms);
+  return fetch(url, { ...opts, signal: ac.signal }).finally(() => clearTimeout(t));
+}
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -136,7 +142,7 @@ function plonkPage(path) {
       const wait = 900 - (Date.now() - lastPlonk);
       if (wait > 0) await sleep(wait);
       lastPlonk = Date.now();
-      const r = await fetch("/pk" + path);
+      const r = await pide("/pk" + path, 20000);
       if (r.status === 429) {
         plonkCooldown = Date.now() + 60000;
         if (attempt >= 1) break;
@@ -166,20 +172,23 @@ function classify(tip) {
   return CATS.filter((c) => c.re && c.re.test(text)).map((c) => c.id);
 }
 
-// Nombres (inglés y español) de los demás países para no usar enlaces de contraejemplos
+// Nombres (inglés y español) de los demás países para no usar enlaces de contraejemplos.
+// Una sola expresión para todos (antes se creaban ~260 por cada país cargado).
+const normName = (x) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+let namesRe = null, namesFor = null;
 function otherCountryMatcher(slug) {
-  const norm = (x) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const own = new Set([norm(BY_SLUG[slug]?.title || ""), norm(countryName(slug))]);
-  const names = [];
-  for (const c of COUNTRIES) {
-    if (c.slug === slug) continue;
-    for (const n of [norm(c.title), norm(countryName(c.slug))]) if (n && !own.has(n)) names.push(n);
+  if (namesFor !== COUNTRIES) {
+    const all = new Set(COUNTRIES.flatMap((c) => [normName(c.title), normName(countryName(c.slug))]).filter(Boolean));
+    // Los más largos primero: "guinea-bissau" antes que "guinea"
+    const alt = [...all].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    namesRe = alt ? new RegExp(`(?<![a-z])(?:${alt})(?![a-z])`, "g") : null;
+    namesFor = COUNTRIES;
   }
-  const res = names.map((n) => new RegExp(`(^|[^a-z])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`));
+  const own = new Set([normName(BY_SLUG[slug]?.title || ""), normName(countryName(slug))]);
   return (anchor) => {
-    const a = norm(anchor).trim();
-    if (!a || /,/.test(a)) return false; // "Jordan, Utah", "Peru, Illinois"…
-    return res.some((re) => re.test(a));
+    const a = normName(anchor).trim();
+    if (!namesRe || !a || /,/.test(a)) return false; // "Jordan, Utah", "Peru, Illinois"…
+    return (a.match(namesRe) || []).some((n) => !own.has(n));
   };
 }
 
@@ -233,11 +242,12 @@ async function fetchCountry(slug) {
 
 async function loadCountries() {
   const c = await dataGet("countries");
-  if (c && Date.now() - c.t < 14 * DAY) COUNTRIES = c.d;
-  else {
-    try { COUNTRIES = await fetchCountries(); dataSet("countries", { t: Date.now(), d: COUNTRIES }); }
-    catch (e) { if (c) COUNTRIES = c.d; else throw e; }
-  }
+  const fresh = async () => { const d = await fetchCountries(); if (!d.length) throw new Error("lista vacía"); await dataSet("countries", { t: Date.now(), d }); return d; };
+  if (c && c.d && c.d.length) {
+    // Se arranca siempre con la lista guardada; si es vieja, se renueva por detrás para la próxima vez
+    COUNTRIES = c.d;
+    if (Date.now() - c.t > 14 * DAY && navigator.onLine) setTimeout(() => fresh().catch(() => {}), 6000);
+  } else COUNTRIES = await fresh();
   for (const x of COUNTRIES) BY_SLUG[x.slug] = x;
 }
 
@@ -248,29 +258,36 @@ async function loadCountryLocal(slug) {
   if (c && c.d && c.d.v === 2) { DATA[slug] = enrich(c.d); DATA[slug]._t = c.t; return c.d; }
   return null;
 }
+const refreshing = new Set();
 async function loadCountry(slug) {
   const local = await loadCountryLocal(slug);
-  if (local && Date.now() - (local._t || 0) < 30 * DAY) return local;
-  userWaiting++;
-  try {
-    let d = null;
-    // 1) Caché compartida en Netlify (rápida, sin límites)
-    try {
-      const r = await fetch("/api/c/" + slug);
-      if (r.ok) { d = await r.json(); if (d.v !== 2 || Date.now() - (d._t || 0) > 30 * DAY) d = null; else enrich(d); }
-    } catch {}
-    // 2) Directamente de Plonkit, y se guarda en la caché compartida
-    if (!d) {
-      d = await fetchCountry(slug);
-      fetch("/api/c/" + slug, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(d) }).catch(() => {});
+  if (local) {
+    // Lo guardado vale siempre al momento; si tiene más de 30 días se renueva por detrás y se usa la próxima vez
+    if (Date.now() - (local._t || 0) > 30 * DAY && navigator.onLine && !refreshing.has(slug)) {
+      refreshing.add(slug);
+      setTimeout(() => downloadCountry(slug).catch(() => {}), 3000);
     }
-    DATA[slug] = d; d._t = d._t || Date.now();
-    await dataSet("c_" + slug, { t: Date.now(), d });
-    return d;
-  } catch (e) {
-    if (local) return local;
-    throw e;
-  } finally { userWaiting--; }
+    return local;
+  }
+  userWaiting++;
+  try { return (DATA[slug] = await downloadCountry(slug)); }
+  finally { userWaiting--; }
+}
+async function downloadCountry(slug) {
+  let d = null;
+  // 1) Caché compartida en Netlify (rápida, sin límites)
+  try {
+    const r = await pide("/api/c/" + slug, 8000);
+    if (r.ok) { d = await r.json(); if (d.v !== 2 || Date.now() - (d._t || 0) > 30 * DAY) d = null; else enrich(d); }
+  } catch {}
+  // 2) Directamente de Plonkit, y se guarda en la caché compartida
+  if (!d) {
+    d = await fetchCountry(slug);
+    fetch("/api/c/" + slug, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(d) }).catch(() => {});
+  }
+  d._t = d._t || Date.now();
+  await dataSet("c_" + slug, { t: Date.now(), d });
+  return d;
 }
 async function loadMany(slugs, onProgress) {
   let i = 0, next = 0;
@@ -392,7 +409,7 @@ async function resolveLink(link) {
   // El servidor resuelve el enlace y comprueba que la panorámica siga existiendo
   let r = null;
   try {
-    const res = await fetch("/api/resolve?u=" + encodeURIComponent(link), { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+    const res = await pide("/api/resolve?u=" + encodeURIComponent(link), 8000);
     if (!res.ok) return null; // fallo temporal: se reintenta otro día
     r = await res.json();
     if (r && r.dead) r = null;
@@ -471,7 +488,7 @@ function preFix(line) {
 async function mtLines(lines) {
   // 1) Todo el texto junto: el traductor tiene más contexto y traduce mejor
   try {
-    const r = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=" + encodeURIComponent(lines.join("\n")));
+    const r = await pide("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=" + encodeURIComponent(lines.join("\n")));
     if (r.ok) {
       const data = await r.json();
       const out = (data[0] || []).map((seg) => seg[0] || "").join("").split("\n");
@@ -479,7 +496,7 @@ async function mtLines(lines) {
     }
   } catch {}
   // 2) Alternativa línea a línea
-  const r = await fetch("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=es&" + lines.map((l) => "q=" + encodeURIComponent(l)).join("&"));
+  const r = await pide("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=es&" + lines.map((l) => "q=" + encodeURIComponent(l)).join("&"));
   if (!r.ok) throw new Error("traducción " + r.status);
   const data = await r.json();
   const arr = (Array.isArray(data) ? data : [data]).map((x) => (Array.isArray(x) ? x[0] : x));
@@ -1007,7 +1024,11 @@ async function nextItem() {
   if (item.type === "intro") return showIntro(item);
   const tipKey = item.key.replace(/\|[pl]$/, "");
   const tip = findTip(tipKey);
-  if (!tip) { if (S.cards[item.key]) { delete S.cards[item.key]; save(); } return nextItem(); }
+  if (!tip) {
+    // Solo se borra la tarjeta si Plonkit ha quitado la pista; si el país no se ha podido cargar, se deja como está
+    if (S.cards[item.key] && DATA[tipKey.split("/")[0]]) { delete S.cards[item.key]; save(); }
+    return nextItem();
+  }
   app.innerHTML = topbar() + `<div class="loading">Cargando ubicación…</div>`;
   bindQuit();
   const loc = tip.links.length && navigator.onLine ? await pickLocation(tip, lastLink[tip.key], item.retry) : null;
