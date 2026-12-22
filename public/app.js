@@ -71,7 +71,7 @@ function today() {
 }
 function defaultState() {
   return {
-    v: 1, unlocked: [], cards: {}, introduced: {}, confusion: {}, hidden: {},
+    v: 1, unlocked: [], cards: {}, introduced: {}, learned: {}, confusion: {}, hidden: {},
     day: today(), newToday: 0, settings: { newPerDay: 10, level: "facil", original: false }, history: [],
   };
 }
@@ -339,10 +339,8 @@ function countryName(slug) {
   return c.title;
 }
 function flag(slug) {
-  const c = BY_SLUG[slug];
-  const code = ((c && c.code) || "").slice(0, 2).toUpperCase();
-  if (!/^[A-Z]{2}$/.test(code)) return "🏳️";
-  return String.fromCodePoint(...[...code].map((ch) => 127397 + ch.charCodeAt(0)));
+  const code = (BY_SLUG[slug]?.code || "").slice(0, 2).toLowerCase();
+  return /^[a-z]{2}$/.test(code) ? `<img class="fl" src="/banderas/${code}.svg" alt="" loading="lazy">` : "";
 }
 function unlockOrder() {
   const slugs = COUNTRIES.map((c) => c.slug);
@@ -725,7 +723,7 @@ async function unlock(slug, silent) {
   if (!slug || S.unlocked.includes(slug)) return;
   S.unlocked.push(slug);
   save();
-  if (!silent) toast(`🔓 Nuevo país: ${flag(slug)} ${countryName(slug)}`);
+  if (!silent) toast(`🔓 Nuevo país: ${countryName(slug)}`);
   loadCountry(slug).catch(() => {});
 }
 function unlockAll() {
@@ -968,7 +966,7 @@ async function startCountryPractice(selected) {
     const queue = selected.length === 1 ? oneCountryQueue(selected[0], extra.filter((x) => DATA[x]), mapa) : severalQueue(selected.filter((x) => DATA[x]));
     if (!queue.length) { toast(navigator.onLine ? "No hay pistas para practicar eso" : "Sin conexión: ese país aún no está en el móvil"); return go("practice"); }
     S.settings.lastPractice = { countries: selected }; save();
-    beginSession({ mode: "practice", queue, pool: all.filter((x) => DATA[x]), catId: "mezcla", countries: selected, goal: Math.min(20, queue.length), label: selected.map(countryName).join(", ") });
+    beginSession({ mode: "practice", queue, pool: all.filter((x) => DATA[x]), catId: "mezcla", countries: selected, goal: Math.min(selected.length === 1 ? 12 : 20, queue.filter((q) => q.type !== "intro").length), label: selected.map(countryName).join(", ") });
   } finally { starting = false; }
 }
 function oneCountryQueue(slug, others, mapa) {
@@ -985,10 +983,13 @@ function oneCountryQueue(slug, others, mapa) {
   }
   // Que no se pueda adivinar por el orden (sí, no, sí, no…)
   for (let i = 0; i < isIt.length; i += 6) isIt.splice(i, 6, ...shuffle(isIt.slice(i, i + 6)));
+  // De tres en tres: se enseñan las que no has visto, se preguntan mezcladas y entre medias va «¿Esto es…?»
   const queue = [];
-  while (queue.length < 32 && (where.length || isIt.length)) {
-    for (let k = 0; k < 2 && where.length; k++) queue.push({ type: "practice", key: where.shift().key, q: "mapa" });
-    if (isIt.length) queue.push(isIt.shift());
+  while (queue.length < 60 && (where.length || isIt.length)) {
+    const some = where.splice(0, 3).map((t) => t.key);
+    for (const key of some) if (!S.learned[key]) queue.push({ type: "intro", learn: true, key });
+    for (const key of shuffle(some)) queue.push({ type: "practice", key, q: "mapa" });
+    queue.push(...isIt.splice(0, some.length ? 1 : 3));
   }
   return queue;
 }
@@ -1106,7 +1107,7 @@ function prefetchSessionLocations() {
     const t = findTip(q.key.replace(/\|[pl]$/, ""));
     if (!t) continue;
     translateTip(t).catch(() => {});
-    if (q.q === "mapa") { t.links.slice(0, 4).forEach((l) => resolveLink(l)); continue; }
+    if (q.q === "mapa" || q.learn) { t.links.slice(0, 4).forEach((l) => resolveLink(l)); continue; }
     if (t.links.length && !t.links.some((l) => RES[l])) {
       (async () => { for (const l of shuffle([...t.links])) { if (await resolveLink(l)) break; } })();
     }
@@ -1189,6 +1190,14 @@ async function nextItem() {
   session.current = item; session.counted = false;
   saveSnapshot();
   prefetchSessionLocations();
+  if (item.type === "intro" && item.learn) {
+    // Si no se puede saber dónde está, ni se enseña ni se pregunta
+    const t = findTip(item.key), m = t && MAPS[BY_SLUG[t.slug]?.code], s = session;
+    const spots = m && navigator.onLine ? await Promise.race([mapSpots(t, m), sleep(9000).then(() => [])]) : [];
+    if (session !== s) return;
+    if (!spots.length) { session.queue = session.queue.filter((q) => q.key !== item.key); session.current = null; return nextItem(); }
+    return showIntro(item);
+  }
   if (item.type === "intro") {
     const t = !navigator.onLine && findTip(item.key);
     if (t && t.img && !(await imgCached(t.img))) return nextItem(); // sin conexión y sin la foto: otro día
@@ -1249,11 +1258,11 @@ function showIntro(item) {
   const tip = findTip(item.key);
   if (!tip) return nextItem();
   app.innerHTML = `${topbar()}
-    <div class="kind">✨ Pista nueva</div>
-    ${tip.img ? `<div class="clue">${imgHTML(tip.img)}</div>` : ""}
+    <div class="kind">${item.learn ? `✨ Fíjate en esto: solo se ve en una parte de ${esc(countryName(tip.slug))}` : "✨ Pista nueva"}</div>
+    ${tip.img ? `<div class="clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
     <div class="intro-head"><span class="flag">${flag(tip.slug)}</span><b>${esc(countryName(tip.slug))}</b></div>
     ${catsHTML(tip)}
-    ${tip.links.length ? `<p class="small muted">📍 Te lo preguntaré en ${tip.links.length > 1 ? tip.links.length + " ubicaciones reales distintas" : "una ubicación real"} de Street View.</p>` : ""}
+    ${tip.links.length && !item.learn ? `<p class="small muted">📍 Te lo preguntaré en ${tip.links.length > 1 ? tip.links.length + " ubicaciones reales distintas" : "una ubicación real"} de Street View.</p>` : ""}
     ${tipTextHTML(tip)}
     <div class="spacer"></div>
     <div class="actionbar"><button class="btn" id="ok">Entendido</button></div>`;
@@ -1264,6 +1273,7 @@ function showIntro(item) {
   ok.onclick = () => {
     if (ok.dataset.used) return;
     ok.dataset.used = 1;
+    if (item.learn) { S.learned[tip.key] = 1; save(); session.current = null; return nextItem(); }
     S.introduced[tip.key] = today();
     S.newToday++;
     S.cards[tip.key + "|p"] = S.cards[tip.key + "|p"] || newCard();
@@ -1274,13 +1284,14 @@ function showIntro(item) {
   };
 }
 
+const hintOf = (tip) => CATS.find((c) => c.re && c.id === tip.cats[0]);
 function showCard(item, tip, loc) {
   const isIt = item.q === "esono";
   const opts = isIt ? [] : item.among ? shuffle([tip.slug, ...shuffle(item.among.filter((x) => x !== tip.slug)).slice(0, 3)]) : options(tip.slug, session.mode === "practice" ? session.pool : null);
   const ask = isIt ? `${flag(item.target)} ¿Esto es ${esc(countryName(item.target))}?` : item.among && item.among.length === 2 ? (loc ? "📍 ¿En cuál de los dos estás?" : "🔎 ¿De cuál de los dos es?") : loc ? "📍 ¿En qué país estás?" : "🔎 ¿De qué país es esta pista?";
-  const hint = session.mode === "practice" && CATS.find((c) => c.id === session.catId && c.re);
+  const hint = session.mode === "practice" && (CATS.find((c) => c.id === session.catId && c.re) || (item.q && hintOf(tip)));
   app.innerHTML = `<div class="cardscreen">${topbar()}
-    <div class="kind">${ask}${hint ? ` <span class="hint">· fíjate en ${hint.icon} ${esc(hint.name.toLowerCase())}</span>` : ""}</div>
+    <div class="kind">${ask}${hint ? `<span class="hint">Fíjate en ${hint.icon} ${esc(hint.name.toLowerCase())}</span>` : ""}</div>
     <div class="media">${loc ? svHTML(loc) : `<div class="clue loading-img">${imgHTML(tip.img)}</div>`}</div>
     <div class="opts">${isIt ? [["si", "✅", "Sí"], ["no", "❌", "No, es otro"]].map(([v, i, n]) => `<button class="opt" data-s="${v}" ${loc ? "" : "disabled"}><span class="f">${i}</span><span class="n">${n}</span></button>`).join("") : opts.map((s) => `<button class="opt" data-s="${s}" ${loc ? "" : "disabled"}><span class="f">${flag(s)}</span><span class="n">${esc(countryName(s))}</span></button>`).join("")}</div>
     </div><div id="back"></div>`;
@@ -1325,15 +1336,20 @@ function showMapCard(item, tip, m, spots) {
   const other = spots.filter((s) => s.link !== lastLink[tip.key]);
   const here0 = shuffle(other.length ? other : [...spots])[0]; // el sitio que se ve
   lastLink[tip.key] = here0.link;
+  const hint = hintOf(tip);
   app.innerHTML = `<div class="cardscreen mapcard">${topbar()}
-    <div class="kind">📍 ¿En qué parte de ${name} estás?</div>
-    <div class="media">${svHTML(here0.r)}</div>
-    <div class="mapbox"><svg viewBox="0 0 ${m.w} ${m.h}" role="img" aria-label="Mapa de ${name}">${m.m ? mapFrame(m) : ""}${m.r.map(([, d]) => `<path d="${d}"/>`).join("")}<g class="marks"></g></svg></div>
-    <button class="btn" id="here" disabled>Toca el mapa</button></div><div id="back"></div>`;
+    <div class="kind">📍 ¿En qué parte de ${name} estás?${hint ? `<span class="hint">Fíjate en ${hint.icon} ${esc(hint.name.toLowerCase())}</span>` : ""}</div>
+    <div class="stage"><div class="media">${svHTML(here0.r)}</div>
+      <div class="mapbox"><svg viewBox="0 0 ${m.w} ${m.h}" role="img" aria-label="Mapa de ${name}">${m.m ? mapFrame(m) : ""}${m.r.map(([, d]) => `<path d="${d}"/>`).join("")}<g class="marks"></g></svg><button class="x" id="less" aria-label="Hacer pequeño el mapa">✕</button></div>
+      <button class="chip" id="look" hidden>👁 Ver el sitio</button></div>
+    <button class="btn" id="here">🗺️ Abrir el mapa</button></div><div id="back"></div>`;
   document.body.classList.add("fija");
   bindQuit();
+  const card = app.querySelector(".mapcard");
   const svg = app.querySelector(".mapbox svg"), marks = svg.querySelector(".marks"), here = $("#here");
   const px = () => m.w / Math.min(svg.clientWidth, (svg.clientHeight * m.w) / m.h) || 1; // unidades del mapa por píxel
+  const label = () => { const open = card.classList.contains("open"); here.disabled = open && !at; here.textContent = !open ? (at ? "🗺️ Seguir en el mapa" : "🗺️ Abrir el mapa") : at ? "Es aquí" : "Toca dónde crees que es"; };
+  const openMap = (yes) => { card.classList.toggle("open", yes); if (at) marks.innerHTML = pin(...at, "mine"); label(); };
   const pin = (x, y, cls) => `<circle class="${cls}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(8 * px()).toFixed(1)}" stroke-width="${(3 * px()).toFixed(1)}"/>`;
   let at = null, done = false;
   const media = app.querySelector(".media");
@@ -1350,12 +1366,15 @@ function showMapCard(item, tip, m, spots) {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
     at = [Math.max(0, Math.min(m.w, p.x)), Math.max(0, Math.min(m.h, p.y))];
     marks.innerHTML = pin(...at, "mine");
-    here.disabled = false; here.textContent = "Es aquí";
+    label();
   };
-  svg.addEventListener("pointerdown", (e) => { put(e); try { svg.setPointerCapture(e.pointerId); } catch {} });
-  svg.addEventListener("pointermove", (e) => { if (e.buttons) put(e); });
+  $("#less").onclick = () => openMap(false);
+  svg.addEventListener("pointerdown", (e) => { if (done) return; if (!card.classList.contains("open")) { e.preventDefault(); return openMap(true); } put(e); try { svg.setPointerCapture(e.pointerId); } catch {} });
+  svg.addEventListener("pointermove", (e) => { if (e.buttons && at && card.classList.contains("open")) put(e); });
   here.onclick = () => {
-    if (done || !at) return;
+    if (done) return;
+    if (!card.classList.contains("open")) return openMap(true);
+    if (!at) return;
     done = true;
     const me = fromMap(m, ...at);
     clearTimeout(slow);
@@ -1365,13 +1384,16 @@ function showMapCard(item, tip, m, spots) {
     const hit = good(here0) ? here0 : spots.find(good), correct = !!hit;
     const best = { ...(hit || here0) }; best.km = kmBetween(me, [best.lat, best.lng]);
     const reg = regionAt(m, best.x, best.y);
-    app.querySelector(".mapcard").classList.add("seen"); // la foto pasa a la explicación y el mapa se queda con el sitio
+    card.classList.remove("open"); card.classList.add("seen"); // el mapa arriba y la explicación debajo
+    const look = $("#look");
+    look.hidden = false;
+    look.onclick = () => { const l = card.classList.toggle("look"); look.textContent = l ? "🗺️ Ver el mapa" : "👁 Ver el sitio"; };
     requestAnimationFrame(() => {
       if (reg >= 0) svg.querySelectorAll("path:not(.frame)")[reg].classList.add("hit");
       marks.innerHTML = `<line x1="${at[0]}" y1="${at[1]}" x2="${best.x}" y2="${best.y}" stroke-width="${2.5 * px()}" stroke-dasharray="${6 * px()}"/>` + spots.filter((s) => s.x !== best.x || s.y !== best.y).map((s) => pin(s.x, s.y, "also")).join("") + pin(...at, "mine") + pin(best.x, best.y, "real");
     });
     const km = best.km < 10 ? "menos de 10 km" : `${Math.round(best.km / (best.km < 100 ? 5 : 10)) * (best.km < 100 ? 5 : 10)} km`;
-    answer(item, tip, true, null, { correct, title: correct ? "✓ ¡Bien!" : "✗ No es por ahí", sub: `${reg >= 0 && m.r[reg][0] ? esc(m.r[reg][0]) + " · " : ""}a ${km}` });
+    answer(item, tip, true, null, { correct, title: correct ? "✓ ¡Bien!" : "✗ No era ahí", sub: `${reg >= 0 && m.r[reg][0] ? esc(m.r[reg][0]) + " · " : ""}a ${km}` });
   };
 }
 function mapFrame(m) { // la línea que separa Canarias
@@ -1419,9 +1441,9 @@ function answer(item, tip, isLoc, chosen, where) {
   saveSnapshot();
   if (navigator.vibrate) try { navigator.vibrate(correct ? 15 : [30, 40, 30]); } catch {}
   // Hoja inferior: veredicto + Siguiente siempre a mano, explicación desplazable debajo
-  const closed = correct || !!where; // en el mapa, primero se ve dónde era
+  const closed = correct && !where;
   const era = `${flag(tip.slug)} ${esc(countryName(tip.slug))}`;
-  $("#back").innerHTML = `<div class="sheet ${correct ? "good" : "bad"} ${closed ? "collapsed" : ""}">
+  $("#back").innerHTML = `<div class="sheet ${correct ? "good" : "bad"} ${closed ? "collapsed" : ""} ${where ? "where" : ""}">
       <div class="grab"></div>
       <div class="sheet-head">
         <div class="verdict ${correct ? "good" : "bad"}">${where ? `${where.title}<br><span class="small muted">${where.sub}</span>`
@@ -1433,9 +1455,9 @@ function answer(item, tip, isLoc, chosen, where) {
       <button class="whybtn" id="why">${closed ? "Ver por qué ▾" : "Ocultar explicación ▴"}</button>
       <div class="sheet-body">
         ${correct || !chosen ? "" : `<button class="btn ghost small cmpbtn" data-cmp="${tip.slug}>${esc(chosen)}">🔀 ${esc(countryName(tip.slug))} o ${esc(countryName(chosen))}: ver las diferencias</button>`}
+        ${tip.img && isLoc ? `<p class="small muted seek">Esto es lo que había que ver:</p><div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
         ${catsHTML(tip)}
         ${tipTextHTML(tip)}
-        ${tip.img && isLoc ? `<div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
         <button class="linkbtn muted" id="hide">🙈 No volver a mostrar esta tarjeta</button>
       </div>
     </div>`;
@@ -1487,6 +1509,7 @@ function go(tab, arg) {
 }
 async function show(tab, arg, back) {
   currentTab = tab;
+  document.body.dataset.tab = tab;
   if (trObserver) { trObserver.disconnect(); trObserver = null; }
   document.body.classList.remove("fija");
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab || (tab === "country" && b.dataset.tab === "countries") || (tab === "pick" && b.dataset.tab === "practice")));
@@ -1510,12 +1533,10 @@ async function renderHome() {
   const snap = getSnapshot();
   app.innerHTML = `
     <h1>Repaso diario</h1>
-    <div class="stats">
-      <div class="stat"><b>${due}</b><span>para repasar</span></div>
-      <div class="stat"><b>${fresh}</b><span>pistas nuevas hoy</span></div>
-    </div>
+    <p class="lead"><b>${due}</b> para repasar y <b>${fresh}</b> ${fresh === 1 ? "pista nueva" : "pistas nuevas"} hoy</p>
     ${snap ? `<button class="btn" id="cont">▶ ${esc(snapshotLabel(snap))}</button><div style="height:10px"></div>` : ""}
     <button class="btn ${snap ? "ghost" : ""}" id="start" ${due + fresh ? "" : "disabled"}>${due + fresh ? `Empezar repaso (${due + fresh})` : "Todo hecho por hoy ✅"}</button>
+    <div class="world"></div>
     <h2>Tus países (${S.unlocked.length})</h2>
     <div class="panel">
       <div class="small muted" style="display:flex;justify-content:space-between">
@@ -1528,6 +1549,7 @@ async function renderHome() {
     ${S.unlocked.length > shown.length ? `<p class="small muted">…y ${S.unlocked.length - shown.length} más en la pestaña Países.</p>` : ""}
     <div id="install" style="margin-top:14px">${installHTML(false)}</div>
     <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google. Mapas de geoBoundaries, CC BY 4.0.</p>`;
+  drawWorld(app.querySelector(".world"));
   bindInstall();
   $("#start").onclick = () => { if (snap && snap.mode === "daily") clearSnapshot(); startDaily(); };
   if ($("#cont")) $("#cont").onclick = resumeSnapshot;
@@ -1609,20 +1631,41 @@ async function renderCountries() {
   if (currentTab !== "countries") return;
   const order = unlockOrder();
   const unl = order.filter((s) => S.unlocked.includes(s));
-  const locked = order.filter((s) => !S.unlocked.includes(s));
+  const CONTS = [["Europe", "Europa"], ["Asia", "Asia"], ["Africa", "África"], ["North America", "Norteamérica"], ["South America", "Sudamérica"], ["Oceania", "Oceanía"], ["Antarctica", "Antártida"]];
+  const byName = (a, b) => countryName(a).localeCompare(countryName(b), "es");
+  const groups = CONTS.map(([id, name]) => [name, order.filter((x) => (BY_SLUG[x].cat || [])[0] === id).sort(byName)]).filter(([, l]) => l.length);
+  const rest = order.filter((x) => !CONTS.some(([id]) => (BY_SLUG[x].cat || [])[0] === id));
+  if (rest.length) groups.push(["Otros", rest]);
   app.innerHTML = `
     <h1>Países</h1>
-    <input id="cq" class="search" type="search" placeholder="Buscar país…" autocomplete="off">
-    <h2>Desbloqueados (${unl.length})</h2>
-    <div class="clist">${unl.map(countryItem).join("")}</div>
-    ${locked.length ? `<h2>Bloqueados (${locked.length})</h2><div class="clist">${locked.map(countryItem).join("")}</div>` : ""}`;
+    <input id="cq" class="search" type="search" placeholder="Buscar un país…" autocomplete="off">
+    <div class="world"></div>
+    <p class="small muted center">En verde azulado, los ${unl.length} que ya están en tu repaso. Toca cualquiera para ver sus pistas.</p>
+    ${groups.map(([name, l]) => `<h2 class="cont">${name}</h2><div class="clist">${l.map(countryItem).join("")}</div>`).join("")}`;
+  drawWorld(app.querySelector(".world"));
   const norm = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   $("#cq").oninput = (e) => {
     const q = norm(e.target.value.trim());
     app.querySelectorAll(".citem").forEach((el) => (el.style.display = !q || norm(countryName(el.dataset.slug) + " " + (BY_SLUG[el.dataset.slug]?.title || "")).includes(q) ? "" : "none"));
-    app.querySelectorAll("h2").forEach((h) => (h.style.display = q ? "none" : ""));
+    app.querySelectorAll("h2, .world").forEach((h) => (h.style.display = q ? "none" : ""));
   };
   bindCountryItems();
+}
+
+// Mapa del mundo: tus países en color. Tocar uno abre su guía
+let WORLD = null;
+async function drawWorld(box) {
+  if (!box) return;
+  if (!WORLD) try { const r = await pide("/mapas/mundo.json", 10000); if (r.ok) WORLD = await r.json(); } catch {}
+  if (!WORLD || !box.isConnected) return box.remove();
+  const slugOf = {};
+  for (const c of COUNTRIES) { const k = c.code.slice(0, 2).toUpperCase(); if (!slugOf[k] || c.code.length === 2) slugOf[k] = c.slug; }
+  const cls = (k) => { const x = slugOf[k]; return !x ? "none" : !S.unlocked.includes(x) ? "yes" : DATA[x] && countryProgress(x).pct >= UNLOCK_THRESHOLD ? "mine done" : "mine"; };
+  const at = (k) => (slugOf[k] ? ` data-slug="${slugOf[k]}"` : "");
+  box.innerHTML = `<svg viewBox="0 0 ${WORLD.w} ${WORLD.h}" role="img" aria-label="Mapa del mundo con tus países">
+    ${Object.entries(WORLD.p).map(([k, d]) => `<path class="${cls(k)}"${at(k)} d="${d}"/>`).join("")}
+    ${Object.entries(WORLD.d).filter(([k]) => slugOf[k]).map(([k, [x, y]]) => `<circle class="${cls(k)}"${at(k)} cx="${x}" cy="${y}" r="3.5"/>`).join("")}</svg>`;
+  box.onclick = (e) => { const x = e.target.closest("[data-slug]"); if (x) go("country", x.dataset.slug); };
 }
 
 let guideReq = 0;
@@ -1639,9 +1682,11 @@ async function renderCountry(slug) {
   if (currentTab !== "country" || my !== guideReq) return;
   const unlocked = S.unlocked.includes(slug);
   const p = countryProgress(slug);
+  const views = d.steps.flatMap((st) => st.tips.filter((t) => t.img && !t.graf));
+  const cover = views.find((t) => t.main && t.cats.includes("naturaleza")) || views.find((t) => t.main && t.cats.includes("arquitectura")) || views.find((t) => t.main) || views[0];
   app.innerHTML = `
-    <div class="guidebar"><button class="x" id="b" aria-label="Volver">←</button><b>${flag(slug)} ${esc(countryName(slug))}</b>
-      <span class="chips">${d.steps.map((st, i) => `<button class="chip" data-go="${i}">${esc(stepTitle(st.title))}</button>`).join("")}</span></div>
+    <div class="cover">${cover ? imgHTML(cover.img) : ""}<button class="x" id="b" aria-label="Volver">←</button><h1>${esc(countryName(slug))} ${flag(slug)}</h1></div>
+    <div class="steps">${d.steps.map((st, i) => `<button class="step" data-go="${i}">${i + 1}. ${esc(stepTitle(st.title))}</button>`).join("")}</div>
     <button class="btn" id="pc">🎯 Practicar ${esc(countryName(slug))}</button>
     <div class="small muted" style="margin:12px 0 6px">¿En qué se diferencia de…?</div>
     <div class="chips wrap" style="margin-bottom:12px">${lookalikes(slug, 4).map((x) => `<button class="chip" data-cmp="${slug}>${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>
@@ -1649,8 +1694,8 @@ async function renderCountry(slug) {
       ? `<div class="panel small"><div class="progress" style="margin-bottom:6px"><i style="width:${p.pct * 100}%"></i></div>${p.seen}/${p.total} pistas vistas · ${p.mastered} dominadas</div>`
       : `<button class="btn ghost" id="unl">🔓 Añadir al repaso diario</button>`}
     ${d.steps.map((st, i) => `
-      <details class="gsec" id="sec${i}" ${d.steps.length === 1 ? "open" : ""}>
-        <summary>${esc(stepTitle(st.title))} <span class="muted small">(${st.tips.length})</span></summary>
+      <details class="gsec" id="sec${i}" ${i === 0 ? "open" : ""}>
+        <summary>Paso ${i + 1} - ${esc(stepTitle(st.title))} <span class="muted small">(${st.tips.length})</span></summary>
         ${st.tips.map((t) => `<div class="guide-tip">
             ${t.img ? `<div class="clue" data-zoom>${imgHTML(t.img)}</div>` : ""}
             <div class="body">${t.sub ? `<div class="small muted">${esc(t.sub)}</div>` : ""}${catsHTML(t)}${tipTextHTML(withMeta(t, slug))}</div>
@@ -2016,7 +2061,7 @@ function applyLook() {
   document.documentElement.classList.toggle("light", light);
   document.documentElement.classList.toggle("big", S.settings.fsz === "l");
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = light ? "#f4f6f8" : "#111418";
+  if (m) m.content = light ? "#ffffff" : "#191a1a";
 }
 try { matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyLook); } catch {}
 
