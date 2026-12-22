@@ -1,14 +1,24 @@
 {
+  "id": "/",
   "name": "Plonk Tarjetas",
   "short_name": "Plonk",
+  "description": "Tarjetas para aprender las pistas de cada país de GeoGuessr",
+  "lang": "es",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#111418",
   "theme_color": "#111418",
   "orientation": "portrait",
+  "categories": ["education", "games"],
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Repaso de hoy", "url": "/?ir=repaso", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Practicar", "url": "/?ir=practicar", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
   ]
 }

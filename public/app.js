@@ -52,6 +52,12 @@ const NAME_OVERRIDES = {
   "PT-AZ": "Azores", "PT-MA": "Madeira",
 };
 
+// fetch con límite de tiempo: con mala cobertura una petición puede quedarse colgada minutos
+function pide(url, ms = 12000, opts = {}) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), ms);
+  return fetch(url, { ...opts, signal: ac.signal }).finally(() => clearTimeout(t));
+}
 const $ = (s, el = document) => el.querySelector(s);
 const app = $("#app");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -136,7 +142,7 @@ function plonkPage(path) {
       const wait = 900 - (Date.now() - lastPlonk);
       if (wait > 0) await sleep(wait);
       lastPlonk = Date.now();
-      const r = await fetch("/pk" + path);
+      const r = await pide("/pk" + path, 20000);
       if (r.status === 429) {
         plonkCooldown = Date.now() + 60000;
         if (attempt >= 1) break;
@@ -166,20 +172,23 @@ function classify(tip) {
   return CATS.filter((c) => c.re && c.re.test(text)).map((c) => c.id);
 }
 
-// Nombres (inglés y español) de los demás países para no usar enlaces de contraejemplos
+// Nombres (inglés y español) de los demás países para no usar enlaces de contraejemplos.
+// Una sola expresión para todos (antes se creaban ~260 por cada país cargado).
+const normName = (x) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+let namesRe = null, namesFor = null;
 function otherCountryMatcher(slug) {
-  const norm = (x) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const own = new Set([norm(BY_SLUG[slug]?.title || ""), norm(countryName(slug))]);
-  const names = [];
-  for (const c of COUNTRIES) {
-    if (c.slug === slug) continue;
-    for (const n of [norm(c.title), norm(countryName(c.slug))]) if (n && !own.has(n)) names.push(n);
+  if (namesFor !== COUNTRIES) {
+    const all = new Set(COUNTRIES.flatMap((c) => [normName(c.title), normName(countryName(c.slug))]).filter(Boolean));
+    // Los más largos primero: "guinea-bissau" antes que "guinea"
+    const alt = [...all].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    namesRe = alt ? new RegExp(`(?<![a-z])(?:${alt})(?![a-z])`, "g") : null;
+    namesFor = COUNTRIES;
   }
-  const res = names.map((n) => new RegExp(`(^|[^a-z])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`));
+  const own = new Set([normName(BY_SLUG[slug]?.title || ""), normName(countryName(slug))]);
   return (anchor) => {
-    const a = norm(anchor).trim();
-    if (!a || /,/.test(a)) return false; // "Jordan, Utah", "Peru, Illinois"…
-    return res.some((re) => re.test(a));
+    const a = normName(anchor).trim();
+    if (!namesRe || !a || /,/.test(a)) return false; // "Jordan, Utah", "Peru, Illinois"…
+    return (a.match(namesRe) || []).some((n) => !own.has(n));
   };
 }
 
@@ -233,11 +242,12 @@ async function fetchCountry(slug) {
 
 async function loadCountries() {
   const c = await dataGet("countries");
-  if (c && Date.now() - c.t < 14 * DAY) COUNTRIES = c.d;
-  else {
-    try { COUNTRIES = await fetchCountries(); dataSet("countries", { t: Date.now(), d: COUNTRIES }); }
-    catch (e) { if (c) COUNTRIES = c.d; else throw e; }
-  }
+  const fresh = async () => { const d = await fetchCountries(); if (!d.length) throw new Error("lista vacía"); await dataSet("countries", { t: Date.now(), d }); return d; };
+  if (c && c.d && c.d.length) {
+    // Se arranca siempre con la lista guardada; si es vieja, se renueva por detrás para la próxima vez
+    COUNTRIES = c.d;
+    if (Date.now() - c.t > 14 * DAY && navigator.onLine) setTimeout(() => fresh().catch(() => {}), 6000);
+  } else COUNTRIES = await fresh();
   for (const x of COUNTRIES) BY_SLUG[x.slug] = x;
 }
 
@@ -248,29 +258,41 @@ async function loadCountryLocal(slug) {
   if (c && c.d && c.d.v === 2) { DATA[slug] = enrich(c.d); DATA[slug]._t = c.t; return c.d; }
   return null;
 }
+const refreshing = new Set();
+const downloading = {};
 async function loadCountry(slug) {
   const local = await loadCountryLocal(slug);
-  if (local && Date.now() - (local._t || 0) < 30 * DAY) return local;
+  if (local) {
+    // Lo guardado vale siempre al momento; si tiene más de 30 días se renueva por detrás y se usa la próxima vez
+    if (Date.now() - (local._t || 0) > 30 * DAY && navigator.onLine && !refreshing.has(slug)) {
+      refreshing.add(slug);
+      setTimeout(() => downloadCountry(slug).catch(() => {}), 3000);
+    }
+    return local;
+  }
   userWaiting++;
   try {
-    let d = null;
-    // 1) Caché compartida en Netlify (rápida, sin límites)
-    try {
-      const r = await fetch("/api/c/" + slug);
-      if (r.ok) { d = await r.json(); if (d.v !== 2 || Date.now() - (d._t || 0) > 30 * DAY) d = null; else enrich(d); }
-    } catch {}
-    // 2) Directamente de Plonkit, y se guarda en la caché compartida
-    if (!d) {
-      d = await fetchCountry(slug);
-      fetch("/api/c/" + slug, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(d) }).catch(() => {});
-    }
-    DATA[slug] = d; d._t = d._t || Date.now();
-    await dataSet("c_" + slug, { t: Date.now(), d });
-    return d;
-  } catch (e) {
-    if (local) return local;
-    throw e;
-  } finally { userWaiting--; }
+    // Si ya se está descargando (p. ej. por detrás), se espera a esa misma descarga
+    downloading[slug] = downloading[slug] || downloadCountry(slug).finally(() => delete downloading[slug]);
+    return (DATA[slug] = await downloading[slug]);
+  }
+  finally { userWaiting--; }
+}
+async function downloadCountry(slug) {
+  let d = null;
+  // 1) Caché compartida en Netlify (rápida, sin límites)
+  try {
+    const r = await pide("/api/c/" + slug, 8000);
+    if (r.ok) { d = await r.json(); if (d.v !== 2 || Date.now() - (d._t || 0) > 30 * DAY) d = null; else enrich(d); }
+  } catch {}
+  // 2) Directamente de Plonkit, y se guarda en la caché compartida
+  if (!d) {
+    d = await fetchCountry(slug);
+    fetch("/api/c/" + slug, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(d) }).catch(() => {});
+  }
+  d._t = d._t || Date.now();
+  await dataSet("c_" + slug, { t: Date.now(), d });
+  return d;
 }
 async function loadMany(slugs, onProgress) {
   let i = 0, next = 0;
@@ -392,7 +414,7 @@ async function resolveLink(link) {
   // El servidor resuelve el enlace y comprueba que la panorámica siga existiendo
   let r = null;
   try {
-    const res = await fetch("/api/resolve?u=" + encodeURIComponent(link), { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+    const res = await pide("/api/resolve?u=" + encodeURIComponent(link), 8000);
     if (!res.ok) return null; // fallo temporal: se reintenta otro día
     r = await res.json();
     if (r && r.dead) r = null;
@@ -471,7 +493,7 @@ function preFix(line) {
 async function mtLines(lines) {
   // 1) Todo el texto junto: el traductor tiene más contexto y traduce mejor
   try {
-    const r = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=" + encodeURIComponent(lines.join("\n")));
+    const r = await pide("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=" + encodeURIComponent(lines.join("\n")));
     if (r.ok) {
       const data = await r.json();
       const out = (data[0] || []).map((seg) => seg[0] || "").join("").split("\n");
@@ -479,7 +501,7 @@ async function mtLines(lines) {
     }
   } catch {}
   // 2) Alternativa línea a línea
-  const r = await fetch("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=es&" + lines.map((l) => "q=" + encodeURIComponent(l)).join("&"));
+  const r = await pide("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=es&" + lines.map((l) => "q=" + encodeURIComponent(l)).join("&"));
   if (!r.ok) throw new Error("traducción " + r.status);
   const data = await r.json();
   const arr = (Array.isArray(data) ? data : [data]).map((x) => (Array.isArray(x) ? x[0] : x));
@@ -889,8 +911,11 @@ async function startCountryPractice(selected) {
 const SESSION_KEY = "plonk_session_v1";
 function saveSnapshot() {
   if (!session) return;
-  const { queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label } = session;
-  try { localStorage.setItem(SESSION_KEY, JSON.stringify({ t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label })); } catch {}
+  const { retryQueue, mode, done, right, wrong, firstRight, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, current, counted } = session;
+  // La tarjeta que está en pantalla sin responder también se guarda
+  const queue = current ? [current, ...session.queue] : session.queue;
+  const shown = session.shown - (current && counted ? 1 : 0);
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify({ t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf })); } catch {}
 }
 function getSnapshot() {
   try {
@@ -902,6 +927,7 @@ function getSnapshot() {
 function clearSnapshot() { try { localStorage.removeItem(SESSION_KEY); } catch {} }
 function snapshotLabel(x) {
   if (x.mode === "daily") return `Continuar repaso · ${x.queue.length} restantes`;
+  if (x.inRetry) return `Continuar repaso de fallos · ${x.queue.length} restantes`;
   return `Continuar ${x.label || "práctica"} · ${x.shown}/${x.goal}`;
 }
 async function resumeSnapshot() {
@@ -922,7 +948,7 @@ function beginSession(s) {
   session = Object.assign({ done: 0, right: 0, wrong: 0, firstRight: 0, shown: 0, retryQueue: [], total: s.queue.length }, s);
   delete session.t;
   document.body.classList.add("in-session");
-  try { history.pushState({ s: 1 }, ""); } catch {}
+  if (!nav.s) hist("pushState", { s: 1, tab: currentTab === "pick" ? "practice" : currentTab, d: nav.d + 1, prev: nav.tab, pp: nav.prev, arg: nav.arg });
   prefetchSessionLocations();
   nextItem();
 }
@@ -939,13 +965,15 @@ function prefetchSessionLocations() {
   }
 }
 
+const QUIT_MSG = "¿Salir? Lo que has respondido ya está guardado y podrás continuar luego.";
 function quitSession() {
   if (!session) return;
-  if (session.done && !confirm("¿Salir? Lo que has respondido ya está guardado y podrás continuar luego.")) return;
+  if (session.done && !confirm(QUIT_MSG)) return;
   endSession(true);
 }
-function endSession(paused) {
-  document.body.classList.remove("in-session", "answered");
+// popped: se ha salido con el "atrás" del móvil, así que el historial ya está en la pantalla de antes
+function endSession(paused, popped) {
+  document.body.classList.remove("in-session", "answered", "fija");
   const s = session;
   if (paused && s && s.done) saveSnapshot(); else clearSnapshot();
   session = null;
@@ -971,17 +999,24 @@ function endSession(paused) {
     if ($("#again")) $("#again").onclick = () => (s.countries ? startCountryPractice(s.countries) : startPractice(s.catId, s.level));
     if ($("#mode")) $("#mode").onclick = () => go("practice");
     $("#home").onclick = () => go(s.mode === "daily" ? "home" : "practice");
-  } else go(currentTab === "practice" || currentTab === "pick" ? "practice" : "home");
+  } else if (popped) show(nav.tab, nav.arg, true);
+  else go(nav.prev && nav.prev !== "home" ? nav.prev : currentTab === "practice" || currentTab === "pick" ? "practice" : "home", nav.prev === "country" ? nav.arg : undefined);
   prefetchAll();
+  prepareOffline();
 }
 
-// Gesto/botón "atrás" del móvil: no sale de la app
-window.addEventListener("popstate", () => {
-  if (document.querySelector(".lightbox")) { document.querySelector(".lightbox").remove(); history.pushState({}, ""); return; }
-  if (session) { history.pushState({ s: 1 }, ""); quitSession(); return; }
-  if (currentTab === "country") return go("countries");
-  if (currentTab === "pick") return go("practice");
-  if (currentTab !== "home") return go("home");
+// Botón o gesto "atrás" del móvil (y las flechas ← de la app, que hacen lo mismo)
+function goBack() { if (nav.d > 0) history.back(); else go("home"); }
+window.addEventListener("popstate", (e) => {
+  if (skipPop) { skipPop--; if (e.state && e.state.tab) nav = e.state; return; }
+  const stay = () => { skipPop++; history.forward(); };
+  const box = document.querySelector(".lightbox");
+  if (box) { box.remove(); return stay(); }
+  if (session && session.done && !confirm(QUIT_MSG)) return stay();
+  scrollPos[nav.tab] = window.scrollY;
+  nav = e.state && e.state.tab ? e.state : { tab: "home", d: 0 };
+  if (session) return endSession(true, true);
+  show(nav.tab, nav.arg, true);
 });
 
 function requeue(item, gap) {
@@ -993,6 +1028,7 @@ function requeue(item, gap) {
 
 async function nextItem() {
   if (!session) return;
+  document.body.classList.remove("fija");
   window.scrollTo(0, 0);
   // Práctica: 20 tarjetas y después, aparte, el repaso de las falladas
   if (session.goal && (session.shown >= session.goal || !session.queue.length) && !session.inRetry) {
@@ -1002,17 +1038,33 @@ async function nextItem() {
   }
   const item = session.queue.shift();
   if (!item) return endSession();
+  session.current = item; session.counted = false;
   saveSnapshot();
   prefetchSessionLocations();
-  if (item.type === "intro") return showIntro(item);
+  if (item.type === "intro") {
+    const t = !navigator.onLine && findTip(item.key);
+    if (t && t.img && !(await imgCached(t.img))) return nextItem(); // sin conexión y sin la foto: otro día
+    return session && showIntro(item);
+  }
   const tipKey = item.key.replace(/\|[pl]$/, "");
   const tip = findTip(tipKey);
-  if (!tip) { if (S.cards[item.key]) { delete S.cards[item.key]; save(); } return nextItem(); }
+  if (!tip) {
+    // Solo se borra la tarjeta si Plonkit ha quitado la pista; si el país no se ha podido cargar, se deja como está
+    if (S.cards[item.key] && DATA[tipKey.split("/")[0]]) { delete S.cards[item.key]; save(); }
+    return nextItem();
+  }
   app.innerHTML = topbar() + `<div class="loading">Cargando ubicación…</div>`;
   bindQuit();
-  const loc = tip.links.length && navigator.onLine ? await pickLocation(tip, lastLink[tip.key], item.retry) : null;
+  let loc = null;
+  if (tip.links.length && navigator.onLine) {
+    const pick = pickLocation(tip, lastLink[tip.key], item.retry);
+    // Con mala cobertura no se espera más de 4 s si la pista tiene foto: se pregunta con ella
+    loc = await (tip.img && !item.locOnly ? Promise.race([pick, sleep(4000).then(() => null)]) : pick);
+  }
   if (!session) return;
-  if (!loc && (item.locOnly || !tip.img)) {
+  const noPhoto = !loc && !(tip.img && (navigator.onLine || (await imgCached(tip.img))));
+  if (!session) return;
+  if (!loc && (item.locOnly || noPhoto)) {
     if (item.type === "card" && S.cards[item.key]) {
       if (tip.links.length && tip.links.every((l) => RES[l] === false)) S.hidden[tip.key] = 1; // ya no tiene ubicaciones
       else S.cards[item.key].due = Date.now() + 3600e3; // sin conexión: más tarde
@@ -1021,7 +1073,7 @@ async function nextItem() {
     return nextItem();
   }
   if (loc) lastLink[tip.key] = loc.link;
-  if (!session.inRetry) session.shown++;
+  if (!session.inRetry) { session.shown++; session.counted = true; }
   showCard(item, tip, loc);
 }
 
@@ -1059,7 +1111,7 @@ function showIntro(item) {
     S.newToday++;
     S.cards[tip.key + "|p"] = S.cards[tip.key + "|p"] || newCard();
     save();
-    session.done++;
+    session.done++; session.current = null;
     requeue({ type: "card", key: tip.key + "|p" }, 4);
     nextItem();
   };
@@ -1073,16 +1125,47 @@ function showCard(item, tip, loc) {
     <div class="media">${loc ? svHTML(loc) : `<div class="clue loading-img">${imgHTML(tip.img)}</div>`}</div>
     <div class="opts">${opts.map((s) => `<button class="opt" data-s="${s}" ${loc ? "" : "disabled"}><span class="f">${flag(s)}</span><span class="n">${esc(countryName(s))}</span></button>`).join("")}</div>
     </div><div id="back"></div>`;
+  document.body.classList.add("fija"); // la tarjeta cabe entera: sin desplazamiento
   bindQuit();
-  if (!loc) {
+  let answered = false;
+  // Si a los 7 s no ha cargado, se ofrece otra salida
+  const media = app.querySelector(".media");
+  const slow = setTimeout(() => {
+    if (answered || !media.isConnected) return;
+    const b = document.createElement("button");
+    b.className = "rescue";
+    b.textContent = loc && tip.img ? "¿No carga? Ver la foto de la pista" : "¿No carga? Saltar esta tarjeta";
+    b.onclick = () => { if (answered || !session) return; if (loc && tip.img) showCard(item, tip, null); else skipCard(item, 10 * 60000); };
+    media.appendChild(b);
+  }, 7000);
+  const loaded = () => { clearTimeout(slow); media.querySelector(".rescue")?.remove(); };
+  if (loc) media.querySelector("iframe")?.addEventListener("load", loaded);
+  else {
     // No dejar responder hasta ver la foto
     const img = app.querySelector(".clue img");
-    const enable = () => { app.querySelector(".clue")?.classList.remove("loading-img"); app.querySelectorAll(".opt").forEach((b) => (b.disabled = false)); };
-    if (!img || img.complete) enable();
-    else { img.addEventListener("load", enable); img.addEventListener("error", () => setTimeout(enable, 1500)); setTimeout(enable, 5000); }
+    const enable = () => { loaded(); app.querySelector(".clue")?.classList.remove("loading-img"); app.querySelectorAll(".opt").forEach((b) => (b.disabled = false)); };
+    if (!img || (img.complete && img.naturalWidth)) enable();
+    else {
+      img.addEventListener("load", enable);
+      // El primer error prueba la copia de Plonkit; si también falla, la tarjeta se deja para luego en vez de preguntar a ciegas
+      let errors = 0;
+      img.addEventListener("error", () => {
+        if (++errors < 2 || answered || !session || !img.isConnected) return;
+        toast("No se pudo cargar la foto: esa tarjeta queda para luego");
+        skipCard(item, 3600e3);
+      });
+    }
   }
-  let answered = false;
-  app.querySelectorAll(".opt").forEach((b) => (b.onclick = () => { if (answered) return; answered = true; answer(item, tip, !!loc, b.dataset.s); }));
+  app.querySelectorAll(".opt").forEach((b) => (b.onclick = () => { if (answered) return; answered = true; loaded(); answer(item, tip, !!loc, b.dataset.s); }));
+}
+
+// Pasa a la siguiente sin contar esta como respondida
+function skipCard(item, wait) {
+  if (!session) return;
+  if (item.type === "card" && S.cards[item.key]) { S.cards[item.key].due = Date.now() + wait; save(); }
+  if (session.counted) session.shown--;
+  session.current = null;
+  nextItem();
 }
 
 function answer(item, tip, isLoc, chosen) {
@@ -1101,7 +1184,7 @@ function answer(item, tip, isLoc, chosen) {
     if (!S.cards[item.key]) S.cards[item.key] = newCard();
     again = grade(item.key, correct);
   }
-  session.done++;
+  session.done++; session.current = null;
   if (correct) session.right++; else session.wrong++;
   if (correct && !item.retry && !session.inRetry) session.firstRight++;
   if (!correct) { session.conf = session.conf || {}; const k = [tip.slug, chosen].sort().join(">"); session.conf[k] = (session.conf[k] || 0) + 1; }
@@ -1157,24 +1240,37 @@ function answer(item, tip, isLoc, chosen) {
 /* ---------------- Pantallas ---------------- */
 
 let currentTab = "home";
+/* Historial: cada pantalla es una entrada con su profundidad (Inicio = 0), para que el botón o
+   gesto "atrás" vuelva a la pantalla anterior y, desde Inicio, salga de la app a la primera. */
+let nav = { tab: "home", d: 0 };
+let skipPop = 0;
+const scrollPos = {};
+function hist(how, st) { nav = st; try { history[how](st, ""); } catch {} }
 function go(tab, arg) {
-  if (tab !== currentTab || arg) { try { history.pushState({ tab }, ""); } catch {} }
+  scrollPos[nav.tab] = window.scrollY;
+  if (tab === "home" && nav.d > 0) { const n = nav.d; nav = { tab: "home", d: 0 }; skipPop++; history.go(-n); }
+  else if (tab === nav.prev && (!arg || arg === nav.arg)) { nav = { tab, d: nav.d - 1, prev: nav.pp }; skipPop++; history.back(); return show(tab, arg, true); }
+  else if (nav.d === 0 && tab !== "home" || (tab === "country" || tab === "pick") && nav.tab !== tab && !nav.s)
+    hist("pushState", { tab, arg, d: nav.d + 1, prev: nav.tab, pp: nav.prev });
+  else hist("replaceState", { tab, arg, d: nav.d, prev: nav.prev, pp: nav.pp });
+  return show(tab, arg);
+}
+async function show(tab, arg, back) {
   currentTab = tab;
   if (trObserver) { trObserver.disconnect(); trObserver = null; }
+  document.body.classList.remove("fija");
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab || (tab === "country" && b.dataset.tab === "countries") || (tab === "pick" && b.dataset.tab === "practice")));
   window.scrollTo(0, 0);
-  if (tab === "home") renderHome();
-  else if (tab === "practice") renderPractice();
-  else if (tab === "countries") renderCountries();
-  else if (tab === "country") renderCountry(arg);
-  else if (tab === "settings") renderSettings();
-  else if (tab === "pick") renderPick();
+  const screens = { home: renderHome, practice: renderPractice, countries: renderCountries, country: renderCountry, settings: renderSettings, pick: renderPick };
+  await screens[tab](arg);
+  // Al volver a una lista larga, se queda por donde ibas
+  if (back && currentTab === tab && !session) window.scrollTo(0, scrollPos[tab] || 0);
 }
 document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => { if (!session && !starting) go(b.dataset.tab); }));
 
 async function renderHome() {
   rollDay();
-  for (const s of S.unlocked) await loadCountryLocal(s);
+  await Promise.all(S.unlocked.map(loadCountryLocal));
   if (currentTab !== "home") return;
   const due = dueCards().length;
   const fresh = Math.min(newLeftToday(), newTipsAvailable(999).length || (S.unlocked.some((s) => !DATA[s]) ? newLeftToday() : 0));
@@ -1200,7 +1296,9 @@ async function renderHome() {
     </div>
     <div class="clist">${shown.map(countryItem).join("")}</div>
     ${S.unlocked.length > shown.length ? `<p class="small muted">…y ${S.unlocked.length - shown.length} más en la pestaña Países.</p>` : ""}
+    <div id="install" style="margin-top:14px">${installHTML(false)}</div>
     <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google.</p>`;
+  bindInstall();
   $("#start").onclick = () => { if (snap && snap.mode === "daily") clearSnapshot(); startDaily(); };
   if ($("#cont")) $("#cont").onclick = resumeSnapshot;
   bindCountryItems();
@@ -1243,7 +1341,7 @@ function renderPick() {
       <span class="flag">${flag(x)}</span><span class="info"><b>${esc(countryName(x))}</b></span>
       <input type="checkbox" value="${x}" ${pickSel.includes(x) ? "checked" : ""}></label>`).join("")}</div>
     <div class="sticky"><button class="btn" id="go" ${pickSel.length ? "" : "disabled"}>Practicar${pickSel.length ? ` (${pickSel.length})` : ""}</button></div>`;
-  $("#b").onclick = () => go("practice");
+  $("#b").onclick = goBack;
   const norm = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   $("#q").oninput = (e) => {
     const q = norm(e.target.value.trim());
@@ -1275,7 +1373,7 @@ function bindCountryItems() {
 }
 
 async function renderCountries() {
-  for (const s of S.unlocked) await loadCountryLocal(s);
+  await Promise.all(S.unlocked.map(loadCountryLocal));
   if (currentTab !== "countries") return;
   const order = unlockOrder();
   const unl = order.filter((s) => S.unlocked.includes(s));
@@ -1304,7 +1402,7 @@ async function renderCountry(slug) {
   catch (e) {
     if (my !== guideReq) return;
     app.innerHTML = `<div class="panel">No se pudo cargar ${esc(countryName(slug))}. ${navigator.onLine ? "Inténtalo de nuevo en un rato." : "Parece que no tienes conexión."}</div><button class="btn ghost" id="b">Volver</button>`;
-    $("#b").onclick = () => go("countries"); return;
+    $("#b").onclick = goBack; return;
   }
   if (currentTab !== "country" || my !== guideReq) return;
   const unlocked = S.unlocked.includes(slug);
@@ -1331,7 +1429,7 @@ async function renderCountry(slug) {
     sec.scrollIntoView({ block: "start" });
     setTimeout(() => sec.scrollIntoView({ block: "start" }), 400);
   }));
-  $("#b").onclick = () => go("countries");
+  $("#b").onclick = goBack;
   $("#pc").onclick = () => startCountryPractice([slug]);
   const u = $("#unl");
   if (u) u.onclick = async () => { await unlock(slug); go("country", slug); };
@@ -1348,10 +1446,13 @@ function stepTitle(t) {
 
 async function renderSettings() {
   let cached = 0;
-  for (const s of unlockOrder()) if (await loadCountryLocal(s)) cached++;
+  cached = (await Promise.all(unlockOrder().map(loadCountryLocal))).filter(Boolean).length;
+  const ready = await offlineReady();
+  const tips = reviewTips(), photos = await photosSaved(tips);
   if (currentTab !== "settings") return;
   app.innerHTML = `
     <h1>Ajustes</h1>
+    <div id="install">${installHTML(true)}</div>
     <div class="panel">
       <label class="set">Pistas nuevas al día
         <select id="npd">${[5, 10, 15, 20, 30, 50].map((n) => `<option ${n === S.settings.newPerDay ? "selected" : ""}>${n}</option>`).join("")}</select>
@@ -1367,8 +1468,10 @@ async function renderSettings() {
       </label>
     </div>
     <h2>Datos sin conexión</h2>
-    <p class="small muted">Países descargados: ${cached}/${COUNTRIES.length}. Se descargan solos poco a poco mientras usas la app.</p>
-    ${cached < COUNTRIES.length ? `<button class="btn ghost small" id="dl">Descargar todos ahora</button>` : ""}
+    <p class="small muted">Países descargados: ${cached}/${COUNTRIES.length}. Se descargan solos poco a poco mientras usas la app.<br>Fotos de las próximas tarjetas listas sin conexión: ${ready.n}/${ready.total}. Las panorámicas de Street View sí necesitan internet; sin él se pregunta con la foto.</p>
+    ${cached < COUNTRIES.length ? `<button class="btn ghost small" id="dl">Descargar todos ahora</button><div style="height:12px"></div>` : ""}
+    <p class="small muted">Fotos de todo tu repaso guardadas: ${photos}/${tips.length}.</p>
+    ${photos < tips.length ? `<button class="btn ghost small" id="pack">Guardar las fotos que faltan (${tips.length - photos})</button>` : ""}
     <h2>Copia de seguridad</h2>
     <p class="small muted">El progreso se guarda solo en este móvil. Exporta una copia de vez en cuando por si borras los datos del navegador.</p>
     <div class="row">
@@ -1386,6 +1489,7 @@ async function renderSettings() {
       <button class="btn ghost small" id="reset" style="color:var(--bad)">Borrar progreso</button>
     </div>
     <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google Street View. Traducción automática.</p>`;
+  bindInstall();
   $("#npd").onchange = (e) => { S.settings.newPerDay = +e.target.value; save(); toast("Guardado"); };
   $("#orig").onchange = (e) => { S.settings.original = e.target.checked; save(); toast("Guardado"); };
   $("#theme").onchange = (e) => { S.settings.theme = e.target.value; save(); applyLook(); };
@@ -1399,12 +1503,30 @@ async function renderSettings() {
     toast("Listo");
     go("settings");
   };
-  $("#exp").onclick = () => {
+  if ($("#pack")) $("#pack").onclick = async () => {
+    if (!navigator.onLine) return toast("Ahora mismo no tienes conexión");
+    const b = $("#pack"), n = tips.length - photos;
+    if (n > 300 && !confirm(`Son ${n} fotos y pueden ocupar bastante. Mejor con wifi. ¿Seguir?`)) return;
+    b.disabled = true;
+    const res = await offlinePack(tips, (i, all) => { b.textContent = `Guardando… ${i}/${all}`; });
+    if (res) toast(res.failed ? `Faltan ${res.failed}: prueba otra vez en un rato` : "Listo: ya puedes repasar sin conexión");
+    if (currentTab === "settings" && !session) go("settings");
+  };
+  $("#exp").onclick = async () => {
+    const name = `plonk-progreso-${today()}.json`;
     const blob = new Blob([JSON.stringify(S)], { type: "application/json" });
+    // En la app de iPhone no hay descargas normales: se usa el menú Compartir (Guardar en Archivos)
+    if (IOS && navigator.canShare) {
+      const file = new File([blob], name, { type: "application/json" });
+      if (navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
+      }
+    }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `plonk-progreso-${today()}.json`;
+    a.download = name;
     a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   };
   $("#imp").onclick = () => $("#file").click();
   $("#file").onchange = async (e) => {
@@ -1417,6 +1539,7 @@ async function renderSettings() {
       if (!confirm("¿Sustituir tu progreso actual por el de la copia?")) return;
       localStorage.setItem(STORE_KEY, JSON.stringify(s));
       S = loadState(); save();
+      clearSnapshot(); applyLook();
       await initUnlocked();
       toast("Progreso importado");
       go("home");
@@ -1435,10 +1558,141 @@ async function renderSettings() {
   $("#reset").onclick = async () => {
     if (!confirm("¿Seguro? Se borrará todo tu progreso de este móvil.")) return;
     S = defaultState(); save();
+    clearSnapshot(); applyLook();
     await initUnlocked();
     toast("Progreso borrado");
     go("home");
   };
+}
+
+/* ---------------- Aplicación en el móvil ---------------- */
+
+const INSTALLED = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let installEvent = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installEvent = e;
+  if (!session && (currentTab === "home" || currentTab === "settings") && $("#install")) $("#install").innerHTML = installHTML(currentTab === "settings"), bindInstall();
+});
+window.addEventListener("appinstalled", () => { installEvent = null; if ($("#install")) $("#install").innerHTML = ""; toast("Instalada: ya la tienes en la pantalla de inicio"); });
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+function installHTML(full) {
+  if (INSTALLED || (!full && lsGet("plonk_noinstall"))) return "";
+  const hasData = Object.keys(S.cards).length > 0;
+  const how = installEvent ? `<button class="btn" id="doinst">📲 Instalar</button>`
+    : IOS ? `<p class="small">En Safari: botón <b>Compartir</b> → <b>Añadir a pantalla de inicio</b>.</p>${hasData ? `<p class="small muted">En iPhone la app instalada empieza de cero: antes usa <b>Exportar</b> en Ajustes y, ya dentro de la app nueva, <b>Importar</b>.</p>` : ""}`
+    : `<p class="small">En Chrome: menú <b>⋮</b> → <b>Añadir a pantalla de inicio</b> → <b>Instalar</b>.</p>`;
+  return `<div class="panel inst"><b>Ponla como app en el móvil</b>
+    <p class="small muted">A pantalla completa, con su icono y con el repaso de hoy listo sin conexión.</p>${how}
+    ${full ? "" : `<button class="linkbtn" id="noinst">Ahora no</button>`}</div>`;
+}
+function bindInstall() {
+  if ($("#doinst")) $("#doinst").onclick = async () => { const ev = installEvent; installEvent = null; if (!ev) return; try { await ev.prompt(); } catch {} };
+  if ($("#noinst")) $("#noinst").onclick = () => { lsSet("plonk_noinstall", "1"); $("#install").innerHTML = ""; };
+}
+
+// La insignia que Netlify pone abajo en las webs gratuitas: solo se le deja hueco si de verdad está
+function watchBadge() {
+  const root = document.documentElement;
+  const set = (on) => { root.classList.toggle("sin-insignia", !on); };
+  if (lsGet("plonk_insignia") === "0") set(false);
+  const mine = (el) => /^(SCRIPT|STYLE|LINK|META|TITLE|NOSCRIPT|HEAD|BODY)$/.test(el.tagName) || el.id === "app" || el.id === "tabs" || el.id === "toast" || el.classList.contains("lightbox");
+  const isBadge = (el) => {
+    if (mine(el)) return false;
+    if (/netlify/i.test(el.outerHTML.slice(0, 2000))) return true;
+    const b = el.getBoundingClientRect();
+    return b.height > 0 && b.height < 140 && b.bottom > innerHeight - 140 && getComputedStyle(el).position === "fixed";
+  };
+  const look = (sure) => {
+    const on = [...document.body.children, ...root.children].some(isBadge);
+    if (on) { set(true); lsSet("plonk_insignia", "1"); }
+    else if (sure) { set(false); lsSet("plonk_insignia", "0"); }
+  };
+  new MutationObserver(() => look(false)).observe(document.body, { childList: true });
+  new MutationObserver(() => look(false)).observe(root, { childList: true });
+  look(false);
+  setTimeout(() => { if (navigator.onLine) look(true); }, 5000);
+}
+
+/* Deja preparadas sin conexión las tarjetas de hoy y de mañana: fotos y traducciones */
+const imgURL = (path) => "/pimg/" + path.replace(/^\/images\//, "").split("/").map(encodeURIComponent).join("/");
+async function imgCached(path) {
+  if (!path) return false;
+  try { return !!(await caches.match(imgURL(path))); } catch { return false; }
+}
+function upcomingTips() {
+  const soon = Date.now() + 36 * 3600e3;
+  const due = Object.entries(S.cards).filter(([, c]) => c.due <= soon).sort((a, b) => a[1].due - b[1].due).map(([k]) => k.replace(/\|[pl]$/, ""));
+  const keys = [...new Set([...due.slice(0, 120), ...newTipsAvailable(newLeftToday() + S.settings.newPerDay)])];
+  return keys.filter((k) => S.unlocked.includes(k.split("/")[0]) && !S.hidden[k]).map(findTip).filter(Boolean);
+}
+let preparing = false;
+async function prepareOffline() {
+  const conn = navigator.connection;
+  if (preparing || !navigator.onLine || (conn && conn.saveData) || !("serviceWorker" in navigator) || !navigator.serviceWorker.controller) return;
+  preparing = true;
+  try {
+    // Primero, los países del repaso que aún no estén en el móvil (los que ya tienen tarjetas, y si no, los primeros)
+    await Promise.all(S.unlocked.map(loadCountryLocal));
+    const used = new Set(Object.keys(S.cards).map((k) => k.split("/")[0]));
+    const missing = S.unlocked.filter((s) => !DATA[s]);
+    for (const s of [...missing.filter((s) => used.has(s)), ...missing.filter((s) => !used.has(s)).slice(0, 6)]) { try { await loadCountry(s); } catch {} }
+    for (const t of upcomingTips()) {
+      while (session || userWaiting || document.hidden) await sleep(3000);
+      if (!navigator.onLine) break;
+      if (t.img && /^\/images\/[\w\-./%() ]+$/.test(t.img) && !(await imgCached(t.img))) { try { await pide(imgURL(t.img), 15000); } catch {} await sleep(250); }
+      if (!S.settings.original) { try { await translateTip(t); } catch {} }
+    }
+  } finally { preparing = false; }
+}
+/* Todo el repaso sin conexión, a petición (botón en Ajustes): foto y traducción de cada pista de tus países */
+const IMG_OFF = "plonk-off"; // el mismo nombre que en sw.js; esta caché no se recorta
+const canSave = (t) => !!t.img && /^\/images\/[\w\-./%() ]+$/.test(t.img);
+const reviewTips = () => S.unlocked.filter((s) => DATA[s]).flatMap(deckTips);
+async function photosSaved(tips) {
+  const have = new Set();
+  try { for (const n of [IMG_OFF, "plonk-img"]) for (const k of await (await caches.open(n)).keys()) have.add(new URL(k.url).pathname); } catch {}
+  return tips.filter((t) => !canSave(t) || have.has(new URL(imgURL(t.img), location.href).pathname)).length;
+}
+async function saveImg(path) {
+  const u = imgURL(path), c = await caches.open(IMG_OFF);
+  if (await c.match(u)) return true;
+  let res = await caches.match(u); // vista hace poco: se copia a la caché que no se recorta
+  if (!res) {
+    res = await pide(u, 20000, { headers: { "x-plonk-guardar": "1" } });
+    if (res.status === 429) { plonkCooldown = Date.now() + 60000; throw new Error("429"); }
+    if (!res.ok || !(res.headers.get("content-type") || "").startsWith("image/")) return false;
+  }
+  await c.put(u, res);
+  return true;
+}
+let packing = false;
+async function offlinePack(tips, onProgress) {
+  if (packing) return null;
+  packing = true;
+  const work = [...tips];
+  let done = 0, failed = 0, stop = false;
+  const worker = async () => {
+    while (work.length && !stop) {
+      const t = work.shift();
+      try {
+        if (canSave(t) && !(await saveImg(t.img))) failed++;
+        if (!S.settings.original) await translateTip(t).catch(() => {});
+      } catch { failed++; if (!navigator.onLine || Date.now() < plonkCooldown) stop = true; }
+      onProgress(++done, tips.length);
+      await sleep(120);
+    }
+  };
+  try { await Promise.all([worker(), worker()]); return { failed: failed + work.length }; }
+  finally { packing = false; }
+}
+async function offlineReady() {
+  const tips = upcomingTips();
+  const ok = await Promise.all(tips.map((t) => imgCached(t.img)));
+  return { n: ok.filter(Boolean).length, total: tips.filter((t) => t.img).length };
 }
 
 /* ---------------- Utilidades ---------------- */
@@ -1449,8 +1703,18 @@ document.addEventListener("click", (e) => {
   if (!z) return;
   const box = document.createElement("div");
   box.className = "lightbox";
-  box.innerHTML = `<img src="${z.src}" alt=""><span>Toca para cerrar</span>`;
-  box.onclick = () => box.remove();
+  box.innerHTML = `<div class="lbimg"><img src="${esc(z.src)}" alt=""></div><button class="btn ghost" aria-label="Cerrar">Cerrar</button>`;
+  // Un toque en la foto la acerca justo ahí (y se arrastra con el dedo); otro la devuelve a su tamaño
+  const pane = box.firstChild, img = pane.firstChild;
+  img.onclick = (ev) => {
+    const b = img.getBoundingClientRect();
+    const fx = (ev.clientX - b.left) / b.width, fy = (ev.clientY - b.top) / b.height;
+    const on = pane.classList.toggle("near");
+    img.style.width = on ? b.width * 2.5 + "px" : "";
+    if (on) pane.scrollTo(fx * b.width * 2.5 - pane.clientWidth / 2, fy * b.height * 2.5 - pane.clientHeight / 2);
+  };
+  pane.onclick = (ev) => { if (ev.target === pane) box.remove(); };
+  box.lastChild.onclick = () => box.remove();
   document.body.appendChild(box);
 });
 
@@ -1523,8 +1787,22 @@ function applyLook() {
 }
 try { matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyLook); } catch {}
 
+// Instalada, la app se queda abierta días: al volver a ella se pone al día (cambio de día, tarjetas que ya tocan)
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (session || starting || !COUNTRIES.length) return;
+  if (currentTab === "home" && (S.day !== today() || Date.now() - hiddenAt > 10 * 60000)) show("home");
+  prepareOffline();
+});
+window.addEventListener("online", () => { if (COUNTRIES.length) { prefetchAll(); prepareOffline(); } });
+
 async function boot() {
   applyLook();
+  watchBadge();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  // Que el móvil no borre el progreso cuando le falte espacio
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   // Limpieza de la caché antigua (versión 1 guardaba los países en localStorage)
   try { Object.keys(localStorage).filter((k) => k.startsWith("plonk_c_") || k === "plonk_countries" || k === "plonk_res_v3").forEach((k) => localStorage.removeItem(k)); } catch {}
   await pinGate();
@@ -1532,11 +1810,15 @@ async function boot() {
     loadingScreen("Cargando…");
     await loadCountries();
     await initUnlocked();
-    go("home");
+    hist("replaceState", nav);
+    await show("home");
+    const go2 = new URLSearchParams(location.search).get("ir"); // accesos directos del icono
+    if (go2 === "repaso") startDaily(); else if (go2 === "practicar") go("practice");
+    if (go2) hist("replaceState", nav), history.replaceState(nav, "", "/");
     setTimeout(prefetchAll, 4000);
+    setTimeout(prepareOffline, 6000);
   } catch (e) {
     app.innerHTML = `<h1>Plonk Tarjetas</h1><div class="panel">No se pudieron cargar los datos de Plonkit.<br><span class="small muted">${esc(e.message)}</span></div><button class="btn" onclick="location.reload()">Reintentar</button>`;
   }
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
 boot();

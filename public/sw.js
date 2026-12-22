@@ -1,8 +1,9 @@
-const VERSION = "plonk-v11";
-const SHELL = ["/", "/index.html", "/style.css?v=11", "/app.js?v=11", "/manifest.webmanifest", "/icon.svg", "/icon-180.png", "/icon-192.png", "/icon-512.png"];
+const VERSION = "plonk-v12";
+const SHELL = ["/", "/style.css?v=12", "/app.js?v=12", "/manifest.webmanifest", "/icon.svg", "/icon-180.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: "reload" para no guardar una copia vieja de la caché del navegador
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(
@@ -16,23 +17,27 @@ async function cacheFirst(req, name) {
   const hit = await cache.match(req);
   if (hit) return hit;
   const res = await fetch(req);
-  if (res.ok) cache.put(req, res.clone());
+  if (res.ok) await cache.put(req, res.clone());
   return res;
 }
-async function networkFirst(req, name) {
-  const cache = await caches.open(name);
-  const net = fetch(req).then((res) => { if (res.ok) cache.put(req, res.clone()); return res; });
-  // Con mala conexión, a los 3 s se usa la copia guardada (si la hay)
-  const timeout = new Promise((r) => setTimeout(r, 3000)).then(() => cache.match(req));
-  try {
-    const first = await Promise.race([net, timeout]);
-    if (first) return first;
-    return await net;
-  } catch (e) {
-    const hit = await cache.match(req);
-    if (hit) return hit;
-    throw e;
-  }
+
+// La app se abre al momento con la copia guardada y se renueva por detrás para la próxima vez
+async function shell(e, key) {
+  const cache = await caches.open(VERSION);
+  const hit = await cache.match(key);
+  const net = fetch(e.request).then(async (res) => {
+    if (!res.ok || res.redirected) return res;
+    if (key === "/") {
+      // La página nueva solo se guarda si sus archivos también están guardados: así nunca queda a medias
+      const files = [...(await res.clone().text()).matchAll(/(?:src|href)="(\/[^"]+\?v=\d+)"/g)].map((m) => m[1]);
+      for (const f of files) if (!(await cache.match(f))) await cache.add(f);
+    }
+    await cache.put(key, res.clone());
+    return res;
+  });
+  if (!hit) return net;
+  e.waitUntil(net.catch(() => {}));
+  return hit;
 }
 async function trim(name, max) {
   const c = await caches.open(name);
@@ -45,7 +50,12 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   if (url.pathname.startsWith("/pk/") || url.pathname.startsWith("/api/")) return; // la app gestiona su propia caché
   if (url.pathname.startsWith("/pimg/")) {
-    return e.respondWith(cacheFirst(e.request, "plonk-img").then((r) => { trim("plonk-img", 600); return r; }));
+    if (e.request.headers.has("x-plonk-guardar")) return; // la guarda la app en plonk-off (todo el repaso sin conexión)
+    return e.respondWith(caches.open("plonk-off").then((c) => c.match(e.request)).then((hit) => hit || cacheFirst(e.request, "plonk-img")).then((r) => { e.waitUntil(trim("plonk-img", 600)); return r; }));
   }
-  e.respondWith(networkFirst(e.request, VERSION));
+  if (e.request.mode === "navigate") {
+    if (url.pathname === "/" || url.pathname === "/index.html") e.respondWith(shell(e, "/"));
+    return;
+  }
+  e.respondWith(shell(e, url.pathname + url.search));
 });

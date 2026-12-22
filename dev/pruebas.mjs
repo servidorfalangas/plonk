@@ -1,0 +1,248 @@
+// Pruebas de la app en tamaño móvil, con el servidor de mentira.
+//   node dev/pruebas.mjs [carpeta para las capturas]
+// Necesita Playwright con Chromium (npm i -g playwright && npx playwright install chromium).
+import { createRequire } from "node:module";
+import { mkdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { crearServidor } from "./servidor.mjs";
+const { chromium, devices } = createRequire(import.meta.url)("playwright");
+
+const FOTOS = process.argv[2];
+if (FOTOS) mkdirSync(FOTOS, { recursive: true });
+let fallos = 0;
+const ok = (cond, que, extra = "") => { if (!cond) fallos++; console.log(`${cond ? "  ✓" : "  ✗ FALLA:"} ${que}${extra !== "" ? ` (${extra})` : ""}`); };
+
+/* --- Coherencia de versiones: sw.js debe guardar justo los archivos que pide index.html --- */
+const leer = (f) => readFile(new URL("../public/" + f, import.meta.url), "utf8");
+const [html, sw, manifest] = await Promise.all(["index.html", "sw.js", "manifest.webmanifest"].map(leer));
+console.log("Archivos");
+for (const f of [...html.matchAll(/(?:src|href)="(\/[^"]+\?v=\d+)"/g)].map((m) => m[1])) ok(sw.includes(`"${f}"`), `sw.js guarda ${f}`);
+const man = JSON.parse(manifest);
+ok(man.icons.some((i) => i.purpose === "maskable"), "el manifest tiene icono adaptable");
+
+const PIN_OK = "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4";
+const srv = crearServidor();
+await new Promise((r) => srv.listen(0, r));
+const URL0 = "http://localhost:" + srv.address().port;
+const nav = await chromium.launch();
+
+const MOVILES = {
+  android: { ...devices["Pixel 7"], margenes: { top: 28, bottom: 16 } },
+  iphone: { ...devices["iPhone 14"], margenes: { top: 47, bottom: 34 } },
+  "iphone-se": { ...devices["iPhone SE"], margenes: { top: 20, bottom: 0 } },
+  estrecho: { ...devices["Pixel 7"], viewport: { width: 320, height: 640 }, margenes: { top: 24, bottom: 0 } },
+};
+async function abrir(nombre, { pin = true, estado, tema = "dark" } = {}) {
+  const { margenes, defaultBrowserType, ...disp } = MOVILES[nombre];
+  const ctx = await nav.newContext({ ...disp, locale: "es-ES", colorScheme: tema });
+  await ctx.route(/google|gstatic/, (r) => {
+    const u = r.request().url();
+    if (u.includes("translate_a/single")) {
+      const l = new URL(u).searchParams.get("q").split("\n");
+      return r.fulfill({ json: [l.map((x, i) => ["(es) " + x + (i < l.length - 1 ? "\n" : "")])] });
+    }
+    return r.fulfill({ contentType: "text/html", body: "<body style='margin:0;background:#7a9'><h2 style='padding-top:90px;text-align:center'>Street View</h2>" });
+  });
+  await ctx.addInitScript(([p, e]) => {
+    if (p) localStorage.setItem("plonk_pin_ok", p);
+    if (e && !localStorage.getItem("plonk_state_v1")) localStorage.setItem("plonk_state_v1", JSON.stringify(e));
+  }, [pin && PIN_OK, estado]);
+  const p = await ctx.newPage();
+  p.errores = [];
+  p.on("pageerror", (e) => p.errores.push(e.message));
+  p.on("dialog", (d) => d.accept());
+  const cdp = await ctx.newCDPSession(p);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: margenes }).catch(() => console.log("  (este Chromium no simula los bordes)"));
+  p.cdp = cdp; p.ctx = ctx; p.nombre = nombre;
+  await p.goto(URL0);
+  return p;
+}
+const foto = (p, n) => FOTOS && p.waitForTimeout(350).then(() => p.screenshot({ path: `${FOTOS}/${p.nombre}-${n}.png` }));
+const inicio = (p) => p.waitForSelector("#start", { timeout: 30000 });
+const desborda = (p) => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+const pestana = (p) => p.evaluate(() => currentTab);
+async function hastaTarjeta(p) {
+  for (let i = 0; i < 30; i++) {
+    await p.waitForSelector("#ok, .opt");
+    if (await p.$(".opt")) return p.waitForSelector(".opt:enabled");
+    await p.click("#ok:enabled");
+    await p.waitForTimeout(60);
+  }
+}
+async function responder(p) {
+  await p.click(".opt:enabled");
+  await p.waitForSelector("#next");
+}
+
+for (const n of Object.keys(MOVILES)) {
+  console.log("Pantallas en " + n);
+  const p = await abrir(n);
+  await inicio(p); await foto(p, "1-inicio");
+  ok((await desborda(p)) <= 0, "Inicio no se desplaza de lado");
+  for (const [t, sel] of [["practice", ".mode"], ["countries", "#cq"], ["settings", "#npd"]]) {
+    await p.click(`#tabs [data-tab=${t}]`); await p.waitForSelector(sel); await foto(p, "2-" + t);
+    ok((await desborda(p)) <= 0, t + " no se desplaza de lado");
+  }
+  const chicos = await p.evaluate(() => [...document.querySelectorAll("button, select, summary, label.set")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 40).map((b) => b.id || b.textContent.trim().slice(0, 20)));
+  ok(!chicos.length, "todos los botones miden al menos 40 px de alto", chicos.join(", "));
+  await p.click("#tabs [data-tab=countries]"); await p.waitForSelector(".citem");
+  await p.click('.citem[data-slug="spain"]'); await p.waitForSelector(".gsec"); await p.click(".gsec summary"); await foto(p, "3-guia");
+  ok((await desborda(p)) <= 0, "la guía no se desplaza de lado");
+  await p.click("[data-zoom] img"); await p.click(".lbimg img"); await foto(p, "4-foto-ampliada");
+  ok(await p.evaluate(() => { const e = document.querySelector(".lbimg"); return e.scrollWidth > e.clientWidth * 1.5; }), "tocar la foto la acerca");
+  await p.goBack(); ok(!(await p.$(".lightbox")) && (await pestana(p)) === "country", "«atrás» cierra la foto y sigue en la guía");
+  await p.click("#tabs [data-tab=home]"); await inicio(p);
+  await p.click("#start"); await p.waitForSelector("#ok:enabled"); await foto(p, "5-pista-nueva");
+  await hastaTarjeta(p); await foto(p, "6-tarjeta");
+  const m = await p.evaluate(() => { const o = [...document.querySelectorAll(".opt")].at(-1).getBoundingClientRect(), media = document.querySelector(".media").getBoundingClientRect(); return { fin: o.bottom, alto: innerHeight, scroll: document.documentElement.scrollHeight - innerHeight, media: media.height }; });
+  ok(m.fin <= m.alto && m.scroll <= 0, "la tarjeta cabe entera sin desplazarse", `foto ${Math.round(m.media)} px`);
+  await responder(p); await foto(p, "7-respuesta");
+  if (await p.$(".sheet.collapsed")) { await p.click("#why"); await foto(p, "8-explicacion"); }
+  ok(await p.evaluate(() => { const b = document.querySelector("#next").getBoundingClientRect(); return b.height >= 48 && b.bottom < innerHeight; }), "«Siguiente» es grande y se ve");
+  ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
+  await p.ctx.close();
+}
+
+console.log("Tema claro y letra grande");
+{
+  const p = await abrir("iphone", { tema: "light", estado: { v: 1, unlocked: ["spain", "japan"], cards: {}, introduced: {}, settings: { fsz: "l" } } });
+  await inicio(p); await foto(p, "9-claro-inicio"); ok((await desborda(p)) <= 0, "no se desplaza de lado");
+  await p.click("#tabs [data-tab=settings]"); await p.waitForSelector("#npd"); await foto(p, "9-claro-ajustes"); ok((await desborda(p)) <= 0, "Ajustes no se desplaza de lado");
+  await p.ctx.close();
+}
+
+console.log("Botón «atrás»");
+{
+  const p = await abrir("android"); await inicio(p);
+  const largo = await p.evaluate(() => history.length);
+  for (const t of ["practice", "countries", "settings", "countries"]) { await p.click(`#tabs [data-tab=${t}]`); await p.waitForTimeout(150); }
+  await p.waitForSelector("#cq");
+  await p.evaluate(() => scrollTo(0, 1500)); await p.waitForTimeout(100);
+  const y = await p.evaluate(() => scrollY);
+  await p.evaluate(() => [...document.querySelectorAll(".citem")].find((b) => b.getBoundingClientRect().top > 100).click()); await p.waitForSelector(".gsec");
+  await p.goBack(); await p.waitForSelector("#cq"); await p.waitForTimeout(200);
+  ok(Math.abs((await p.evaluate(() => scrollY)) - y) < 5, "al volver de un país, la lista sigue por donde iba");
+  await p.goBack(); await p.waitForTimeout(200);
+  ok((await pestana(p)) === "home" && (await p.evaluate(() => nav.d)) === 0, "otro «atrás» lleva a Inicio y el siguiente sale de la app", `entradas: ${largo} → ${await p.evaluate(() => history.length)}`);
+  await p.click("#tabs [data-tab=practice]"); await p.waitForSelector("[data-c=mezcla]"); await p.click("[data-c=mezcla]");
+  await p.waitForSelector(".opt:enabled", { timeout: 60000 }); await responder(p);
+  await p.goBack(); await p.waitForSelector("#cont"); ok((await p.textContent("h1")).includes("pausa"), "«atrás» en mitad de la práctica la deja en pausa");
+  await p.click("#cont"); await p.waitForSelector(".opt"); await p.click("#quit"); await p.waitForSelector("#home"); await p.click("#home"); await p.waitForTimeout(250);
+  ok((await pestana(p)) === "practice" && (await p.evaluate(() => nav.d)) === 1, "al salir vuelve a Practicar", JSON.stringify(await p.evaluate(() => nav)));
+  await p.goBack(); await p.waitForTimeout(200); ok((await pestana(p)) === "home", "y de ahí a Inicio");
+  ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
+  await p.ctx.close();
+}
+
+console.log("Instalación, sin conexión y progreso");
+{
+  // Progreso como lo guardaba la versión anterior: tiene que seguir valiendo
+  const hoy = Date.now();
+  const viejo = { v: 1, unlocked: ["spain", "japan"], introduced: { "spain/id-0": "2026-11-20" }, confusion: {}, hidden: {}, day: "2026-11-20", newToday: 3,
+    cards: { "spain/id-0|p": { s: "review", step: 2, ivl: 5, ease: 2.5, due: hoy - 1000, reps: 4, lapses: 0 }, "france/id-1|p": { s: "review", step: 2, ivl: 9, ease: 2.5, due: hoy + 9e8, reps: 6, lapses: 1 } },
+    settings: { newPerDay: 5, level: "medio", original: false }, history: [] };
+  const p = await abrir("android", { estado: viejo }); await inicio(p);
+  ok(await p.evaluate(() => S.cards["spain/id-0|p"].ivl === 5 && S.settings.newPerDay === 5), "lee el progreso guardado por la versión anterior");
+  const inst = await p.cdp.send("Page.getInstallabilityErrors");
+  ok(!inst.installabilityErrors.length, "Chrome la considera instalable", inst.installabilityErrors.map((e) => e.errorId).join(", "));
+  const mf = await p.cdp.send("Page.getAppManifest"); ok(!mf.errors.length, "manifest sin errores", mf.errors.map((e) => e.message).join(", "));
+  await p.waitForFunction(() => navigator.serviceWorker.controller);
+  // La preparación sin conexión va sola a los 6 s; aquí se lanza ya y se espera a que acabe
+  await p.waitForTimeout(500); await p.evaluate(() => prepareOffline());
+  const listo = await p.evaluate(() => offlineReady()); ok(listo.n === listo.total && listo.total > 0, "deja guardadas las fotos de las próximas tarjetas", `${listo.n}/${listo.total}`);
+  await p.ctx.setOffline(true);
+  await p.reload(); await inicio(p); ok(true, "abre sin conexión");
+  await p.click("#start"); await p.waitForSelector("#ok, .opt"); let vistas = 0;
+  for (let i = 0; i < 6; i++) {
+    await p.waitForSelector("#ok, .opt");
+    if (await p.$("#ok")) { await p.click("#ok:enabled"); } else {
+      await p.waitForSelector(".opt:enabled");
+      ok(await p.evaluate(() => { const i = document.querySelector(".media img"); return !!i && i.complete && i.naturalWidth > 0; }), "la tarjeta enseña su foto sin conexión"); vistas++;
+      await responder(p); await p.click("#next:enabled");
+    }
+    await p.waitForTimeout(80);
+  }
+  await foto(p, "10-sin-conexion"); ok(vistas > 0, "se puede repasar sin conexión", vistas + " tarjetas");
+  ok(await p.evaluate(() => !!JSON.parse(localStorage.getItem("plonk_state_v1")).cards["france/id-1|p"]), "no pierde las tarjetas de países sin descargar");
+  await p.ctx.setOffline(false);
+  await p.goto(URL0 + "/?ir=practicar"); await p.waitForSelector("#pickc"); ok(new URL(p.url()).search === "", "el acceso directo «Practicar» funciona");
+  ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
+  // Con la red muy lenta abre con lo guardado
+  srv.retraso = 3000; const t = Date.now(); await p.goto(URL0, { waitUntil: "commit" }); await inicio(p); ok(Date.now() - t < 1500, "con red muy lenta abre al momento", Date.now() - t + " ms"); srv.retraso = 0;
+  await p.ctx.close();
+}
+
+console.log("Mala cobertura");
+{
+  const p = await abrir("android"); await inicio(p); await p.click("#start"); await hastaTarjeta(p); await p.click("#quit"); await p.waitForSelector("#home"); await p.click("#home"); await inicio(p);
+  // Las direcciones de Street View no contestan: se pregunta con la foto sin esperar demasiado
+  await p.ctx.route(/api\/resolve/, () => {}); await p.evaluate(() => { RES = {}; });
+  let t = Date.now(); await p.click("#cont"); await p.waitForSelector(".opt, #ok", { timeout: 20000 }); await hastaTarjeta(p);
+  ok(Date.now() - t < 9000, "si Street View no contesta, sale la foto en unos segundos", Date.now() - t + " ms");
+  // Las fotos fallan: no se pregunta a ciegas ni se pierde la tarjeta
+  await p.ctx.unroute(/api\/resolve/); await p.ctx.route(/api\/resolve/, (r) => r.fulfill({ json: { dead: true } }));
+  await p.ctx.route(/plonkit\.net/, (r) => r.abort()); srv.sinFotos = true;
+  await p.evaluate(() => caches.delete("plonk-img")); await p.reload(); await p.waitForSelector("#cont"); await p.click("#cont");
+  for (let i = 0; i < 40 && !(await p.$("h1")); i++) { const b = await p.$("#ok:enabled"); if (b) await b.click().catch(() => {}); await p.waitForTimeout(250); }
+  const antes = 5; // las pistas que ya se habían visto
+  ok(await p.evaluate((n) => Object.keys(S.cards).length >= n && !session && Object.values(S.cards).every((c) => !c.reps), antes), "si las fotos fallan, las tarjetas quedan para luego"); srv.sinFotos = false;
+  ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
+  await p.ctx.close();
+}
+
+console.log("Cerrar la app a medias");
+{
+  const p = await abrir("android"); await inicio(p); await p.click("#start"); await hastaTarjeta(p);
+  const antes = await p.evaluate(() => ({ k: session.current.key, n: session.queue.length }));
+  await p.reload(); await p.waitForSelector("#cont"); await p.click("#cont"); await p.waitForSelector(".opt:enabled");
+  const luego = await p.evaluate(() => ({ k: session.current.key, n: session.queue.length }));
+  ok(antes.k === luego.k && antes.n === luego.n, "al cerrar y volver sigue la misma tarjeta y no se pierde ninguna", antes.k);
+  await p.click("#quit"); await p.waitForSelector("#home"); await p.click("#home"); await inicio(p);
+  // Repaso de fallos de la práctica: se fallan 3 tarjetas y se cierra en mitad del repaso
+  await p.click("#tabs [data-tab=practice]"); await p.waitForSelector("[data-c=mezcla]"); await p.click("[data-c=mezcla]"); await p.waitForSelector(".opt:enabled", { timeout: 60000 });
+  await p.evaluate(() => { session.goal = 3; });
+  for (let i = 0; i < 3; i++) {
+    await p.waitForSelector(".opt:enabled"); const mal = await p.evaluate(() => [...document.querySelectorAll(".opt")].find((b) => b.dataset.s !== session.current.key.split("/")[0]).dataset.s);
+    await p.click(`.opt[data-s="${mal}"]`); await p.click("#next");
+  }
+  await p.waitForSelector(".opt:enabled"); const a = await p.evaluate(() => ({ r: session.inRetry, n: session.queue.length, s: session.shown }));
+  await p.reload(); await p.waitForSelector("#cont"); const texto = await p.textContent("#cont"); await p.click("#cont"); await p.waitForSelector(".opt:enabled");
+  const b = await p.evaluate(() => ({ r: session.inRetry, n: session.queue.length, s: session.shown }));
+  ok(a.r && b.r && a.n === b.n && a.s === b.s, "el repaso de fallos continúa donde estaba", JSON.stringify(b)); ok(texto.includes("fallos · 3"), "y el botón lo dice", texto.trim());
+  ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
+  await p.ctx.close();
+}
+
+console.log("Guardar todas las fotos y Street View que no carga");
+{
+  const p = await abrir("android"); await inicio(p); await p.waitForFunction(() => navigator.serviceWorker.controller);
+  await p.evaluate(async () => { for (const s of S.unlocked) await loadCountry(s); });
+  await p.click("#tabs [data-tab=settings]"); await p.waitForSelector("#pack"); await p.click("#pack");
+  await p.waitForFunction(() => !document.querySelector("#pack") && document.querySelector("#npd"), null, { timeout: 60000 });
+  const t = await p.evaluate(async () => { const x = reviewTips(); return { n: await photosSaved(x), total: x.length, off: (await (await caches.open("plonk-off")).keys()).length }; });
+  ok(t.n === t.total && t.off > 0, "guarda las fotos de todo el repaso", `${t.off} fotos`); await foto(p, "13-fotos-guardadas");
+  await p.evaluate(() => caches.delete("plonk-img")); await p.ctx.setOffline(true);
+  ok(await p.evaluate(async () => (await fetch(imgURL(reviewTips().find(canSave).img))).ok), "y se ven sin conexión"); await p.ctx.setOffline(false);
+  await p.click("#tabs [data-tab=practice]"); await p.waitForSelector("[data-c=ubicacion]");
+  await p.ctx.unroute(/google|gstatic/); await p.ctx.route((u) => /google|gstatic/.test(u.hostname), () => {}); // Street View no contesta
+  await p.click("[data-c=ubicacion]"); await p.waitForSelector(".media iframe", { timeout: 60000 });
+  await p.waitForSelector(".rescue", { timeout: 9000 }); await foto(p, "14-no-carga"); await p.click(".rescue"); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => !document.querySelector(".media iframe") && !!document.querySelector(".opt")), "si Street View no carga, un botón enseña la foto o salta la tarjeta");
+  ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
+  await p.ctx.close();
+}
+
+console.log("Insignia de Netlify");
+{
+  const p = await abrir("android"); await inicio(p);
+  const hueco = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ins").trim());
+  ok((await hueco()) === "64px", "de entrada le deja sitio");
+  await p.waitForTimeout(5300); ok((await hueco()) === "0px", "si no está, se aprovecha el hueco"); await foto(p, "11-sin-insignia");
+  await p.evaluate(() => { const d = document.createElement("div"); d.id = "netlify-badge"; d.style.cssText = "position:fixed;bottom:10px;left:50%;transform:translateX(-50%);height:40px;width:180px;background:#fff;z-index:99"; document.body.appendChild(d); });
+  await p.waitForTimeout(100); ok((await hueco()) === "64px", "si aparece, se le vuelve a dejar sitio"); await foto(p, "12-con-insignia");
+  await p.ctx.close();
+}
+
+await nav.close(); srv.close();
+console.log(fallos ? `\n${fallos} pruebas fallan` : "\nTodo bien");
+process.exit(fallos ? 1 : 0);
