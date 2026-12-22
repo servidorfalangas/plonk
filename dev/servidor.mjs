@@ -30,6 +30,11 @@ const TIPOS_PISTA = [["bollard", "Bollards"], ["pole", "Utility poles"], ["roadl
   ["license plates", "Plates"], ["language", "Language"], ["vegetation", "Vegetation"], ["architecture", "Houses"]];
 // Sitios (inventados) dentro de algunos países, para las preguntas de mapa
 const SITIOS = { spain: [40.4, -3.7], japan: [33.8, 133.5], brazil: [-15.8, -47.9], russia: [62, 170], chile: [-33.4, -70.6] };
+// En los demás, el centro del trozo más grande del país
+try {
+  const geo = JSON.parse(await readFile(PUBLIC + "/mapas/mundo-geo.json"));
+  for (const { slug, code } of PAISES) { const g = (geo[code.slice(0, 2)] || []).sort((a, b) => b.length - a.length)[0]; if (g && !SITIOS[slug]) SITIOS[slug] = [0, 1].map((i) => +(g.reduce((t, p) => t + p[i], 0) / g.length).toFixed(3)); }
+} catch {}
 const enlace = (slug, n) => `https://www.google.com/maps/@40.1${n},-3.2${n},3a,75y,120h,90t/data=!3m6!1e1!3m4!1sPANO_${slug.replace(/-/g, "_")}_${n}_abcdef!2e0`;
 function pistas(slug, paso, cuantas) {
   return Array.from({ length: cuantas }, (_, i) => {

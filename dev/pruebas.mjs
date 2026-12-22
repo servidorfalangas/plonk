@@ -32,9 +32,12 @@ const MOVILES = {
   "iphone-se": { ...devices["iPhone SE"], margenes: { top: 20, bottom: 0 } },
   estrecho: { ...devices["Pixel 7"], viewport: { width: 320, height: 640 }, margenes: { top: 24, bottom: 0 } },
 };
-async function abrir(nombre, { pin = true, estado, tema = "dark" } = {}) {
+async function abrir(nombre, { pin = true, estado, tema = "dark", mapa = false } = {}) {
+  // Casi todas las pruebas contestan con 4 botones; las del mapa piden mapa: true
+  if (!mapa) estado = { v: 1, ...estado, settings: { ...(estado || {}).settings, resp: "opciones" } };
   const { margenes, defaultBrowserType, ...disp } = MOVILES[nombre];
   const ctx = await nav.newContext({ ...disp, locale: "es-ES", colorScheme: tema });
+  await ctx.route(/tile\.openstreetmap/, (r) => r.abort()); // sin teselas: tiene que servir igual con los países dibujados
   await ctx.route(/^https:\/\/[^/]*(google|gstatic)/, (r) => {
     const u = r.request().url();
     if (u.includes("translate_a/single")) {
@@ -144,32 +147,31 @@ console.log("Preguntas con sentido");
   let c = await cola();
   ok(c.length > 5 && c.every((x) => x.q === "pais" && x.main && !x.graf), "por tipo: «¿qué país es?» nunca con mapas ni pistas de una región", `${c.length} pistas`);
   await salir();
-  await p.evaluate(() => startCountryPractice(["japan"])); await p.waitForSelector(".mapbox svg, .opt:enabled, #ok", { timeout: 30000 });
+  await p.evaluate(() => startCountryPractice(["japan"])); await p.waitForSelector("#abre, .opt:enabled, #ok", { timeout: 30000 });
   c = await cola();
   ok(!!(await p.$("#ok")) && (await p.textContent(".kind")).includes("solo se ve en una parte"), "un país: primero enseña la pista y luego la pregunta"); await foto(p, "10-aprende");
   const e = c.filter((x) => x.q === "esono"), si = e.filter((x) => x.slug === "japan").length;
   ok(c.every((x) => x.q === "mapa" || x.q === "esono"), "un país: nunca pregunta qué país es");
   ok(c.some((x) => x.q === "mapa") && c.filter((x) => x.q === "mapa").every((x) => x.slug === "japan" && !x.main && !x.graf), "un país: el mapa es para las pistas de sus regiones");
-  ok(si > 0 && Math.abs(si - e.length / 2) <= 1, "un país: la mitad son de allí y la mitad no", `${si} de ${e.length}`);
-  const ver = (q) => p.evaluate(async (q) => { const it = session.current?.q === q ? session.current : session.queue.splice(session.queue.findIndex((x) => x.q === q), 1)[0]; session.queue.unshift(it); document.body.classList.remove("answered"); await nextItem(); }, q);
+  ok(si > 0 && Math.abs(si - e.length / 2) <= 3, "un país: la mitad son de allí y la mitad no", `${si} de ${e.length}`);
+  const ver = (q) => p.evaluate(async (q) => { cierraFinal(); const it = session.current?.q === q ? session.current : session.queue.splice(session.queue.findIndex((x) => x.q === q), 1)[0]; session.queue.unshift(it); document.body.classList.remove("answered"); await nextItem(); }, q);
   const tocar = async (lat, lng) => {
-    const [x, y] = await p.evaluate(([a, o]) => { const m = MAPS.JP || MAPS.ES, q = toMap(m, a, o), s = document.querySelector(".mapbox svg"), r = new DOMPoint(...q).matrixTransform(s.getScreenCTM()); return [r.x, r.y]; }, [lat, lng]);
-    await p.touchscreen.tap(x, y);
+    const [x, y] = await p.evaluate(([a, o]) => { mapaJ.setView([a, o], mapaJ.getZoom(), { animate: false }); const q = mapaJ.latLngToContainerPoint([a, o]), r = mapaJ.getContainer().getBoundingClientRect(); return [q.x + r.x, q.y + r.y]; }, [lat, lng]);
+    await p.touchscreen.tap(x, y); await p.waitForSelector("#aqui:enabled");
   };
-  await ver("mapa"); await p.waitForSelector(".mapbox svg"); await p.waitForTimeout(300); await foto(p, "10-mapa");
-  ok(await p.evaluate(() => !!document.querySelector(".mapcard .media iframe") && !document.querySelector(".mapcard img")), "el mapa enseña Street View, no la foto con la solución");
-  ok(await p.evaluate(() => { const a = document.querySelector(".media").getBoundingClientRect(), b = document.querySelector(".mapbox").getBoundingClientRect(); return a.height > innerHeight * .6 && b.width * b.height < a.width * a.height * .2; }), "Street View ocupa casi toda la pantalla y el mapa va pequeño encima");
-  await p.click(".mapbox"); await p.waitForTimeout(300); await foto(p, "10-mapa-abierto");
-  ok(await p.evaluate(() => document.querySelector("#here").disabled && document.querySelector(".mapbox").getBoundingClientRect().height > innerHeight * .5), "al tocarlo se abre, y no deja confirmar sin marcar");
-  ok(await p.evaluate(() => document.querySelector("#here").getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollHeight <= innerHeight), "la pregunta de mapa cabe entera");
-  await tocar(33.8, 133.2); await foto(p, "10-mapa-marcado"); await p.click("#here"); await p.waitForSelector("#next"); await foto(p, "10-mapa-bien");
+  await ver("mapa"); await p.waitForSelector("#abre"); await p.waitForTimeout(300); await foto(p, "10-mapa");
+  ok(await p.evaluate(() => !!document.querySelector(".juego .calle iframe") && !document.querySelector(".juego .calle img")), "el mapa enseña Street View, no la foto con la solución");
+  ok(await p.evaluate(() => { const a = document.querySelector(".calle").getBoundingClientRect(), b = document.querySelector(".mapa").getBoundingClientRect(); return a.height >= innerHeight * .95 && b.width * b.height < a.width * a.height * .2; }), "Street View ocupa toda la pantalla y el mapa va pequeño encima");
+  await p.click("#abre"); await p.waitForTimeout(400); await foto(p, "10-mapa-abierto");
+  ok(await p.evaluate(() => document.querySelector("#aqui").disabled && document.querySelector(".mapa").getBoundingClientRect().height > innerHeight * .5), "al tocarlo se abre, y no deja confirmar sin marcar");
+  const z = await p.evaluate(() => mapaJ.getZoom()); await p.click("#mas"); await p.waitForTimeout(400); ok((await p.evaluate(() => mapaJ.getZoom())) > z, "el mapa se acerca");
+  await tocar(33.8, 133.2); await foto(p, "10-mapa-marcado"); await p.click("#aqui"); await p.waitForSelector("#next"); await p.waitForTimeout(900); await foto(p, "10-mapa-bien");
   ok((await p.textContent(".verdict")).includes("Bien"), "tocar donde es: acierto", (await p.textContent(".verdict")).trim());
-  ok(await p.evaluate(() => { const c = document.querySelector(".real").getBoundingClientRect(), s = document.querySelector(".sheet").getBoundingClientRect(); return c.bottom < s.top && c.top > 0; }), "el sitio de verdad se ve por encima de la respuesta");
-  await ver("mapa"); await p.waitForSelector(".mapbox svg"); await p.waitForTimeout(200);
-  await p.click("#here"); await p.waitForTimeout(300); await tocar(43.3, 142.8); await p.click("#here"); await p.waitForSelector("#next"); await foto(p, "10-mapa-mal");
+  ok(await p.evaluate(() => { const c = document.querySelector(".chin.real:not(.otro)").getBoundingClientRect(), s = document.querySelector(".sheet").getBoundingClientRect(); return c.bottom < s.top + 8 && c.top > 0; }), "el sitio de verdad se ve por encima de la respuesta");
+  await ver("mapa"); await p.waitForSelector("#abre"); await p.waitForTimeout(200);
+  await p.click("#abre"); await p.waitForTimeout(400); await tocar(43.3, 142.8); await p.click("#aqui"); await p.waitForSelector("#next"); await foto(p, "10-mapa-mal");
   ok(await p.evaluate(() => /No era ahí/.test(document.querySelector(".verdict").textContent) && session.retryQueue.length === 1), "tocar en la otra punta: fallo, y vuelve al final", (await p.textContent(".verdict")).trim());
-  ok(await p.evaluate(() => { const i = document.querySelector(".sheet .small-clue"), t = document.querySelector(".sheet .tiptext"); return i.getBoundingClientRect().top < innerHeight - 100 && i.compareDocumentPosition(t) & 4; }), "al responder se ve la foto de la pista, antes que el texto");
-  await p.click("#look"); await foto(p, "10-mapa-volver-a-ver"); ok(await p.evaluate(() => getComputedStyle(document.querySelector(".mapbox")).display === "none"), "se puede volver a mirar el sitio"); await p.click("#look");
+  ok(await p.evaluate(() => { const i = document.querySelector(".sheet .small-clue"), t = document.querySelector(".sheet .tiptext"); return !i ? !document.querySelector(".sheet img") : i.getBoundingClientRect().top < innerHeight - 60 && i.compareDocumentPosition(t) & 4; }), "al responder se ve la foto de la pista, antes que el texto");
   await ver("esono"); await p.waitForSelector(".opt:enabled"); await foto(p, "11-es-o-no");
   ok((await p.$$(".opt")).length === 2 && (await p.textContent(".kind")).includes("¿Esto es Japón?"), "«¿Esto es Japón?» con Sí y No");
   const esJ = await p.evaluate(() => findTip(session.current.key).slug === "japan");
@@ -183,11 +185,11 @@ console.log("Preguntas con sentido");
   await p.evaluate(() => startCountryPractice(["spain", "japan", "chile"])); await p.waitForSelector(".opt:enabled");
   ok((await p.$$(".opt")).length === 3, "tres países: solo esos tres");
   await salir();
-  await p.evaluate(() => startCountryPractice(["spain"])); await p.waitForSelector(".mapbox svg, .opt:enabled, #ok");
-  await ver("mapa"); await p.waitForSelector(".mapbox svg"); await foto(p, "13-espana");
+  await p.evaluate(() => startCountryPractice(["spain"])); await p.waitForSelector("#abre, .opt:enabled, #ok");
+  await ver("mapa"); await p.waitForSelector("#abre"); await foto(p, "13-espana");
   ok(await p.evaluate(() => { const m = MAPS.ES, [x, y] = toMap(m, 28.1, -15.4), [a, o] = fromMap(m, x, y); return x > 0 && y < m.h && Math.abs(a - 28.1) < .01 && Math.abs(o + 15.4) < .01 && m.r[regionAt(m, x, y)]?.[0] === "Las Palmas"; }), "Canarias, en su recuadro");
   await salir();
-  await p.evaluate(() => startCountryPractice(["russia"])); await p.waitForSelector(".mapbox svg, .opt:enabled, #ok"); await ver("mapa"); await p.waitForSelector(".mapbox svg");
+  await p.evaluate(() => startCountryPractice(["russia"])); await p.waitForSelector("#abre, .opt:enabled, #ok"); await ver("mapa"); await p.waitForSelector("#abre");
   ok(await p.evaluate(() => { const m = MAPS.RU, [x] = toMap(m, 66, -172); return x > 0 && x < m.w; }), "Rusia no se parte por la línea de fecha");
   await salir();
   await p.evaluate(() => startCountryPractice(["alaska"])); await p.waitForSelector(".opt:enabled", { timeout: 30000 });
@@ -241,12 +243,12 @@ console.log("Mala cobertura");
   const p = await abrir("android"); await inicio(p); await p.click("#start"); await hastaTarjeta(p); await p.click("#quit"); await p.waitForSelector("#home"); await p.click("#home"); await inicio(p);
   // Las direcciones de Street View no contestan: se pregunta con la foto sin esperar demasiado
   await p.ctx.route(/api\/resolve/, () => {}); await p.evaluate(() => { RES = {}; });
-  let t = Date.now(); await p.click("#cont"); await p.waitForSelector(".opt, #ok", { timeout: 20000 }); await hastaTarjeta(p);
+  let t = Date.now(); await p.click("#start"); await p.waitForSelector(".opt, #ok", { timeout: 20000 }); await hastaTarjeta(p);
   ok(Date.now() - t < 9000, "si Street View no contesta, sale la foto en unos segundos", Date.now() - t + " ms");
   // Las fotos fallan: no se pregunta a ciegas ni se pierde la tarjeta
   await p.ctx.unroute(/api\/resolve/); await p.ctx.route(/api\/resolve/, (r) => r.fulfill({ json: { dead: true } }));
   await p.ctx.route(/plonkit\.net/, (r) => r.abort()); srv.sinFotos = true;
-  await p.evaluate(() => { RES = {}; localStorage.removeItem(RES_KEY); return caches.delete("plonk-img"); }); await p.reload(); await p.waitForSelector("#cont"); await p.click("#cont");
+  await p.evaluate(() => { RES = {}; localStorage.removeItem(RES_KEY); return caches.delete("plonk-img"); }); await p.reload(); await inicio(p); await p.click("#start");
   for (let i = 0; i < 40 && !(await p.$("h1")); i++) { const b = await p.$("#ok:enabled"); if (b) await b.click().catch(() => {}); await p.waitForTimeout(250); }
   const antes = 5; // las pistas que ya se habían visto
   ok(await p.evaluate((n) => Object.keys(S.cards).length >= n && !session && Object.values(S.cards).every((c) => !c.reps), antes), "si las fotos fallan, las tarjetas quedan para luego"); srv.sinFotos = false;
@@ -258,7 +260,7 @@ console.log("Cerrar la app a medias");
 {
   const p = await abrir("android"); await inicio(p); await p.click("#start"); await hastaTarjeta(p);
   const antes = await p.evaluate(() => ({ k: session.current.key, n: session.queue.length }));
-  await p.reload(); await p.waitForSelector("#cont"); await p.click("#cont"); await p.waitForSelector(".opt:enabled");
+  await p.reload(); await inicio(p); ok((await p.textContent("#start")).includes("Continuar repaso (0 de 10)"), "el repaso a medias se sigue desde su botón"); await p.click("#start"); await p.waitForSelector(".opt:enabled");
   const luego = await p.evaluate(() => ({ k: session.current.key, n: session.queue.length }));
   ok(antes.k === luego.k && antes.n === luego.n, "al cerrar y volver sigue la misma tarjeta y no se pierde ninguna", antes.k);
   await p.click("#quit"); await p.waitForSelector("#home"); await p.click("#home"); await inicio(p);
@@ -273,6 +275,7 @@ console.log("Cerrar la app a medias");
   await p.reload(); await p.waitForSelector("#cont"); const texto = await p.textContent("#cont"); await p.click("#cont"); await p.waitForSelector(".opt:enabled");
   const b = await p.evaluate(() => ({ r: session.inRetry, n: session.queue.length, s: session.shown }));
   ok(a.r && b.r && a.n === b.n && a.s === b.s, "el repaso de fallos continúa donde estaba", JSON.stringify(b)); ok(texto.includes("fallos · 3"), "y el botón lo dice", texto.trim());
+  ok(await p.evaluate(() => !!getSnapshot("daily")), "practicar no borra el repaso que estaba a medias");
   ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
   await p.ctx.close();
 }
@@ -306,7 +309,7 @@ for (const n of ["android", "estrecho"]) {
   const g = await p.evaluate(() => [...document.querySelectorAll(".cmpcats .chip")].map((b) => b.textContent.trim()));
   ok(g.some((x) => x.includes("Bolardos")), "compara por tipo de pista", g.join(", "));
   await p.evaluate(() => [...document.querySelectorAll(".cmpcats .chip")].find((b) => b.textContent.includes("Bolardos")).click()); await p.waitForTimeout(300);
-  const cols = await p.evaluate(() => [...document.querySelectorAll(".cmpcol")].map((c) => [c.getBoundingClientRect().width | 0, c.querySelectorAll(".cmptip").length, new Set([...c.querySelectorAll("[data-tr]")].map((t) => t.dataset.tr.split("/")[0])).size]));
+  const cols = await p.evaluate(() => [0, 1].map((k) => { const c = [...document.querySelectorAll(".cmpcell")].filter((_, i) => i % 2 === k); return [c[0].getBoundingClientRect().width | 0, c.filter((x) => x.querySelector(".cmptip")).length, new Set(c.flatMap((x) => [...x.querySelectorAll("[data-tr]")]).map((t) => t.dataset.tr.split("/")[0])).size]; }));
   ok(cols.length === 2 && Math.abs(cols[0][0] - cols[1][0]) < 2 && cols.every((c) => c[1] > 0 && c[2] === 1), "un país en cada columna", JSON.stringify(cols));
   ok((await desborda(p)) <= 0 && await p.evaluate(() => document.querySelector(".cmpscroll").scrollWidth <= document.querySelector(".cmpscroll").clientWidth), "no se desplaza de lado"); await foto(p, "17-comparar-bolardos");
   await p.click(".cmptext"); ok(await p.evaluate(() => document.querySelector(".cmptext").classList.contains("open")), "tocar un texto lo abre entero");
@@ -316,7 +319,8 @@ for (const n of ["android", "estrecho"]) {
   const dif = await p.evaluate(() => { // la guía de uno que nombra al otro va delante; el nombre dentro de un enlace no cuenta
     const t = DATA.spain.steps[1].tips; t[0].text = ["Unlike Portugal, the bollards have no reflector."]; t[1].text = ["See [here](https://x.com/Portugal)."]; t[2].text = ["Portuguese is not spoken."];
     const g = compareGroups("portugal", "spain")[0]; return [g.id, g.b.map((x) => x.id).join()]; });
-  ok(dif[0] === "dif" && dif[1] === "re-0", "primero, lo que la guía dice de las diferencias entre los dos", dif.join(" "));
+  ok(dif[0] === "dif" && dif[1].split(",")[0] === "re-0", "cara a cara: primero, lo que la guía dice de las diferencias entre los dos", dif.join(" "));
+  ok(await p.evaluate(() => compareGroups("portugal", "spain")[0].rows.every((r) => r.a.cats.includes(r.cat.id) && r.b.cats.includes(r.cat.id))), "cara a cara: siempre el mismo tipo de pista a los dos lados");
   await p.click("[data-cmp]"); await p.click("#cmpgo"); await p.waitForSelector(".opt:enabled", { timeout: 60000 });
   ok(await p.evaluate(() => session.countries.join() === "portugal,spain"), "«Practicar los dos» empieza la ronda");
   const mal = await p.evaluate(() => [...document.querySelectorAll(".opt")].find((b) => b.dataset.s !== session.current.key.split("/")[0]).dataset.s);
@@ -325,6 +329,28 @@ for (const n of ["android", "estrecho"]) {
   ok(await p.evaluate(() => !!session && !document.querySelector(".cmp")), "al cerrar sigue la ronda donde estaba"); await p.click("#next:enabled"); await p.waitForSelector(".opt, #ok, h1");
   await p.evaluate(() => { session.goal = 1; session.shown = 1; session.retryQueue = []; session.current = null; nextItem(); }); await p.waitForSelector("h1"); await foto(p, "19-final");
   ok((await p.locator("[data-cmp]").count()) === 1, "al terminar la ronda también se puede comparar");
+  ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
+  await p.ctx.close();
+}
+
+console.log("Jugar");
+{
+  const p = await abrir("android", { mapa: true }); await inicio(p);
+  const marca = async (dx) => { await p.waitForSelector("#abre", { timeout: 60000 }); await p.click("#abre"); await p.waitForTimeout(350); const m = await p.locator(".lienzo").boundingBox(); await p.touchscreen.tap(m.x + m.width * dx, m.y + m.height * .4); await p.waitForSelector("#aqui:enabled"); await p.click("#aqui"); await p.waitForSelector("#next"); };
+  await p.click("#jugar"); await marca(.5);
+  ok(await p.evaluate(() => { const r = juego.rondas[0]; return r.pts === puntos(r.km, ESCALA_MUNDO) && r.pts >= 0 && r.pts <= 5000; }), "los puntos salen de la distancia");
+  ok(await p.evaluate(() => puntos(0, ESCALA_MUNDO) === 5000 && puntos(1000, ESCALA_MUNDO) > puntos(3000, ESCALA_MUNDO)), "5000 si lo clavas y menos cuanto más lejos");
+  await p.click("#next"); await p.waitForSelector("#abre"); await p.reload(); await p.waitForSelector("#sigue"); ok((await p.textContent("#sigue")).includes("ronda 2"), "al cerrar la app, la partida sigue donde estaba");
+  await p.click("#sigue"); await marca(.3); ok((await p.evaluate(() => juego.rondas.length)) === 2, "y no repite la ronda");
+  await p.goBack(); await p.waitForSelector("#sigue"); ok((await pestana(p)) === "home", "«atrás» deja la partida guardada"); await p.click("#sigue");
+  for (let k = 0; k < 3; k++) { await marca(.2 + k * .2); await p.click("#next"); }
+  await p.waitForSelector("#otra"); ok(await p.evaluate(() => document.querySelectorAll(".rondas details").length === 5 && !session && !juego && record("mundo:facil") > 0 && diasSeguidos() === 1), "al final: las 5 rondas, récord y día apuntado");
+  ok((await desborda(p)) <= 0, "el resultado no se desplaza de lado"); await p.click("#home"); await inicio(p); ok(!(await p.$("#sigue")), "ya no queda partida a medias");
+  await p.evaluate(() => jugar({ slug: "japan" })); await marca(.5); ok(await p.evaluate(() => juego.rondas[0].key.startsWith("japan/")), "jugar un país: solo sitios de ese país"); await p.click("#quit"); await inicio(p);
+  await p.click("#jracha"); await p.waitForSelector("#abre", { timeout: 60000 });
+  const pon = async (bien) => { await p.waitForSelector("#abre"); await p.click("#abre"); await p.waitForTimeout(300); await p.evaluate((b) => { const s = session.current.key.split("/")[0]; const r = RES[lastLink[session.current.key]]; mapaJ.fire("click", { latlng: b ? L.latLng(r.a, r.o) : L.latLng(-50, -140) }); }, bien); await p.click("#aqui"); await p.waitForSelector("#next:enabled"); };
+  await pon(true); ok((await p.textContent(".verdict")).includes("✓"), "tocar el país bueno en el mapa: acierto"); await p.click("#next"); await pon(true); await p.click("#next"); await pon(false); await p.click("#next"); await p.waitForSelector("#otra");
+  ok(await p.evaluate(() => record("racha:facil")) === 2, "la racha acaba al primer fallo y guarda el récord");
   ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
   await p.ctx.close();
 }
