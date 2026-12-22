@@ -314,3 +314,29 @@ html.light .inst p.small:not(.muted) b { color: #000; }
 .cmptext p { margin: 0 0 6px; } .cmptext ul { margin: 0 0 6px; padding-left: 16px; }
 .cmpfoot { flex: none; padding: 10px 14px calc(12px + var(--ins) + var(--safe-b)); border-top: 1px solid var(--line); }
 .cmpfoot + *, .cmpscroll:has(+ .cmpfoot) { padding-bottom: 16px; }
+
+/* Pregunta de mapa: Street View arriba, mapa debajo */
+.mapcard .media { flex: 1 1 46%; min-height: 110px; }
+.mapcard .sv { min-height: 0; }
+.mapcard .mapbox { flex: 1 1 54%; min-height: 170px; margin: 10px 0; border-radius: var(--radius); background: var(--mar, #10202f); overflow: hidden; display: flex; }
+.mapbox svg { width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.mapbox path { fill: #45637f; stroke: #10202f; stroke-width: 1; vector-effect: non-scaling-stroke; stroke-opacity: .55; }
+.mapbox .frame { fill: none; stroke: #6f8aa5; stroke-opacity: .7; }
+.mapbox .hit { fill: #6b95bb; }
+.mapbox line { stroke: #fff; opacity: .85; }
+.mapbox circle { stroke: #fff; }
+.mapbox .mine { fill: #ff8f3f; }
+.mapbox .real { fill: #25b36f; }
+.mapbox .also { fill: #25b36f; opacity: .5; }
+html.light .mapcard .mapbox { background: #d5e6f3; }
+html.light .mapbox path { fill: #9db7a4; stroke: #fff; stroke-opacity: .9; }
+html.light .mapbox .hit { fill: #6f9b7c; }
+html.light .mapbox .frame { fill: none; stroke: #7c93a6; }
+html.light .mapbox line { stroke: #24323f; }
+.mapcard #here { flex: none; }
+.mapcard.seen .media, .mapcard.seen #here { display: none; }
+.mapcard.seen .mapbox { margin-bottom: 150px; }
+.mapcard #here:disabled { background: var(--card2); color: var(--muted); opacity: 1; }
+/* La pregunta tiene que leerse bien: no siempre es la misma */
+.cardscreen .kind { font-size: 1.05rem; font-weight: 700; color: var(--text); text-transform: none; letter-spacing: 0; margin-bottom: 8px; }
+.cardscreen .kind .hint { font-weight: 400; font-size: .9rem; }

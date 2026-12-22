@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const PUBLIC = fileURLToPath(new URL("../public", import.meta.url));
 const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-  ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+  ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".json": "application/json" };
 
 const CODIGOS = `spain:ES united-states:US japan:JP brazil:BR russia:RU united-kingdom:GB france:FR germany:DE italy:IT australia:AU
 canada:CA mexico:MX south-africa:ZA india:IN thailand:TH poland:PL argentina:AR indonesia:ID turkey:TR netherlands:NL sweden:SE norway:NO
@@ -28,6 +28,8 @@ export const PAISES = CODIGOS.map(([slug, code], i) => ({ slug, code, title: tit
 
 const TIPOS_PISTA = [["bollard", "Bollards"], ["pole", "Utility poles"], ["roadline", "Road lines"], ["chevron/sign", "Signs"],
   ["license plates", "Plates"], ["language", "Language"], ["vegetation", "Vegetation"], ["architecture", "Houses"]];
+// Sitios (inventados) dentro de algunos países, para las preguntas de mapa
+const SITIOS = { spain: [40.4, -3.7], japan: [33.8, 133.5], brazil: [-15.8, -47.9], russia: [62, 170], chile: [-33.4, -70.6] };
 const enlace = (slug, n) => `https://www.google.com/maps/@40.1${n},-3.2${n},3a,75y,120h,90t/data=!3m6!1e1!3m4!1sPANO_${slug.replace(/-/g, "_")}_${n}_abcdef!2e0`;
 function pistas(slug, paso, cuantas) {
   return Array.from({ length: cuantas }, (_, i) => {
@@ -41,9 +43,10 @@ function pistas(slug, paso, cuantas) {
   });
 }
 const pagina = (data) => `<!doctype html><script id="__PRELOADED_DATA__" type="application/json">${JSON.stringify(data)}</script>`;
+const mapaDeZonas = (slug) => ({ kind: "tip", id: "mapa-1", tags: ["pole"], data: { text: ["Every region here has a **distinct** pole plate."], image: { imageUrl: `/images/${slug}/area_codes_map.png`, imageLink: null } } });
 const guia = (p) => ({ data: { public: { ...p, updatedAt: "2026-01-01", steps: [
-  { kind: "tip", title: `Identifying ${p.title}`, items: [{ kind: "subsection", title: "Basics" }, ...pistas(p.slug, "id", 10)] },
-  { kind: "tip", title: "Regional and province-specific clues", items: pistas(p.slug, "re", 24) },
+  { kind: "tip", title: `Identifying ${p.title}`, items: [{ kind: "subsection", title: "Basics" }, ...pistas(p.slug, "id", 10), mapaDeZonas(p.slug)] },
+  { kind: "tip", title: "Regional and province-specific clues", items: [...pistas(p.slug, "re", 24), mapaDeZonas(p.slug)] },
   { kind: "tip", title: "Spotlight", items: pistas(p.slug, "sp", 8) },
   { kind: "tip", title: "Maps and resources", items: pistas(p.slug, "ma", 4) } ] } } });
 const foto = (ruta) => {
@@ -78,7 +81,7 @@ export function crearServidor({ retraso = 0 } = {}) {
     }
     if (ruta === "/api/resolve") {
       const m = (url.searchParams.get("u") || "").match(/!1s([\w-]+)!/);
-      return envia(200, "application/json", JSON.stringify(m ? { pano: m[1], lat: 40, lng: -3, heading: 0, pitch: 0, fov: 75 } : { dead: true }));
+      return envia(200, "application/json", JSON.stringify(m ? { pano: m[1], ...(([a, o]) => ({ lat: a, lng: o }))(SITIOS[m[1].replace(/^PANO_|_\d+_abcdef$/g, "").replace(/_/g, "-")] || [0, 0]), heading: 0, pitch: 0, fov: 75 } : { dead: true }));
     }
     try {
       const f = normalize(join(PUBLIC, ruta === "/" ? "index.html" : ruta));
