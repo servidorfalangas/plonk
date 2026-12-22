@@ -1050,7 +1050,12 @@ async function nextItem() {
   }
   app.innerHTML = topbar() + `<div class="loading">Cargando ubicación…</div>`;
   bindQuit();
-  const loc = tip.links.length && navigator.onLine ? await pickLocation(tip, lastLink[tip.key], item.retry) : null;
+  let loc = null;
+  if (tip.links.length && navigator.onLine) {
+    const pick = pickLocation(tip, lastLink[tip.key], item.retry);
+    // Con mala cobertura no se espera más de 4 s si la pista tiene foto: se pregunta con ella
+    loc = await (tip.img && !item.locOnly ? Promise.race([pick, sleep(4000).then(() => null)]) : pick);
+  }
   if (!session) return;
   const noPhoto = !loc && !(tip.img && (navigator.onLine || (await imgCached(tip.img))));
   if (!session) return;
@@ -1117,14 +1122,25 @@ function showCard(item, tip, loc) {
     </div><div id="back"></div>`;
   document.body.classList.add("fija"); // la tarjeta cabe entera: sin desplazamiento
   bindQuit();
+  let answered = false;
   if (!loc) {
     // No dejar responder hasta ver la foto
     const img = app.querySelector(".clue img");
     const enable = () => { app.querySelector(".clue")?.classList.remove("loading-img"); app.querySelectorAll(".opt").forEach((b) => (b.disabled = false)); };
     if (!img || img.complete) enable();
-    else { img.addEventListener("load", enable); img.addEventListener("error", () => setTimeout(enable, 1500)); setTimeout(enable, 5000); }
+    else {
+      img.addEventListener("load", enable);
+      // El primer error prueba la copia de Plonkit; si también falla, la tarjeta se deja para luego en vez de preguntar a ciegas
+      let errors = 0;
+      img.addEventListener("error", () => {
+        if (++errors < 2 || answered || !session || !img.isConnected) return;
+        if (item.type === "card" && S.cards[item.key]) { S.cards[item.key].due = Date.now() + 3600e3; save(); }
+        if (!session.inRetry) session.shown--;
+        toast("No se pudo cargar la foto: esa tarjeta queda para luego");
+        nextItem();
+      });
+    }
   }
-  let answered = false;
   app.querySelectorAll(".opt").forEach((b) => (b.onclick = () => { if (answered) return; answered = true; answer(item, tip, !!loc, b.dataset.s); }));
 }
 

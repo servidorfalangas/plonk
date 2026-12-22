@@ -172,6 +172,24 @@ console.log("Instalación, sin conexión y progreso");
   await p.ctx.close();
 }
 
+console.log("Mala cobertura");
+{
+  const p = await abrir("android"); await inicio(p); await p.click("#start"); await hastaTarjeta(p); await p.click("#quit"); await p.waitForSelector("#home"); await p.click("#home"); await inicio(p);
+  // Las direcciones de Street View no contestan: se pregunta con la foto sin esperar demasiado
+  await p.ctx.route(/api\/resolve/, () => {}); await p.evaluate(() => { RES = {}; });
+  let t = Date.now(); await p.click("#cont"); await p.waitForSelector(".opt, #ok", { timeout: 20000 }); await hastaTarjeta(p);
+  ok(Date.now() - t < 9000, "si Street View no contesta, sale la foto en unos segundos", Date.now() - t + " ms");
+  // Las fotos fallan: no se pregunta a ciegas ni se pierde la tarjeta
+  await p.ctx.unroute(/api\/resolve/); await p.ctx.route(/api\/resolve/, (r) => r.fulfill({ json: { dead: true } }));
+  await p.ctx.route(/plonkit\.net/, (r) => r.abort()); srv.sinFotos = true;
+  await p.evaluate(() => caches.delete("plonk-img")); await p.reload(); await p.waitForSelector("#cont"); await p.click("#cont");
+  for (let i = 0; i < 40 && !(await p.$("h1")); i++) { const b = await p.$("#ok:enabled"); if (b) await b.click().catch(() => {}); await p.waitForTimeout(250); }
+  const antes = 5; // las pistas que ya se habían visto
+  ok(await p.evaluate((n) => Object.keys(S.cards).length >= n && !session && Object.values(S.cards).every((c) => !c.reps), antes), "si las fotos fallan, las tarjetas quedan para luego"); srv.sinFotos = false;
+  ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
+  await p.ctx.close();
+}
+
 console.log("Insignia de Netlify");
 {
   const p = await abrir("android"); await inicio(p);

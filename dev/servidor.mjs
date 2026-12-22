@@ -66,6 +66,7 @@ export function crearServidor({ retraso = 0 } = {}) {
       const p = PAISES.find((x) => x.slug === ruta.slice(4));
       return p ? envia(200, TIPOS[".html"], pagina(guia(p))) : envia(404, "text/plain", "no está");
     }
+    if (ruta.startsWith("/pimg/") && srv.sinFotos) return envia(502, "text/plain", "sin fotos");
     if (ruta.startsWith("/pimg/")) return envia(200, "image/svg+xml", foto(ruta));
     if (ruta.startsWith("/api/c/")) {
       const slug = ruta.slice(7);
