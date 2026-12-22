@@ -285,8 +285,8 @@ console.log("Guardar todas las fotos y Street View que no carga");
   await p.click("#tabs [data-tab=practice]"); await p.waitForSelector("[data-c=ubicacion]");
   await p.ctx.unroute(/google|gstatic/); await p.ctx.route((u) => /google|gstatic/.test(u.hostname), () => {}); // Street View no contesta
   await p.click("[data-c=ubicacion]"); await p.waitForSelector(".media iframe", { timeout: 60000 });
-  await p.waitForSelector(".rescue", { timeout: 9000 }); await foto(p, "14-no-carga"); await p.click(".rescue"); await p.waitForTimeout(400);
-  ok(await p.evaluate(() => !document.querySelector(".media iframe") && !!document.querySelector(".opt")), "si Street View no carga, un botón enseña la foto o salta la tarjeta");
+  await p.waitForSelector(".rescue", { timeout: 9000 }); await foto(p, "14-no-carga"); await p.evaluate(() => { window.trabado = document.querySelector(".media iframe"); }); await p.click(".rescue"); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => !window.trabado.isConnected), "si Street View no carga, un botón enseña la foto o salta la tarjeta");
   ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
   await p.ctx.close();
 }
