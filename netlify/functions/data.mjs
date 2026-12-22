@@ -63,7 +63,8 @@ export default async (req, context) => {
     // Lo guardado solo se cambia por una versión más nueva de la guía, y no por una a la que le falte la mitad
     const cuantas = (x) => x.steps.reduce((n, st) => n + st.tips.length, 0), fecha = Date.parse(clean.updatedAt || "");
     const hay = await store().get("c/" + slug, { type: "json" });
-    if (hay && (!(fecha > Date.parse(hay.updatedAt || 0)) || fecha > Date.now() + 864e5 || cuantas(clean) < cuantas(hay) / 2)) return new Response(null, { status: 204 });
+    const antes = Date.parse(hay?.updatedAt || 0), vieja = Date.now() - (hay?._t || 0) > 20 * 864e5; // pasado un tiempo, la app la vuelve a bajar igual
+    if (hay && (!(fecha > antes || (vieja && fecha === antes)) || fecha > Date.now() + 864e5 || cuantas(clean) < cuantas(hay) / 2)) return new Response(null, { status: 204 });
     await store().setJSON("c/" + slug, clean);
     return new Response(null, { status: 204 });
   }
