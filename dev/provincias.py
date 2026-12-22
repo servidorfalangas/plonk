@@ -5,11 +5,12 @@ import json, os, sys, math, collections, shapely
 from shapely.geometry import shape, Polygon, MultiPolygon
 from shapely.ops import unary_union, transform
 M = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public", "mapas")
-PAISES = (sys.argv[2] if len(sys.argv) > 2 else "AO AT BA BI BO BT BY CD CH CU DK DO EC EE GB GM HT HU IE IQ KH KP KR KW KZ LA LR LU MG MW MY MZ NA NI NZ PE PG PK PY RS SA SB SD SI SL SN SO TZ UG UY UZ ZA ZM ZW").split()
-JUNTA = {"GB", "SI", "UG"}   # aquí las unidades siguen siendo pequeñas: se juntan por región
+PAISES = (sys.argv[2] if len(sys.argv) > 2 else "AO AT BA BI BO BT BY CD CH CU DK DO EC EE GB GM HT HU IE IQ KH KP KR KW KZ LA LR LU MG MW MY MZ NA NI NZ PE PG PK PY RS SA SB SD SI SL SN SO TZ UG UY UZ ZA ZM ZW AL AM BE BW CA CL CR CZ DE FI GE IL IS JO KG LB LS LT LV MK OM PA QA RW SK SZ UZ XK AR").split()
+JUNTA = {"GB", "SI", "UG", "MK", "LV", "XK"}   # aquí las unidades siguen siendo pequeñas: se juntan por región
 ES = {"East": "Este de Inglaterra", "East Midlands": "Midlands del Este", "West Midlands": "Midlands del Oeste", "Greater London": "Londres", "North East": "Noreste de Inglaterra", "North West": "Noroeste de Inglaterra", "South East": "Sureste de Inglaterra", "South West": "Suroeste de Inglaterra", "Yorkshire and the Humber": "Yorkshire y Humber",
   "Northern Ireland": "Irlanda del Norte", "East Wales": "Este de Gales", "West Wales and the Valleys": "Oeste de Gales y los Valles", "Eastern": "Este de Escocia", "North Eastern": "Noreste de Escocia", "South Western": "Suroeste de Escocia", "Highlands and Islands": "Highlands e islas"}
-UG = {"Central": "Central", "Eastern": "Oriental", "Northern": "Norte", "Western": "Occidental"}
+MAS = {"MK": {"Eastern": "Este", "Northeastern": "Noreste", "Southeastern": "Sudeste", "Southwestern": "Suroeste", "Greater Skopje": "Skopie", "Skopje": "Skopie", "Vardar": "Vardar", "Pelagonia": "Pelagonia", "Polog": "Pólog"}, "LV": {"Kurzeme": "Curlandia (Kurzeme)", "Latgale": "Letgalia (Latgale)", "Riga": "Riga", "Vidzeme": "Vidzeme", "Zemgale": "Semigalia (Zemgale)"}}
+MAS["UG"] = UG = {"Central": "Central", "Eastern": "Oriental", "Northern": "Norte", "Western": "Occidental"}
 por = collections.defaultdict(list)
 for f in json.load(open(sys.argv[1]))["features"]:
     p = f["properties"]
@@ -20,15 +21,16 @@ for k in PAISES:
     g = collections.OrderedDict()
     for p, s in por[k]:
         n = (p["region"] if k in JUNTA else None) or p["name_es"] or p["name"] or ""
-        n = (UG if k == "UG" else ES).get(n, n) if k in JUNTA else n
+        n = MAS.get(k, ES).get(n, n) if k in JUNTA else n
         for q in ("Provincia de ", "Provincia del ", "Prefectura de ", "Región de ", "Departamento de ", "Departamento del ", "Estado de ", "Condado de ", "Distrito de ", "División "):
             if n.startswith(q): n = n[len(q):]
-        n = {"Septentrional del Cabo": "Cabo Septentrional", "Oriental del Cabo": "Cabo Oriental", "Occidental del Cabo": "Cabo Occidental", "Dún Laoghaire-Rathdown": "Dublín", "Fingal": "Dublín", "Dublín Sur": "Dublín"}.get(n, n)
+        n = {"Septentrional del Cabo": "Cabo Septentrional", "Oriental del Cabo": "Cabo Oriental", "Occidental del Cabo": "Cabo Occidental", "Dún Laoghaire-Rathdown": "Dublín", "Fingal": "Dublín", "Dublín Sur": "Dublín", "Ngäbe-Buglé": "Comarca Ngäbe-Buglé", "Aysén del General Carlos Ibáñez del Campo": "Aysén", "Magallanes y de la Antártica Chilena": "Magallanes", "Laponia finlandesa": "Laponia", "Al Batnah North": "Al Batinah Norte", "Geghark'unik'": "Gegharkunik", "Vayots' Dzor": "Vayots Dzor", "Syunik'": "Syunik", "Kotayk'": "Kotayk"}.get(n, n)
         n = n[:1].upper() + n[1:]
+        if k == "CL" and n == "Santiago": n = "Metropolitana de Santiago"
         g.setdefault(n, []).append(s)
-    if k == "HU":   # las ciudades con rango de condado, con el condado que las rodea
+    if k in ("HU", "BW", "MK"):   # las ciudades con rango de condado, con el condado que las rodea
         u = {n: unary_union(v) for n, v in g.items()}
-        for n in [n for n in u if u[n].area < .08 and n != "Budapest"]:
+        for n in [n for n in u if (n.startswith("Municipalidad") if k == "MK" else u[n].area < (.08 if k == "HU" else .6)) and n != "Budapest"]:
             s = u.pop(n); v = max(u, key=lambda q: u[q].buffer(.002).intersection(s.boundary).length); u[v] = u[v].union(s.buffer(.0005)).buffer(0)
         g = collections.OrderedDict((n, [s]) for n, s in u.items())
     pr = lambda x, y: ([((a + 360 if m.get("c") and a < 0 else a) - bx) * e for a in x], [(my(b) - by) * e for b in y])
