@@ -29,6 +29,6 @@ Sube el número de versión en los tres sitios: `?v=` en `index.html`, y `VERSIO
 ## Qué se pregunta (desde la v14)
 Solo se pregunta algo que no se sepa de antemano:
 - **«¿Qué país es?»** usa solo el bloque «Identifying…» de cada guía. Las pistas de una región, los sitios concretos y los mapas o infografías (`graf`) no entran. En «Ubicación aleatoria» sí vale cualquier lugar.
-- **Un país:** «¿En qué parte de Japón se ve esto?» en su mapa (pistas regionales, con la posición real de su enlace) y «¿Esto es Japón?» con la mitad de fotos de países parecidos.
+- **Un país:** «¿En qué parte de Japón estás?» en su mapa (Street View de las pistas regionales; **nunca su foto antes de responder**, porque suele llevar un mapita con la solución) y «¿Esto es Japón?» con la mitad de fotos de países parecidos.
 - **Dos países:** cuál de los dos. **Tres o más:** solo entre los elegidos.
 - `public/mapas/` se hace con `dev/mapas.mjs` (geoBoundaries, CC BY 4.0).

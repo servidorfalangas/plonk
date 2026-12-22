@@ -156,6 +156,7 @@ console.log("Preguntas con sentido");
     await p.touchscreen.tap(x, y);
   };
   await ver("mapa"); await p.waitForSelector(".mapbox svg"); await p.waitForTimeout(300); await foto(p, "10-mapa");
+  ok(await p.evaluate(() => !!document.querySelector(".mapcard .media iframe") && !document.querySelector(".mapcard img")), "el mapa enseña Street View, no la foto con la solución");
   ok(await p.evaluate(() => document.querySelector("#here").disabled), "el mapa no deja confirmar sin haber tocado");
   ok(await p.evaluate(() => document.querySelector("#here").getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollHeight <= innerHeight), "la pregunta de mapa cabe entera");
   await tocar(33.8, 133.2); await foto(p, "10-mapa-marcado"); await p.click("#here"); await p.waitForSelector("#next"); await foto(p, "10-mapa-bien");

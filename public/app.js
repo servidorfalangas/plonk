@@ -377,11 +377,9 @@ function findTip(key) {
 
 /* ---------------- Imágenes y Street View ---------------- */
 
-const imgClean = (path) => (path && /^\/images\/[\w\-./%() ]+$/.test(path) ? path.replace(/^\/images\//, "").split("/").map(encodeURIComponent).join("/") : "");
-const imgSrc = (path) => "/pimg/" + imgClean(path);
 function imgHTML(path, alt = "") {
-  const clean = imgClean(path);
-  if (!clean) return "";
+  if (!path || !/^\/images\/[\w\-./%() ]+$/.test(path)) return "";
+  const clean = path.replace(/^\/images\//, "").split("/").map(encodeURIComponent).join("/");
   return `<img src="/pimg/${esc(clean)}" data-fb="https://www.plonkit.net/images/resize/600/80/${esc(clean)}" alt="${esc(alt)}" loading="lazy">`;
 }
 // Si el proxy de imágenes falla, se intenta directamente en Plonkit
@@ -948,7 +946,7 @@ function lookalikes(slug, n) {
 }
 
 // Práctica de países concretos. La pregunta depende de cuántos elijas, para que la respuesta nunca se sepa de antemano:
-//   uno      → «¿En qué parte se ve esto?» en su mapa, y «¿Esto es Japón?» mezclado con los que se le parecen
+//   uno      → «¿En qué parte de Japón estás?» en su mapa, y «¿Esto es Japón?» mezclado con los que se le parecen
 //   dos      → «¿Cuál de los dos es?»
 //   tres o + → «¿Qué país es?», solo entre los elegidos
 async function startCountryPractice(selected) {
@@ -1049,9 +1047,9 @@ async function mapSpots(tip, m) {
     const r = await resolveLink(l);
     if (!r || (!r.a && !r.o)) return;
     const [x, y] = toMap(m, r.a, r.o);
-    if (x >= 0 && y >= 0 && x <= m.w && y <= m.h) out.push({ lat: r.a, lng: r.o, x, y, first: l === tip.links[0] });
+    if (x >= 0 && y >= 0 && x <= m.w && y <= m.h) out.push({ lat: r.a, lng: r.o, x, y, link: l, r });
   }));
-  return out.sort((a, b) => b.first - a.first);
+  return out;
 }
 
 const SESSION_KEY = "plonk_session_v1";
@@ -1108,7 +1106,7 @@ function prefetchSessionLocations() {
     const t = findTip(q.key.replace(/\|[pl]$/, ""));
     if (!t) continue;
     translateTip(t).catch(() => {});
-    if (q.q === "mapa") { t.links.slice(0, 4).forEach((l) => resolveLink(l)); if (t.img) new Image().src = imgSrc(t.img); continue; }
+    if (q.q === "mapa") { t.links.slice(0, 4).forEach((l) => resolveLink(l)); continue; }
     if (t.links.length && !t.links.some((l) => RES[l])) {
       (async () => { for (const l of shuffle([...t.links])) { if (await resolveLink(l)) break; } })();
     }
@@ -1320,12 +1318,16 @@ function showCard(item, tip, loc) {
   app.querySelectorAll(".opt").forEach((b) => (b.onclick = () => { if (answered) return; answered = true; loaded(); answer(item, tip, !!loc, b.dataset.s); }));
 }
 
-// «¿En qué parte de Japón se ve esto?»: se toca el mapa y se confirma
+// «¿En qué parte de Japón estás?»: se toca el mapa y se confirma. Se enseña Street View y no la foto de la guía,
+// porque las fotos de las pistas regionales suelen llevar un mapita con la solución
 function showMapCard(item, tip, m, spots) {
   const name = esc(countryName(tip.slug));
+  const other = spots.filter((s) => s.link !== lastLink[tip.key]);
+  const here0 = shuffle(other.length ? other : [...spots])[0]; // el sitio que se ve
+  lastLink[tip.key] = here0.link;
   app.innerHTML = `<div class="cardscreen mapcard">${topbar()}
-    <div class="kind">📍 ¿En qué parte de ${name} se ve esto?</div>
-    <div class="media">${tip.img ? `<div class="clue" data-zoom>${imgHTML(tip.img)}</div>` : svHTML(RES[tip.links.find((l) => RES[l])] || {})}</div>
+    <div class="kind">📍 ¿En qué parte de ${name} estás?</div>
+    <div class="media">${svHTML(here0.r)}</div>
     <div class="mapbox"><svg viewBox="0 0 ${m.w} ${m.h}" role="img" aria-label="Mapa de ${name}">${m.m ? mapFrame(m) : ""}${m.r.map(([, d]) => `<path d="${d}"/>`).join("")}<g class="marks"></g></svg></div>
     <button class="btn" id="here" disabled>Toca el mapa</button></div><div id="back"></div>`;
   document.body.classList.add("fija");
@@ -1334,6 +1336,15 @@ function showMapCard(item, tip, m, spots) {
   const px = () => m.w / Math.min(svg.clientWidth, (svg.clientHeight * m.w) / m.h) || 1; // unidades del mapa por píxel
   const pin = (x, y, cls) => `<circle class="${cls}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(8 * px()).toFixed(1)}" stroke-width="${(3 * px()).toFixed(1)}"/>`;
   let at = null, done = false;
+  const media = app.querySelector(".media");
+  const slow = setTimeout(() => {
+    if (done || !media.isConnected) return;
+    const b = document.createElement("button");
+    b.className = "rescue"; b.textContent = "¿No carga? Saltar esta tarjeta";
+    b.onclick = () => { if (!done && session) skipCard(item, 0); };
+    media.appendChild(b);
+  }, 7000);
+  media.querySelector("iframe")?.addEventListener("load", () => { clearTimeout(slow); media.querySelector(".rescue")?.remove(); });
   const put = (e) => {
     if (done) return;
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
@@ -1347,9 +1358,13 @@ function showMapCard(item, tip, m, spots) {
     if (done || !at) return;
     done = true;
     const me = fromMap(m, ...at);
-    const best = spots.map((s) => ({ ...s, km: kmBetween(me, [s.lat, s.lng]) })).sort((a, b) => a.km - b.km)[0];
+    clearTimeout(slow);
+    const mine = regionAt(m, ...at), lim = mapMargin(m);
+    const good = (s) => kmBetween(me, [s.lat, s.lng]) <= lim || (mine >= 0 && mine === regionAt(m, s.x, s.y));
+    // También vale otro sitio donde la guía dice que se ve la misma pista
+    const hit = good(here0) ? here0 : spots.find(good), correct = !!hit;
+    const best = { ...(hit || here0) }; best.km = kmBetween(me, [best.lat, best.lng]);
     const reg = regionAt(m, best.x, best.y);
-    const correct = best.km <= mapMargin(m) || (reg >= 0 && reg === regionAt(m, ...at));
     app.querySelector(".mapcard").classList.add("seen"); // la foto pasa a la explicación y el mapa se queda con el sitio
     requestAnimationFrame(() => {
       if (reg >= 0) svg.querySelectorAll("path:not(.frame)")[reg].classList.add("hit");
