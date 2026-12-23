@@ -77,11 +77,11 @@ function puntosA(pts, ds) {
   return out;
 }
 // A qué distancias se sigue viendo lo mismo, según el tipo de pista
-const PASOS = { guardarrailes: [90, 180, 300, 450], arquitectura: [150, 300, 480, 700], bolardos: [110, 230, 370, 560], postes: [150, 320, 550, 900], lineas: [250, 600, 1100, 1800, 2700], coche: [300, 700, 1200, 2000, 3000], naturaleza: [400, 900, 1600, 2600, 3800] };
+const PASOS = { guardarrailes: [90, 180, 300, 450], arquitectura: [150, 300, 480, 700], bolardos: [55, 115, 175, 240, 310, 390, 480, 600], postes: [150, 320, 550, 900], lineas: [250, 600, 1100, 1800, 2700], coche: [300, 700, 1200, 2000, 3000], naturaleza: [400, 900, 1600, 2600, 3800] };
 // Lo que está en la cuneta se ve mejor mirando a lo largo de la vía, un poco hacia su lado: así entran los siguientes y no solo el que toca
-const ALO_LARGO = { bolardos: 36, guardarrailes: 32, postes: 40, lineas: 6 };
+const ALO_LARGO = { bolardos: 45, guardarrailes: 32, postes: 40, lineas: 6 };
 // Inclinación y zoom con los que se mira cada cosa
-const VISTA = { bolardos: [-6, .5], guardarrailes: [-6, .3], postes: [6, .2], lineas: [-12, .2] };
+const VISTA = { bolardos: [-9, .5], guardarrailes: [-6, .3], postes: [6, .2], lineas: [-12, .2] };
 function mirada(cat, rel) {
   const x = ((rel % 360) + 540) % 360 - 180, g = ALO_LARGO[cat]; if (!g) return x; // -180…180: a la derecha de la marcha, positivo
   return Math.abs(x) <= 90 ? Math.sign(x || 1) * Math.min(Math.abs(x), g) : Math.sign(x) * (180 - Math.min(180 - Math.abs(x), g));
@@ -94,8 +94,8 @@ async function sitiosPorVia({ a, o, h, cat }) {
   const m = cerca.filter((c) => c.d < cerca[0].d + 5).sort((p, q) => /service|track/.test(p.v.c) - /service|track/.test(q.v.c))[0];
   const ds = PASOS[cat], tope = ds[ds.length - 1] + 1, dir = rumbo(m.v.pts[m.i], m.v.pts[m.i + 1]), rel = mirada(cat, h - dir);
   const [alante, atras] = await Promise.all([true, false].map((s) => recorre(m.v, m.i, m.q, s, tope)));
-  // El cuarto dato es el puesto (0-4 hacia delante, 5-9 hacia atrás): con él se guardan en ojo.json los que están mirados a ojo
-  return [...puntosA(alante, ds).map(([p, q, r], k) => [p, q, r + rel, k]), ...puntosA(atras, ds).map(([p, q, r], k) => [p, q, r + 180 + rel, k + 5])].map(([p, q, r, k]) => [redondo(p), redondo(q), Math.round((r + 1080) % 360), k]);
+  // El cuarto dato es el puesto (0-9 hacia delante, a-j hacia atrás): con él se guardan en ojo.json los que están mirados a ojo
+  return [...puntosA(alante, ds).map(([p, q, r], k) => [p, q, r + rel, String(k)]), ...puntosA(atras, ds).map(([p, q, r], k) => [p, q, r + 180 + rel, "abcdefghij"[k]])].map(([p, q, r, k]) => [redondo(p), redondo(q), Math.round((r + 1080) % 360), k]);
 }
 // Tiendas cerca de un ejemplo, vistas desde la calle: [[lat, lng, rumbo], …]
 async function sitiosConCartel({ a, o }, quiero = 14) {
