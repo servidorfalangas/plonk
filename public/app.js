@@ -1414,7 +1414,7 @@ function answer(item, tip, isLoc, chosen, where) {
   if (correct && !item.retry && !session.inRetry) session.firstRight++;
   if (!correct && chosen) { session.conf = session.conf || {}; const k = [tip.slug, chosen].sort().join(">"); session.conf[k] = (session.conf[k] || 0) + 1; }
   if (again) requeue(item, correct ? 4 : 3);
-  if (!correct && item.type === "practice" && session.mode === "practice" && !item.retry && !session.inRetry) session.retryQueue.push({ ...item, retry: true });
+  if (!correct && item.type === "practice" && session.mode === "practice" && !item.retry && !session.inRetry && (porEstrenar(tip) || !navigator.onLine)) session.retryQueue.push({ ...item, retry: true });
   save();
   saveSnapshot();
   if (navigator.vibrate) try { navigator.vibrate(correct ? 15 : [30, 40, 30]); } catch {}
