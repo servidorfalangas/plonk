@@ -181,7 +181,7 @@ BR-290: Rio Grande do Sul
 BR-319: Amazonas, Rondonia
 BR-364: Goias, Mato Grosso, Rondonia, Acre · Hacia el Acre
 """)
-T("GT", *CAR, "via", BCAR, "Las CA son las centroamericanas, y casi todo el tráfico va por ellas.", """
+T("GT", *CAR, "via", BCAR, "Las CA son las centroamericanas, y casi todo el tráfico va por ellas. Las RD llevan tres letras del departamento.", """
 CA-1: Huehuetenango, Totonicapán, Sololá, Chimaltenango, Sacatepéquez, Guatemala, Santa Rosa, Jutiapa, San Marcos, Quetzaltenango · La Interamericana, por el altiplano
 CA-2: San Marcos, Retalhuleu, Suchitepéquez, Escuintla, Santa Rosa, Jutiapa, Quetzaltenango · La costa del Pacífico
 CA-8: Santa Rosa, Jutiapa
@@ -189,6 +189,12 @@ CA-9: Escuintla, Guatemala, El Progreso, Zacapa, Izabal · Del Pacífico al Cari
 CA-10: Zacapa, Chiquimula · Hacia Esquipulas
 CA-13: Izabal, Petén · Hacia Flores
 CA-14: El Progreso, Baja Verapaz, Alta Verapaz · Hacia Cobán
+RD-AVE-: Alta Verapaz
+RD-ESC-: Escuintla
+RD-HUE-: Huehuetenango
+RD-SCH-: Suchitepéquez
+RD-SMA-: San Marcos
+RD-SRO-: Santa Rosa
 """)
 T("DO", *CAR, "via", BCAR, "Las principales salen de Santo Domingo.", """
 1: Santo Domingo, Monseñor Nouel, La Vega, Santiago, Valverde, Monte Cristi, San Cristóbal · La Duarte, hacia el Cibao
