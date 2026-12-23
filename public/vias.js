@@ -77,14 +77,20 @@ function puntosA(pts, ds) {
   return out;
 }
 // A qué distancias se sigue viendo lo mismo, según el tipo de pista
-const PASOS = { guardarrailes: [130, 260, 420], arquitectura: [150, 300, 480, 700], bolardos: [180, 380, 650, 1000, 1500], postes: [200, 420, 750, 1200, 1800], lineas: [250, 600, 1100, 1800, 2700], coche: [300, 700, 1200, 2000, 3000], naturaleza: [400, 900, 1600, 2600, 3800] };
+const PASOS = { guardarrailes: [130, 260, 420], arquitectura: [150, 300, 480, 700], bolardos: [120, 240, 400, 600, 900], postes: [200, 420, 750, 1200, 1800], lineas: [250, 600, 1100, 1800, 2700], coche: [300, 700, 1200, 2000, 3000], naturaleza: [400, 900, 1600, 2600, 3800] };
+// Lo que está en la cuneta se ve mejor mirando a lo largo de la vía, un poco hacia su lado: así entran los siguientes y no solo el que toca
+const ALO_LARGO = { bolardos: 16, guardarrailes: 28, postes: 26, lineas: 6 };
+function mirada(cat, rel) {
+  const x = ((rel % 360) + 540) % 360 - 180, g = ALO_LARGO[cat]; if (!g) return x; // -180…180: a la derecha de la marcha, positivo
+  return Math.abs(x) <= 90 ? Math.sign(x || 1) * Math.min(Math.abs(x), g) : Math.sign(x) * (180 - Math.min(180 - Math.abs(x), g));
+}
 // Desde un ejemplo { a, o, h, cat }: [[lat, lng, rumbo], …]. Lanza si no hay red
 async function sitiosPorVia({ a, o, h, cat }) {
   const yo = [a, o], [x, y] = enTesela(yo).map(Math.floor), cerca = masCerca((await tesela(x, y)).vias, yo).filter((c) => c.d < 20);
   if (!cerca.length) return [];
   // Entre dos pegadas (calzada y vía de servicio), la de más categoría
   const m = cerca.filter((c) => c.d < cerca[0].d + 5).sort((p, q) => /service|track/.test(p.v.c) - /service|track/.test(q.v.c))[0];
-  const ds = PASOS[cat], tope = ds[ds.length - 1] + 1, dir = rumbo(m.v.pts[m.i], m.v.pts[m.i + 1]), rel = h - dir;
+  const ds = PASOS[cat], tope = ds[ds.length - 1] + 1, dir = rumbo(m.v.pts[m.i], m.v.pts[m.i + 1]), rel = mirada(cat, h - dir);
   const [alante, atras] = await Promise.all([true, false].map((s) => recorre(m.v, m.i, m.q, s, tope)));
   return [...puntosA(alante, ds).map(([p, q, r]) => [p, q, r + rel]), ...puntosA(atras, ds).map(([p, q, r]) => [p, q, r + 180 + rel])].map(([p, q, r]) => [redondo(p), redondo(q), Math.round((r + 1080) % 360)]);
 }

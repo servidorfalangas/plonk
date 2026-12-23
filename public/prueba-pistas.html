@@ -8,6 +8,6 @@ const pon=(n,src,e)=>{const d=document.createElement("div");d.innerHTML=`${n}<di
  const con=tips.filter(t=>t.imageLink||(t.links||[]).length);log(`${s}: ${tips.length} pistas, ${con.length} con enlace, ${con.reduce((n,t)=>n+new Set([t.imageLink,...t.links].filter(Boolean)).size,0)} enlaces`);
  for(const t of con.slice(+Q.get("d")||0,(+Q.get("d")||0)+(+Q.get("n")||1))){const u=t.imageLink||t.links[0];const r=await(await fetch("/api/resolve?u="+encodeURIComponent(u))).json();if(!r.pano){log("sin panorámica");continue}ej.push({id:s+t.id,a:r.lat,o:r.lng,h:r.heading||0,t:r.pitch||0,f:r.fov,p:r.pano,cat,n:s})}}
  const t0=Date.now(),obj=Q.get("o");let R={};await Promise.all(ej.map(async e=>{try{R[e.id]=obj?await sitiosConCartel(e):await sitiosPorVia(e)}catch(x){log("FALLA "+x)}}));log(`mapa ${Date.now()-t0} ms: `+ej.map(e=>e.n+" "+(R[e.id]||[]).length).join(", "));
- for(const e of ej){pon(e.n+" GUÍA",sv(e.a,e.o,e.h,e.t,e.f,e.p),1);const L=(R&&R[e.id]||[]),m=[...L].sort(()=>Math.random()-.5).slice(0,5);for(let k=0;k<5;k++)m[k]?pon(e.n,sv(m[k][0],m[k][1],m[k][2],obj?2:e.t,obj?60:e.f)):g.append(document.createElement("div"))}
+ for(const e of ej){pon(e.n+" GUÍA",sv(e.a,e.o,e.h,e.t,e.f,e.p),1);const L=(R&&R[e.id]||[]),m=[...L].sort(()=>Math.random()-.5).slice(0,5);for(let k=0;k<5;k++)m[k]?pon(e.n,sv(m[k][0],m[k][1],m[k][2],obj?2:ALO_LARGO[cat]?-4:e.t,obj?60:cat=='bolardos'?50:ALO_LARGO[cat]?75:e.f)):g.append(document.createElement("div"))}
 log("LISTO")})().catch(e=>log("ERROR "+e))
 </script>
