@@ -44,3 +44,5 @@ Si se pregunta por una pista, el sitio es uno donde **se ve**; si no, vale cualq
 - **Un pueblo cualquiera** (`public/mapas/pueblos`, con `dev/pueblos.py`): partidas, «Ubicación aleatoria» y «En la calle».
 
 Los que ya han salido se guardan en el móvil (`plonk_vistos_v1`) y no se repiten hasta gastarlos. El orden y las distancias de `PASOS` no se pueden cambiar sin rehacer `OJO`: sus letras son puestos de esa lista.
+
+Las ubicaciones y explicaciones de Learnable Meta (`public/metas/`) son de los autores de cada mapa y están aquí solo para uso personal: por eso el repositorio es privado.
