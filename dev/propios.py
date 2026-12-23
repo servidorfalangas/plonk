@@ -33,7 +33,8 @@ class Mapa:
         s.m = json.load(open(f"{M}/{code}.json")); s.r = []
         for n, d in s.m["r"]:
             a = aros(d); s.r.append((n, [(q, min(p[0] for p in q), max(p[0] for p in q), min(p[1] for p in q), max(p[1] for p in q)) for q in a]))
-        s.n = {norm(n): i for i, (n, _) in enumerate(s.r)}
+        from nombres import antes
+        viejo = antes(code); s.n = {**{norm(viejo[n]): i for i, (n, _) in enumerate(s.r) if n in viejo}, **{norm(n): i for i, (n, _) in enumerate(s.r)}}
     def en(s, la, lo, holgura=True):
         v = s.m.get("m")
         if v and v[0] < lo < v[2] and v[1] < la < v[3]: lo += v[4]; la += v[5]

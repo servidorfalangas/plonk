@@ -1,0 +1,1 @@
+[{"id":"carreteras","icon":"senales","nombre":"Números de carretera","estilo":"via","busca":"el número de la carretera en una señal","nota":"Las A son las principales y salen de Maseru.","desc":"4 para saberte la zona","c":[["A1",[0,1,2,5,6],"El norte"],["A2",[6,7,8,9],"El oeste y el sur"],["A3",[4,6],"Cruza las montañas"],["A4",[3,9],""]]}]

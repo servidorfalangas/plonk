@@ -368,7 +368,7 @@ console.log("Mapas por tema");
 {
   // Los prefijos que se ven en los carteles, comprobados a mano
   const cod = JSON.parse(await leer("mapas/codigos.json")), de = async (k, n) => { const m = JSON.parse(await leer(`mapas/${k}.json`)); return (cod[k].c.find((x) => x[0] === n) || [0, []])[1].map((i) => m.r[i][0]).join("/"); };
-  const saben = [["JP", "3", "Tokio"], ["JP", "11", "Hokkaido"], ["JP", "6", "Osaka"], ["JP", "988", "Okinawa"], ["BR", "11", "Sao Paulo"], ["BR", "71", "Bahia"], ["BR", "92", "Amazonas"], ["ID", "361", ""], ["TR", "312", "Ankara"], ["RU", "423", "Krai de Primorsky"], ["ES", "988", "Ourense"], ["US", "305", "Florida"], ["MX", "33", "Jalisco"]];
+  const saben = [["JP", "3", "Tokio"], ["JP", "11", "Hokkaido"], ["JP", "6", "Osaka"], ["JP", "988", "Okinawa"], ["BR", "11", "São Paulo"], ["BR", "71", "Bahia"], ["BR", "92", "Amazonas"], ["ID", "361", ""], ["TR", "312", "Ankara"], ["RU", "423", "Primorie (Vladivostok)"], ["ES", "988", "Ourense"], ["US", "305", "Florida"], ["MX", "33", "Jalisco"]];
   const mal = []; for (const [k, n, r] of saben) if (r && (await de(k, n)) !== r) mal.push(`${k} ${n}: ${await de(k, n)}`);
   ok(!mal.length, "los prefijos caen en su región", mal.join("; "));
   let fuera = 0; for (const [k, v] of Object.entries(cod)) { const m = JSON.parse(await leer(`mapas/${k}.json`)); fuera += v.c.filter(([n, r]) => !/^\d+$/.test(n) || !r.length || r.some((i) => !m.r[i])).length; } ok(!fuera, "todos apuntan a regiones que existen", Object.keys(cod).length + " países");
