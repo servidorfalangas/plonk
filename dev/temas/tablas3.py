@@ -14,11 +14,11 @@ T("BG", *MAT, "placa", BMAT, "Solo se usan letras que existen también en el alf
 T("BG", *CAR, "via", BCAR, "Las de un número son las principales. Las de dos y tres cifras empiezan por el de la principal que tienen al lado.", """
 1: Vidin, Montana, Vratsa, Sofia, Sofia (ciudad), Pernik, Kyustendil, Blagoevgrad · Todo el oeste, de Rumanía a Grecia
 2: Ruse, Razgrad, Shumen, Varna · De Ruse al mar
-3: Pleven, Vratsa, Sofia · De Byala a Botevgrad
+3: Ruse, Veliko Tarnovo, Pleven, Lovech, Sofia · De Byala a Botevgrad
 4: Lovech, Veliko Tarnovo, Targovishte, Shumen · El norte, por el centro
 5: Ruse, Veliko Tarnovo, Gabrovo, Stara Zagora, Haskovo, Kardzhali · De norte a sur por el centro
 6: Pernik, Sofia, Plovdiv, Stara Zagora, Sliven, Yambol, Burgas · El valle de las rosas
-7: Silistra, Shumen, Yambol, Sliven · El este por dentro
+7: Silistra, Shumen, Burgas, Sliven, Yambol · El este por dentro
 8: Sofia, Pazardzhik, Plovdiv, Haskovo · De Serbia a Turquía
 9: Dobrich, Varna, Burgas · La costa del mar Negro
 """)
@@ -143,8 +143,8 @@ N125: Faro · El Algarve de punta a punta
 """)
 T("UA", *MAT, "placa", BMAT, "Son las dos primeras letras, desde 2004.", codigos(
 "AA=Kyiv|AI=Kiev (región)|AB=Vinnytsia|AC=Volyn|AE=Dnipropetrovsk|AH=Donetsk|AK=Crimea|AM=Zhytomyr|AO=Zakarpattia|AP=Zaporizhia|AT=Ivano-Frankivsk|AX=Kharkiv|BA=Kirovohrad|BB=Luhansk|BC=Lviv|BE=Mykolaiv|BH=Odessa|BI=Poltava|BK=Rivne|BM=Sumy|BO=Ternopil|BT=Kherson|BX=Khmelnytskyi|CA=Cherkasy|CB=Chernihiv|CE=Chernivtsi|CH=Sevastopol"))
-T("UA", *CAR, "via", BCAR, "En las carreteras T, las dos primeras cifras son la región, por orden alfabético en ucraniano: T-13-xx siempre es Lviv (Leópolis).", codigos(
-"T-01-xx=Crimea|T-02-xx=Vinnytsia|T-03-xx=Volyn|T-04-xx=Dnipropetrovsk|T-05-xx=Donetsk|T-06-xx=Zhytomyr|T-07-xx=Zakarpattia|T-08-xx=Zaporizhia|T-09-xx=Ivano-Frankivsk|T-10-xx=Kiev (región)|T-11-xx=Kirovohrad|T-12-xx=Luhansk|T-13-xx=Lviv|T-14-xx=Mykolaiv|T-15-xx=Odessa|T-16-xx=Poltava|T-17-xx=Rivne|T-18-xx=Sumy|T-19-xx=Ternopil|T-20-xx=Kharkiv|T-21-xx=Kherson|T-22-xx=Khmelnytskyi|T-23-xx=Cherkasy|T-24-xx=Chernivtsi|T-25-xx=Chernihiv"))
+T("UA", *CAR, "via", BCAR, "En las carreteras T, las dos primeras cifras son la región, casi por orden alfabético en ucraniano: T-14-xx siempre es Lviv (Leópolis).", codigos(
+"T-01-xx=Crimea|T-02-xx=Vinnytsia|T-03-xx=Volyn|T-04-xx=Dnipropetrovsk|T-05-xx=Donetsk|T-06-xx=Zhytomyr|T-07-xx=Zakarpattia|T-08-xx=Zaporizhia|T-09-xx=Ivano-Frankivsk|T-10-xx=Kiev (región)|T-12-xx=Kirovohrad|T-13-xx=Luhansk|T-14-xx=Lviv|T-15-xx=Mykolaiv|T-16-xx=Odessa|T-17-xx=Poltava|T-18-xx=Rivne|T-19-xx=Sumy|T-20-xx=Ternopil|T-21-xx=Kharkiv|T-22-xx=Kherson|T-23-xx=Khmelnytskyi|T-24-xx=Cherkasy|T-25-xx=Chernihiv|T-26-xx=Chernivtsi"))
 T("RU", *NUM, "placa", BNUM, "Es el número pequeño de la derecha. En los camiones suele ir también pintado en grande detrás. Los de tres cifras son los mismos con un 1 o un 7 delante.", codigos(
 "01=Adygea|02=Bashkortostan|03=Buryatia|04=República de Altai|05=Dagestan|06=Ingushetia|07=Kabardino-Balkaria|08=Kalmykia|09=Karachay-Cherkessia|10=Karelia|11=Komi|12=Mari El|13=Mordovia|14=Yakutia (Sajá)|15=Osetia del Norte|16=Tatarstan|17=Tuva|18=Udmurtia|19=Khakassia|20=Chechnya|21=Chuvashia|22=Krai de Altai|23=Krasnodar|24=Krasnoyarsk|25=Primorie (Vladivostok)|26=Stavropol|27=Jabárovsk|28=Amur|29=Arcángel|30=Astracán|31=Belgorod|32=Bryansk|33=Vladímir|34=Volgogrado|35=Vologda|36=Voronezh|37=Ivanovo|38=Irkutsk|40=Kaluga|41=Kamchatka|42=Kémerovo|43=Kirov|44=Kostroma|45=Kurgan|46=Kursk|47=Leningrado|48=Lipetsk|49=Magadan|50=Moscú (región)|51=Murmansk|52=Nizhni Nóvgorod|53=Nóvgorod|54=Novosibirsk|55=Omsk|56=Orenburg|57=Oryol|58=Penza|59=Perm|60=Pskov|61=Rostov|62=Ryazan|63=Samara|64=Saratov|65=Sajalín|66=Sverdlovsk (Ekaterimburgo)|67=Smolensk|68=Tambov|69=Tver|70=Tomsk|71=Tula|72=Tyumen|73=Ulyanovsk|74=Cheliábinsk|75=Zabaikalie (Chita)|76=Yaroslavl|77=Moscú|78=San Petersburgo|79=Óblast Autónomo Hebreo|83=Nenetsia|86=Khanty-Mansi|87=Chukotka|89=Yamalia-Nenetsia"))
 T("KZ", *NUM, "placa", BNUM, "Va a la derecha, desde 2012.", codigos(
@@ -152,9 +152,9 @@ T("KZ", *NUM, "placa", BNUM, "Va a la derecha, desde 2012.", codigos(
 T("KG", *NUM, "placa", BNUM, "Va a la izquierda, junto a la bandera, en las matrículas nuevas.", codigos("01=Bishkek|03=Batken|04=Jalal-Abad|05=Naryn|06=Osh|07=Talas|08=Chuy|09=Ysyk-Kol"))
 T("KG", *CAR, "via", BCAR, "Hay pocas carreteras largas, así que un número casi te da el sitio.", """
 M41: Chuy, Jalal-Abad, Osh · De Biskek a Osh, por los puertos
-A361: Chuy, Naryn · Hacia China por Naryn
+A361: Talas, Chuy · Hacia Taraz (Kazajistán) por Talas
 A363: Ysyk-Kol · La vuelta al lago Issyk-Kul
-A365: Chuy, Naryn · De Balykchy a Torugart
+A365: Chuy, Ysyk-Kol, Naryn · De Biskek a Torugart, en la frontera con China
 """)
 T("MN", *MAT, "placa", BMAT, "Son las dos primeras letras, en cirílico, y casi siempre las primeras del nombre.", codigos(
 "УБ=Ulán Bator|УН=Ulán Bator|АР=Arkhangai|БӨ=Bayan-Ölgii|БХ=Bayankhongor|БУ=Bulgan|ГА=Govi-Altai|ГС=Govisümber|ДА=Darkhan-Uul|ДГ=Dornogovi|ДО=Dornod|ДУ=Dundgovi|ЗА=Zavkhan|ОР=Orkhon|ӨВ=Övörkhangai|ӨМ=Ömnögovi|СҮ=Sükhbaatar|СЭ=Selenge|ТӨ=Töv|УВ=Uvs|ХО=Khovd|ХӨ=Khövsgöl|ХЭ=Khentii"))
@@ -179,7 +179,7 @@ M10: Gegharkunik, Vayots Dzor · La orilla del lago Sevan
 """)
 T("LK", *CAR, "via", BCAR, "Las principales llevan una A.", """
 A1: Colombo, Gampaha, Kegalle, Kandy
-A2: Colombo, Kalutara, Galle, Matara, Hambantota, Monaragala, Badulla · La costa del sur
+A2: Colombo, Kalutara, Galle, Matara, Hambantota, Monaragala · La costa del sur
 A3: Colombo, Gampaha, Puttalam · La costa del oeste
 A4: Colombo, Ratnapura, Badulla, Monaragala, Ampara, Batticaloa · Cruza el sur por dentro
 A5: Kandy, Nuwara Eliya, Badulla, Ampara, Batticaloa · Las plantaciones de té
@@ -207,7 +207,7 @@ T("BT", *NUM, "placa", BNUM, "Después de BP (particular), BG (gobierno) o BT (t
 """)
 T("NG", *CAR, "via", BCAR, "Las cuatro largas suben de sur a norte, y el número crece hacia el este.", """
 A1: Lagos, Ogun, Oyo, Kwara, Níger, Kebbi, Sokoto · El oeste
-A2: Rivers, Bayelsa, Delta, Edo, Kogi, Abuja, Níger, Kaduna, Kano, Katsina · El centro
+A2: Delta, Edo, Kogi, Abuja, Níger, Kaduna, Kano, Katsina · El centro
 A3: Rivers, Abia, Enugu, Benue, Nasarawa, Plateau, Bauchi, Yobe, Borno
 A4: Cross River, Benue, Taraba, Adamawa, Borno · Junto a Camerún
 """)
