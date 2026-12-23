@@ -1,0 +1,7 @@
+<!DOCTYPE html><meta charset="utf-8"><meta name="robots" content="noindex"><link rel="stylesheet" href="/lib/leaflet.css"><link rel="stylesheet" href="/lib/maplibre-gl.css"><style>body{margin:0;display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px}.m{height:470px}.sv{position:relative;overflow:hidden;height:470px;grid-column:span 2}.sv iframe{position:absolute;top:-72px;width:100%;height:calc(100% + 72px);border:0}</style>
+<div class="m" id="a"></div><div class="m" id="b"></div><div class="m" id="c"></div><div class="m" id="d"></div><div class="sv"><iframe referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps/embed?pb=!4v0!6m8!1m7!1sCMria1sJiTQd_7hYoW_J2g!2m2!1d56.10251!2d9.19653!3f150!4f-5!5f0"></iframe></div>
+<script src="/lib/leaflet.js"></script><script src="/lib/maplibre-gl.js"></script><script src="/lib/leaflet-maplibre.js"></script><script src="/mapa.js"></script><script>
+const v = { a: [[48, 8], 3], b: [[40.2, -3.7], 5], c: [[55, 84], 6] };
+for (const k in v) { const m = L.map(k, { zoomSnap: .25, zoomControl: false }).setView(...v[k]); capaMapa(m); }
+{ const m = L.map("d").setView([40, -3], 5); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(m); }
+</script>
