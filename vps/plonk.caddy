@@ -1,0 +1,48 @@
+# Plonk en el VPS. DOMINIO lo pone plonk.sh
+DOMINIO {
+	root * /opt/geografia/plonk/public
+	encode zstd gzip
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+	}
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8095
+	}
+	# Las fotos y las guías de Plonk It, por nuestro propio dominio (solo leer)
+	@fotos {
+		method GET HEAD
+		path /pimg/*
+	}
+	handle @fotos {
+		uri path_regexp ^/pimg/ /images/resize/600/80/
+		reverse_proxy https://www.plonkit.net {
+			header_up Host www.plonkit.net
+			header_up -Cookie
+			header_down -Set-Cookie
+		}
+	}
+	@guias {
+		method GET HEAD
+		path /pk/*
+	}
+	handle @guias {
+		uri strip_prefix /pk
+		reverse_proxy https://www.plonkit.net {
+			header_up Host www.plonkit.net
+			header_up -Cookie
+			header_down -Set-Cookie
+		}
+	}
+	handle {
+		header Cache-Control "no-cache"
+		file_server {
+			hide .*
+		}
+	}
+}
