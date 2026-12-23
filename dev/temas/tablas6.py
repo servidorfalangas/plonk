@@ -141,7 +141,7 @@ A1: Ginebra, Vaud, Friburgo, Berna, Soleura, Argovia, Zúrich, Turgovia, San Gal
 A2: Basilea-Ciudad, Basilea-Campiña, Soleura, Argovia, Lucerna, Nidwalden, Uri, Tesino · De Basilea a Italia, por el San Gotardo
 A3: Basilea-Ciudad, Argovia, Zúrich, Schwyz, Glaris, San Galo · De Basilea a Sargans
 A4: Schaffhausen, Zúrich, Zug, Schwyz
-A5: Soleura, Berna, Neuchâtel · Al pie del Jura
+A5: Soleura, Berna, Neuchâtel, Vaud · Al pie del Jura
 A6: Berna · De Biel a Thun
 A8: Berna, Obwalden, Nidwalden · Interlaken y el Brünig
 A9: Vaud, Valais · De Lausana al Valais

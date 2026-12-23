@@ -28,20 +28,32 @@ const propio = (slug, tema) => (tema.id.startsWith("p:") ? PROPIOS[slug]?.find((
 // Los paisajes traen sus propias zonas, que se usan en el mapa en lugar de las regiones
 const conZona = (z, pr) => (pr?.r && z ? { ...z, r: pr.r } : z);
 // Cómo se ve cada cosa en la calle: «CU-» → CU-110, «1xxx» → 1095, «28» → 28013
-const FORMAS = { DE: "#####", SK: "### ##", SI: "####", EE: "#####", PT: "####-###", SE: "### ##", NO: "####", DK: "####", PL: "##-###", LV: "####", CZ: "### ##", AT: "####", US: "#####", AU: "####", CA: "A#A #A#", FR: "#####" };
+// Lo que no está aquí son cinco cifras seguidas
+const FORMAS = { BE: "####", CH: "####", HU: "####", BG: "####", AR: "####", NZ: "####", CY: "####", IS: "###", GR: "### ##", RO: "######", IN: "### ###", JP: "〒###-####", BR: "#####-###", LT: "LT-#####", GB: "#0 0AA", DE: "#####", SK: "### ##", SI: "####", EE: "#####", PT: "####-###", SE: "### ##", NO: "####", DK: "####", PL: "##-###", LV: "####", CZ: "### ##", AT: "####", US: "#####", AU: "####", CA: "A#A #A#", FR: "#####" };
 const cifra = () => Math.floor(Math.random() * 10);
 // Cómo es una matrícula entera; el * es lo que hay que reconocer
-const PLACAS = { RO: "* 00 AAA", BG: "* 0000 AA", UA: "* 0000 AA", HR: "* 000-AA", RS: "* 000-AA", ME: "* AA000", MK: "* 0000 AA", SI: "* A0-00A", RU: "A000AA *", KZ: "000 AAA *", KG: "* 000 AAA", TR: "* AA 000", IN: "* 00 AA 0000", ID: "* 0000 AA", PH: "*AA 0000", VN: "*A-000.00", LK: "* CAA-0000", BT: "BP-*-A0000", MN: "0000 *А", EC: "*AA-0000", GH: "* 0000-00", SN: "* 0000 A" };
+const PLACAS = { RO: "* 00 AAA", BG: "* 0000 AA", UA: "* 0000 AA", HR: "* 000-AA", RS: "* 000-AA", ME: "* AA000", MK: "* 0000 AA", SI: "* A0-00A", RU: "A000AA *", KZ: "000 AAA *", KG: "* 000 AAA", TR: "* AA 000", IN: "* 00 AA 0000", ID: "* 0000 AA", PH: "*AA 0000", VN: "*A-000.00", LK: "* CAA-0000", BT: "BP-*-A0000", MN: "0000 *А", EC: "*AA-0000", GH: "* 0000-00", SN: "* 0000 A",
+  IE: "191-*-0000", PL: "*A 00000", CZ: "0*0 0000", CH: "* 000 000", UY: "*AA 0000", MY: "*AA 0000", NA: "N 00000 *", LS: "* 0000", ES: "*-0000-AA", ZA: "AA 00 AA *" };
+// Una fila puede llevar varias señas («72, 73, 74», «57–60», «GE, GI»): en el letrero sale una sola, como en la calle
+const unaSena = (e) => {
+  const q = e.split(", "), x = q[Math.floor(Math.random() * q.length)], m = x.match(/^(\d+)–(\d+)$/); if (!m) return x;
+  return String(+m[1] + Math.floor(Math.random() * (+m[2] - +m[1] + 1))).padStart(m[1].length, "0");
+};
+const LARGO = { NO: 8, DK: 8, CY: 8, LB: 8, PA: 7, IS: 7 };   // cuántas cifras tiene un fijo; en los demás, unas nueve
 function letreroHTML(p, k, e, ej) {
   const b = (x) => `<b>${esc(x)}</b>`;
-  if (p.estilo === "tel") return `<div class="letrero tel"><span>☎</span>${b(e)}<i> ${Array.from({ length: Math.max(5, 9 - e.length) }, cifra).join("").replace(/(\d+)(\d{4})$/, "$1 $2")}</i></div>`;
-  if (p.estilo === "postal" || p.id === "departamentos") { let n = 0; const f = [...(FORMAS[k] || "#####")].map((c) => (/[#A]/.test(c) ? (n < e.length ? b(e[n++]) : `<i>${c === "A" ? "ABCEGHJKLMNPRSTVWXYZ"[cifra() * 2] : cifra()}</i>`) : c)).join(""); return `<div class="letrero postal">${f}</div>`; }
+  if (p.estilo === "tel" || p.estilo === "postal" || p.id === "matriculas2" || p.id === "siglas") e = unaSena(e);
+  if (p.estilo === "tel") return `<div class="letrero tel"><span>☎</span>${b(e)}<i> ${Array.from({ length: LARGO[k] ? LARGO[k] - e.length : Math.max(5, 9 - e.length) }, cifra).join("").replace(/(\d+)(\d{4})$/, "$1 $2")}</i></div>`;
+  if (p.estilo === "postal" || p.id === "departamentos") { let n = 0; const f = [...(k === "GB" ? "#".repeat(e.length) + "0 0AA" : FORMAS[k] || "#####")].map((c) => (/[#A0]/.test(c) ? (n < e.length && c !== "0" ? b(e[n++]) : `<i>${c === "0" ? 1 + (cifra() % 9) : c === "A" ? "ABCEGHJKLMNPRSTVWXYZ"[cifra() * 2] : cifra()}</i>`) : c)).join(""); return `<div class="letrero postal">${f}</div>`; }
   if (p.estilo === "pueblo" && ej) return `<div class="letrero pueblo ${k}">${b(ej)}<i>${esc(e)}</i></div>`;
-  const placa = p.id === "matriculas2" && PLACAS[k];
+  const delante = k === "ZA" && /…$/.test(e);   // Ciudad del Cabo (CA) y Durban (ND) llevan las letras delante
+  if (delante) e = e[0] === "C" ? "CA" : "ND";
+  const placa = delante ? "* 000-000" : (p.id === "matriculas2" || (p.id === "siglas" && k === "ES")) && PLACAS[k];
   if (placa) { const [a, z] = placa.split("*").map((q) => q.replace(/[A0]/g, (c) => (c === "A" ? "ABCEHKMPTX"[cifra()] : cifra()))); return `<div class="letrero placa">${a ? `<i>${a}</i>` : ""}${b(e)}${z ? `<i>${z}</i>` : ""}</div>`; }
   if (p.estilo === "placa") return `<div class="letrero placa">${b(p.id === "siglas" && k === "IT" ? `(${e})` : e)}</div>`;
   if (k === "RU" && p.estilo === "via") e = e.replace(/[МРА]/g, (c) => ({ М: "M", Р: "P", А: "A" })[c]);
-  if (["via", "autopista", "interestatal"].includes(p.estilo)) return `<div class="letrero ${p.estilo} ${k}">${b(/x/.test(e) ? e.replace(/x/g, (_, i) => (/\s/.test(e[i - 1] || "") ? 1 + (cifra() % 9) : cifra())) : e.endsWith("-") ? e + (1 + (cifra() % 9)) + cifra() + cifra() : e)}</div>`;
+  if (k === "CH" && p.estilo === "via") e = e.replace("A", "");   // en Suiza la señal roja lleva el número solo
+  if (["via", "autopista", "interestatal"].includes(p.estilo)) return `<div class="letrero ${p.estilo} ${k}${/^E\d/.test(e) && ["NO", "DK"].includes(k) ? " europea" : ""}">${b(/x/.test(e) ? e.replace(/x/g, (_, i) => (/\s/.test(e[i - 1] || "") ? 1 + (cifra() % 9) : cifra())) : e.endsWith("-") ? e + (1 + (cifra() % 9)) + cifra() + cifra() : e)}</div>`;
   return `<div class="letrero ${p.estilo}">${b(e)}</div>`;
 }
 async function temasDe(slug) {
@@ -50,7 +62,8 @@ async function temasDe(slug) {
   const out = [], calle = (await pueblosDe(slug)).length > 0;
   const suyos = propios.some((t) => t.id === "codigos2");   // los prefijos hechos a mano mandan sobre los automáticos
   if (cod[k] && !suyos) out.push({ id: "codigos", icon: "telefono", nombre: "Prefijos de teléfono", desc: `${cod[k].c.length} prefijos de los carteles`, modos: ["calle", "numeros"] });
-  for (const t of propios) out.push({ id: "p:" + t.id, icon: t.icon, nombre: t.nombre, desc: t.desc, busca: t.busca, modos: !calle && !t.s ? ["tabla"] : t.r ? ["calle", "tabla"] : ["tabla", "calle"] });
+  const ORDEN = ["codigos2", "carreteras", "interestatales", "postal", "matriculas2", "siglas", "departamentos", "letra", "delante", "escrito", "finales"], lugar = (t) => (ORDEN.indexOf(t.id) + 1 || 99);
+  for (const t of [...propios].sort((a, b) => lugar(a) - lugar(b))) out.push({ id: "p:" + t.id, icon: t.icon, nombre: t.nombre, desc: t.desc, busca: t.busca, modos: !calle && !t.s ? ["tabla"] : t.r ? ["calle", "tabla"] : ["tabla", "calle"] });
   const regs = m.r.filter(([n]) => n);
   if (regs.length >= 5) out.push({ id: "regiones", icon: "mapa", nombre: "Regiones", desc: `Dónde está cada una de las ${regs.length}`, modos: calle ? ["nombres", "calle"] : ["nombres"] });
   // Cada país enseña sus propios temas: primero los que más dan de sí. Los de una sola pista van juntos
@@ -161,8 +174,8 @@ async function abreTema(slug, tema) {
       aros.forEach((a) => L.polygon(a, { interactive: false, color: "#fff", weight: 2.5, fillColor: "#ffc400", fillOpacity: .8 }).addTo(capa));
       if (!b.callado) m.fitBounds(L.latLngBounds(aros.flat(2)), { maxZoom: 7, padding: [40, 40] }); b.callado = false;
     }));
-    // Y al revés: al tocar el mapa se enciende la fila más concreta de esa región
-    m.on("click", (e) => { const i = regionAt(z, ...toMap(z, e.latlng.lat, e.latlng.lng)), k = i < 0 ? null : por[i].sort((a, b) => a[2] - b[2])[0]?.[1]; if (k == null) return; const b = cuerpo.querySelector(`[data-f="${k}"]`); if (!b || puesta === k) return; b.style.display = ""; b.callado = true; b.click(); b.scrollIntoView({ block: "center" }); });
+    // Y al revés: al tocar el mapa se enciende la fila más concreta de esa región; si se toca otra vez, la siguiente
+    m.on("click", (e) => { const i = regionAt(z, ...toMap(z, e.latlng.lat, e.latlng.lng)), l = i < 0 ? [] : por[i].sort((a, b) => a[2] - b[2]), k = l.length ? l[(l.findIndex((q) => q[1] === puesta) + 1) % l.length][1] : null; if (k == null) return; const b = cuerpo.querySelector(`[data-f="${k}"]`); if (!b || puesta === k) return; b.style.display = ""; b.callado = true; b.click(); b.scrollIntoView({ block: "center" }); });
     const llano = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), qf = cuerpo.querySelector("#qf");
     if (qf) qf.oninput = () => { const q = llano(qf.value.trim()); cuerpo.querySelectorAll("[data-f]").forEach((b) => (b.style.display = !q || llano(b.textContent).includes(q) ? "" : "none")); };
   }
@@ -337,7 +350,9 @@ async function empezarCalle(slug, tema) {
     const [ok, z0] = await Promise.all([mapaListo(), countryMap(slug), cargaCodigos(), cargaLaminas(), cargaPropios(slug)]), pr = propio(slug, tema), z = conZona(z0, pr);
     // Para los teléfonos, ciudades: hay más tiendas y más carteles
     const malos = S.sinCalle || {}, ciu = pr?.s ? pr.s.filter(([a, o]) => !malos[a + "," + o]) : tema.id === "codigos" || ["tel", "postal", "placa"].includes(pr?.estilo) || tema.id === "st:codigos-zona" ? ((await cargaCiudades())[paisMapa(slug)] || []).filter(([a, o]) => !malos[a + "," + o]) : [];
-    const sitios = ciu.length >= 8 ? ciu : await pueblosDe(slug);
+    const todos = ciu.length >= 8 ? ciu : await pueblosDe(slug), con = pr && !pr.r && !pr.s ? new Set(pr.c.flatMap(([, r]) => r)) : null;
+    // Si en esa región no hay ninguna fila de la chuleta, no hay nada que deducir: fuera
+    const sitios = con ? todos.filter((x) => con.has(regionAt(z, ...toMap(z, x[0], x[1])))) : todos;
     if (currentTab !== tab) return;
     if (!ok || !z || !sitios.length) { toast("No se pudo cargar el mapa. Prueba en un rato"); return go("country", slug); }
     session = { mode: "calle", queue: [], retryQueue: [], done: 0 };
@@ -345,12 +360,14 @@ async function empezarCalle(slug, tema) {
     if (!nav.s) hist("pushState", { s: 1, tab: currentTab, d: nav.d + 1, prev: nav.tab, pp: nav.prev, arg: nav.arg });
     starting = false;
     const LZ = LAMINAS?.[paisMapa(slug)]?.zonas || {}, conZonas = !pr && tema.id !== "codigos" && tema.id !== "regiones" && recortes(slug, tema.id.slice(3)).length;
-    preguntaCalle({ slug, tema, z, pr, regs: regiones(z), sitios: shuffle([...sitios]), hechas: 0, bien: 0, zonas: conZonas ? LZ : {} });
+    preguntaCalle({ slug, tema, z, pr, regs: regiones(z), sitios: shuffle([...sitios]), cerca: Math.min(25, kmBetween([Math.min(...sitios.map((x) => x[0])), Math.min(...sitios.map((x) => x[1]))], [Math.max(...sitios.map((x) => x[0])), Math.max(...sitios.map((x) => x[1]))]) / 40), hechas: 0, bien: 0, zonas: conZonas ? LZ : {} });
   } finally { starting = false; }
 }
 // Las regiones que cuentan como la misma: la zona entera si la pista va por zonas, o las que comparten prefijo
 function mismaZona(t, i, k) {
   // De los temas propios, la seña más concreta que tiene esa región; con nombres de pueblos, la del pueblo que ha salido
+  // Con teléfonos, postales y matrículas vale cualquier región que comparta seña: no se puede afinar más con lo que se ve
+  if (t.pr && ["tel", "postal", "placa"].includes(t.pr.estilo)) return [...new Set([i, ...t.pr.c.filter(([, r]) => r.includes(i)).flatMap(([, r]) => r)])];
   if (t.pr) { const l = t.pr.id === "finales" ? t.pr.c[k]?.[1] : t.pr.r || t.pr.estilo === "escrito" ? [] : t.pr.c.filter(([, r]) => r.includes(i)).sort((a, b) => a[1].length - b[1].length)[0]?.[1]; return [...new Set([i, ...(l || [])])]; }
   if (t.tema.id === "codigos") { const c = CODIGOS[paisMapa(t.slug)].c.filter(([, r]) => r.includes(i)); return [...new Set([i, ...c.flatMap(([, r]) => r)])]; }
   const n = t.z.r[i][0], g = Object.values(t.zonas).find((l) => l.includes(n));
@@ -373,7 +390,7 @@ function preguntaCalle(t) {
     conMapa: (m, caja) => { preparaMapa(m, t); ponVistas(caja, m, t.slug); }, aros: enTema(t),
     alMarcar: (p, caja, m) => {
       const buenas = mismaZona(t, i, x[3]), km = kmBetween(p, [x[0], x[1]]), a = m.latLngToContainerPoint(p), b0 = m.latLngToContainerPoint([x[0], x[1]]);
-      const ok = acierta(m, t, p, buenas)[0] || km <= 25 || Math.hypot(a.x - b0.x, a.y - b0.y) <= 16;
+      const ok = acierta(m, t, p, buenas)[0] || km <= t.cerca || Math.hypot(a.x - b0.x, a.y - b0.y) <= 16;
       buenas.forEach((r) => L.polygon(t.regs[r].aros, { interactive: false, color: "#1fae78", weight: r === i ? 3 : 1, fillColor: "#1fae78", fillOpacity: r === i ? .4 : .2 }).addTo(m));
       t.hechas++; if (ok) t.bien++; session.done++; apuntaDia(); suena(ok ? "bien" : "mal");
       const zona = Object.entries(t.zonas).find(([, l]) => l.includes(t.z.r[i][0])), cod = CODIGOS?.[paisMapa(t.slug)], pre = id === "codigos" && cod ? juntaCodigos(cod.t, cod.c.filter(([, r]) => r.includes(i)).map(([n]) => n)) : [];

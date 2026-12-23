@@ -64,7 +64,7 @@ T("HR", *MAT, "placa", BMAT, "Dicen la ciudad donde se matriculó el coche.", co
 T("HR", *CAR, "via", BCAR, "Las nacionales llevan una D: con una cifra son las largas.", """
 D1: Krapina-Zagorje, Zagreb, Karlovac, Lika-Senj, Šibenik-Knin, Split-Dalmatia, Zadar · De Zagreb a Split por dentro
 D2: Varaždin, Koprivnica-Križevci, Virovitica-Podravina, Osijek-Baranja, Vukovar-Syrmia · Junto a Hungría
-D3: Međimurje, Varaždin, Zagreb, Karlovac, Primorje-Gorski Kotar, Istria · De Hungría a Istria
+D3: Međimurje, Varaždin, Zagreb, Zagreb (ciudad), Karlovac, Primorje-Gorski Kotar · De Hungría a Rijeka
 D5: Virovitica-Podravina, Bjelovar-Bilogora, Požega-Slavonia, Brod-Posavina
 D6: Karlovac, Sisak-Moslavina
 D7: Osijek-Baranja, Brod-Posavina
@@ -259,11 +259,12 @@ MR11: Shishelweni
 """)
 T("RW", *CAR, "via", BCAR, "Salen todas de Kigali.", """
 RN1: Kigali, Sur · Huye
+RN2: Kigali, Norte · Hacia Uganda por Gatuna
 RN3: Kigali, Este · Hacia Tanzania
 RN4: Kigali, Norte, Oeste · Musanze, los volcanes y el lago Kivu
 """)
 T("JO", *CAR, "via", BCAR, "Tres paralelas bajan de norte a sur: la del mar Muerto, la de los Reyes y la del desierto.", """
-15: Ammán, Karak, Tafila, Ma'an, Aqaba · La del desierto
+15: Mafraq, Zarqa, Ammán, Karak, Tafila, Ma'an, Aqaba · La del desierto
 35: Irbid, Jerash, Ammán, Madaba, Karak, Tafila, Ma'an, Balqa · La de los Reyes: Petra
 65: Balqa, Madaba, Karak, Aqaba, Irbid, Tafila · El valle del Jordán y el mar Muerto
 10: Irbid, Mafraq · El norte
@@ -274,7 +275,7 @@ T("TN", *CAR, "via", BCAR, "Las N son las nacionales y salen de Túnez.", """
 N1: Tunis, Ben Arous, Nabeul, Sousse, Mahdia, Sfax, Gabès, Médenine · La costa, hasta Libia
 N3: Tunis, Ben Arous, Zaghouan, Kairouan, Sidi Bouzid, Gafsa, Tozeur · Al sur por dentro
 N5: Tunis, Manouba, Béja, Siliana, El Kef
-N7: Tunis, Manouba, Béja, Jendouba · Tabarka
+N7: Tunis, Manouba, Bizerte, Béja, Jendouba · Mateur y Tabarka
 N8: Tunis, Ariana, Bizerte
 """)
 T("CY", *CAR, "via", BCAR, "La primera cifra es la zona, también en las secundarias.", """
@@ -353,10 +354,10 @@ T("PH", *CAR, "via", BCAR, "Salen en un escudo negro y blanco. Las de una o dos 
 4: Batangas
 5: Capiz, Iloilo · Panay
 6: Negros Occidental, Negros Oriental
-7: Negros Occidental, Negros Oriental · La costa oeste de Negros
+7: Negros Occidental, Negros Oriental · Rodea Negros por el norte y el este
 8: Cebu
 9: Agusan del Norte, Misamis Oriental, Lanao del Norte, Zamboanga del Sur · El norte de Mindanao
-10: Davao del Sur, Cotabato, Bukidnon, Misamis Oriental · Cruza Mindanao
+10: Davao del Sur, Bukidnon, Misamis Oriental · Cruza Mindanao
 55: La Union, Pangasinan, Tarlac
 70: Leyte
 73: Surigao del Sur, Agusan del Sur

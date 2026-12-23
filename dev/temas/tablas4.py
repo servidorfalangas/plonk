@@ -15,8 +15,8 @@ T("IT", *POS, "postal", BPOS, "Son cinco cifras (CAP). La primera dice la zona."
 4: Bologna, Parma, Reggio nell'Emilia, Modena, Ferrara, Ravenna, Forlì-Cesena, Rimini, Mantua, Rovigo · Emilia-Romaña
 5: Florencia, Pisa, Livorno, Lucca, Pistoia, Arezzo, Siena, Grosseto, Prato, Massa Carrara · Toscana
 6: Ancona, Pesaro e Urbino, Macerata, Ascoli Piceno, Fermo, Pescara, Chieti, Teramo, L'Aquila · Las Marcas y los Abruzos
-7: Bari, Foggia, Taranto, Brindisi, Lecce, Barletta-Andria-Trani, Potenza, Matera · Apulia y Basilicata
-8: Nápoles, Caserta, Benevento, Avellino, Salerno, Cosenza, Catanzaro, Reggio di Calabria, Crotone, Vibo Valentia, Campobasso, Isernia · Campania, Calabria y Molise
+7: Bari, Foggia, Taranto, Brindisi, Lecce, Barletta-Andria-Trani, Matera · Apulia; 75, Matera
+8: Nápoles, Caserta, Benevento, Avellino, Salerno, Cosenza, Catanzaro, Reggio di Calabria, Crotone, Vibo Valentia, Campobasso, Isernia, Potenza · Campania, Calabria, Molise y 85, Potenza
 9: Palermo, Trapani, Agrigento, Caltanissetta, Enna, Messina, Catania, Siracusa, Ragusa · Sicilia
 """)
 T("BE", *POS, "postal", BPOS, "Son cuatro cifras y salen en los letreros de las tiendas y en los de los pueblos. La primera dice la provincia.", """
@@ -34,10 +34,10 @@ T("CH", *POS, "postal", BPOS, "Son cuatro cifras y crecen de oeste a este.", """
 1: Ginebra, Vaud, Friburgo, Valais · Suiza francesa
 2: Neuchâtel, Jura, Berna, Soleura · El Jura y Biel
 3: Berna, Valais, Friburgo · Berna y el alto Valais
-4: Basilea-Ciudad, Basilea-Campiña, Soleura, Argovia
+4: Basilea-Ciudad, Basilea-Campiña, Soleura, Argovia, Berna
 5: Argovia
 6: Lucerna, Zug, Uri, Schwyz, Nidwalden, Obwalden, Tesino · El centro y el Tesino
-7: Los Grisones
+7: Los Grisones, San Galo
 8: Zúrich, Turgovia, Schaffhausen, Glaris, San Galo, Schwyz
 9: San Galo, Appenzell Rodas Exteriores, Appenzell Rodas Interiores, Turgovia
 """)
