@@ -2095,7 +2095,13 @@ window.addEventListener("online", () => { if (COUNTRIES.length) { prefetchAll();
 async function boot() {
   applyLook();
   watchBadge();
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  if ("serviceWorker" in navigator) {
+    // Cuando llega una versión nueva se pone sola: en el momento si no estás haciendo nada, y si no, al acabar
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => {
+      const pone = () => (session || starting || document.querySelector(".lightbox") ? setTimeout(pone, 3000) : location.reload()); pone();
+    }, { once: true });
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
   // Que el móvil no borre el progreso cuando le falte espacio
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   // Limpieza de la caché antigua (versión 1 guardaba los países en localStorage)
