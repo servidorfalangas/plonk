@@ -656,3 +656,7 @@ body.explica .fotos.cardscreen:not(.mapcard) .opts { display: grid; grid-templat
 @media (min-width: 900px) { .chuleta.propia .cuerpo { grid-template: minmax(0, 1fr) / minmax(0, 1.5fr) minmax(320px, 1fr); } }
 .letrero.paisaje { background: #10163a; border-color: #f6f4ec; color: #f6f4ec; width: min(340px, calc(100% - 40px)); } .letrero.paisaje b { font: 600 clamp(17px, 4.6vw, 22px)/1.35 Poppins, sans-serif; }
 .filas b.paisaje { grid-column: 1 / -1; font-size: 16px; } .filas b.paisaje + span { grid-column: 1 / -1; margin-top: -10px; } .filas b.paisaje + span small { font-size: 13.5px; }
+
+/* Mapas por tema de todos los países */
+.mode i { font-style: normal; display: grid; gap: 1px; line-height: 1.25; } .mode i small { color: var(--muted); font-weight: 500; font-size: .82rem; }
+.citem .cuantas { white-space: nowrap; align-self: center; font-variant-numeric: tabular-nums; }
