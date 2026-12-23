@@ -21,11 +21,31 @@ const VARIOS = {};
 const recortes = (slug, id) => Object.entries(LAMINAS?.[paisMapa(slug)]?.l || {}).filter(([, l]) => l.t === id);
 // Lo que hay que buscar con los ojos cuando te sueltan en una calle
 const BUSCA = { codigos: "un teléfono en un cartel", "codigos-zona": "un teléfono en un cartel", regiones: "algo que delate la zona", placas: "la placa o el número de un poste", reflectantes: "las rayas del pie de los postes", tirantes: "los cables que sujetan los postes", pegatinas: "las pegatinas de los palos de las señales", transformadores: "los transformadores de los postes", aisladores: "los aisladores de los postes", remates: "la parte de arriba de los postes", postes: "los postes", farolas: "las farolas", escudos: "el número de la carretera", kilometros: "un poste kilométrico", calles: "una placa con el nombre de la calle", matriculas: "las matrículas", lineas: "las marcas de la carretera", tejados: "los tejados", casas: "las casas", suelo: "el color de la tierra", semaforos: "los semáforos", triciclos: "un triciclo o un taxi", bolardos: "los bolardos", cultivos: "los campos de cultivo", palmeras: "las palmeras", arboles: "los árboles", relieve: "el relieve", coche: "el coche de Google", idioma: "los carteles", paradas: "una parada de autobús", tiendas: "un supermercado o una gasolinera", vallas: "las vallas", nieve: "los palos de la nieve", guardarrailes: "los guardarraíles", pavimento: "el suelo de la calle", banderas: "una bandera", senales: "las señales", religion: "una iglesia o un templo" };
+// Los temas que cada país tiene aparte de la guía (public/mapas/propios): números de carretera, matrículas, nombres de pueblos, ciudades en su alfabeto…
+const PROPIOS = {};
+async function cargaPropios(slug) { const k = paisMapa(slug); if (k && !PROPIOS[slug]) try { const r = await pide(`/mapas/propios/${k}.json`, 8000); if (r.ok) PROPIOS[slug] = await r.json(); else if (r.status === 404) PROPIOS[slug] = []; } catch {} return PROPIOS[slug] || []; }
+const propio = (slug, tema) => (tema.id.startsWith("p:") ? PROPIOS[slug]?.find((t) => "p:" + t.id === tema.id) : null);
+// Los paisajes traen sus propias zonas, que se usan en el mapa en lugar de las regiones
+const conZona = (z, pr) => (pr?.r && z ? { ...z, r: pr.r } : z);
+// Cómo se ve cada cosa en la calle: «CU-» → CU-110, «1xxx» → 1095, «28» → 28013
+const FORMAS = { DE: "#####", SE: "### ##", NO: "####", DK: "####", PL: "##-###", CZ: "### ##", AT: "####", US: "#####", AU: "####", CA: "A#A #A#", FR: "#####" };
+const cifra = () => Math.floor(Math.random() * 10);
+function letreroHTML(p, k, e, ej) {
+  const b = (x) => `<b>${esc(x)}</b>`;
+  if (p.estilo === "tel") return `<div class="letrero tel"><span>☎</span>${b(e)}<i> ${Array.from({ length: Math.max(5, 9 - e.length) }, cifra).join("").replace(/(\d+)(\d{4})$/, "$1 $2")}</i></div>`;
+  if (p.estilo === "postal" || p.id === "departamentos") { let n = 0; const f = [...(FORMAS[k] || "#####")].map((c) => (/[#A]/.test(c) ? (n < e.length ? b(e[n++]) : `<i>${c === "A" ? "ABCEGHJKLMNPRSTVWXYZ"[cifra() * 2] : cifra()}</i>`) : c)).join(""); return `<div class="letrero postal">${f}</div>`; }
+  if (p.estilo === "pueblo" && ej) return `<div class="letrero pueblo ${k}">${b(ej)}<i>${esc(e)}</i></div>`;
+  if (p.estilo === "placa") return `<div class="letrero placa">${b(p.id === "siglas" && k === "IT" ? `(${e})` : e)}</div>`;
+  if (["via", "autopista", "interestatal"].includes(p.estilo)) return `<div class="letrero ${p.estilo} ${k}">${b(/x/.test(e) ? e.replace(/x/g, (_, i) => (/\s/.test(e[i - 1] || "") ? 1 + (cifra() % 9) : cifra())) : e.endsWith("-") ? e + (1 + (cifra() % 9)) + cifra() + cifra() : e)}</div>`;
+  return `<div class="letrero ${p.estilo}">${b(e)}</div>`;
+}
 async function temasDe(slug) {
-  const k = paisMapa(slug), m = k && (await countryMap(slug)), [cod] = await Promise.all([cargaCodigos(), cargaLaminas()]);
+  const k = paisMapa(slug), m = k && (await countryMap(slug)), [cod, , propios] = await Promise.all([cargaCodigos(), cargaLaminas(), cargaPropios(slug)]);
   if (!m) return [];
   const out = [], calle = (await pueblosDe(slug)).length > 0;
-  if (cod[k]) out.push({ id: "codigos", icon: "telefono", nombre: "Prefijos de teléfono", desc: `${cod[k].c.length} prefijos de los carteles`, modos: ["calle", "numeros"] });
+  const suyos = propios.some((t) => t.id === "codigos2");   // los prefijos hechos a mano mandan sobre los automáticos
+  if (cod[k] && !suyos) out.push({ id: "codigos", icon: "telefono", nombre: "Prefijos de teléfono", desc: `${cod[k].c.length} prefijos de los carteles`, modos: ["calle", "numeros"] });
+  for (const t of propios) out.push({ id: "p:" + t.id, icon: t.icon, nombre: t.nombre, desc: t.desc, busca: t.busca, modos: !calle && !t.s ? ["tabla"] : t.r ? ["calle", "tabla"] : ["tabla", "calle"] });
   const regs = m.r.filter(([n]) => n);
   if (regs.length >= 5) out.push({ id: "regiones", icon: "mapa", nombre: "Regiones", desc: `Dónde está cada una de las ${regs.length}`, modos: calle ? ["nombres", "calle"] : ["nombres"] });
   // Cada país enseña sus propios temas: primero los que más dan de sí. Los de una sola pista van juntos
@@ -33,7 +53,7 @@ async function temasDe(slug) {
   for (const [id, icon, nombre] of SUBTEMAS) {
     const l = todas.filter((t) => subDe(t) === id), lam = laminasDe(slug, id), rec = recortes(slug, id);
     if (l.length < 2 && !lam.length && !rec.length) { sueltas.push(...l); continue; }
-    if (id === "codigos-zona" && cod[k] && l.length < 2) { sueltas.push(...l); continue; }
+    if (id === "codigos-zona" && (cod[k] || suyos) && l.length < 2) { sueltas.push(...l); continue; }
     const modos = [rec.length && "piezas", l.length >= 2 && "pistas", (lam.length || rec.length) && calle && "calle"].filter(Boolean);
     if (!modos.length) { sueltas.push(...l); continue; }
     const piezas = rec.reduce((a, [, x]) => a + x.r.length, 0), sitios = l.reduce((a, t) => a + t.links.length, 0);
@@ -49,7 +69,7 @@ const temasHTML = (slug, l) => (l.length ? `<h2 class="center">Mapas por tema</h
 function ataTemas(slug, l) { app.querySelectorAll("[data-tema]").forEach((b) => (b.onclick = () => abreTema(slug, l.find((t) => t.id === b.dataset.tema)))); }
 
 /* ---------------- La chuleta ---------------- */
-const MODOS = { calle: "En Street View", numeros: "Con números", nombres: "Con los nombres", piezas: "Distinguirlas", pistas: "Pista a pista" };
+const MODOS = { calle: "En Street View", numeros: "Con números", tabla: "¿De dónde es?", nombres: "Con los nombres", piezas: "Distinguirlas", pistas: "Pista a pista" };
 // Un trozo de una lámina, ampliado
 function recorteHTML(img, l, [x, y, w, h], alto) {
   const k = Math.min(alto / h, 280 / w), px = (n) => (n * k).toFixed(1) + "px";
@@ -87,14 +107,32 @@ async function abreTema(slug, tema) {
     cuerpo.innerHTML = `${rec.map(([img, x]) => `<div class="piezas">${x.r.map((q) => `<figure>${recorteHTML(img, x, q, 150)}<figcaption>${esc(q.slice(4).join(", "))}</figcaption></figure>`).join("")}</div>`).join("")}<div class="hojas">${[...laminasDe(slug, c), ...l].map(hoja).join("")}<p class="small muted">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0.</p></div>`;
     return fillTranslations(cuerpo);
   }
-  const ok = await mapaListo(), z = await countryMap(slug), cod = (await cargaCodigos())[paisMapa(slug)];
+  const ok = await mapaListo(), pr = propio(slug, tema), z = conZona(await countryMap(slug), pr), cod = pr ? null : (await cargaCodigos())[paisMapa(slug)];
   if (!box.isConnected) return;
   if (!ok || !z) { cuerpo.innerHTML = `<div class="loading">No se pudo cargar el mapa. Prueba en un rato.</div>`; return; }
-  cuerpo.innerHTML = `<div class="lienzo"></div>${tema.id === "codigos" ? `<p class="nota">El color va por la primera cifra${cod.t ? ` después del ${cod.t}` : ""}. Acércate para ver los prefijos de cada zona.</p>` : `<p class="nota">Acércate para leer todos los nombres.</p>`}`;
+  if (pr) box.classList.add("propia");
+  cuerpo.innerHTML = pr ? `<div class="lienzo"></div><div class="filas"><p class="nota">${esc(pr.nota)}</p>${pr.c.map(([e, r, x, n], i) => `<button data-f="${i}"><b class="${pr.estilo}">${esc(e)}</b><span>${pr.r ? "" : esc(nombresDe(z, r))}${x ? `<small>${esc(pr.id === "finales" ? "Como " + x : x)}</small>` : ""}</span></button>`).join("")}${pr.s ? `<p class="small muted">Nombres de GeoNames, licencia CC BY 4.0.</p>` : pr.r ? `<p class="small muted">Climas de Köppen-Geiger, del paquete kgcpy.</p>` : ""}</div>` : `<div class="lienzo"></div>${tema.id === "codigos" ? `<p class="nota">El color va por la primera cifra${cod.t ? ` después del ${cod.t}` : ""}. Acércate para ver los prefijos de cada zona.</p>` : `<p class="nota">Acércate para leer todos los nombres.</p>`}`;
   m = creaMapa(cuerpo.querySelector(".lienzo"), slug); encuadra(m, slug);
   const regs = regiones(z), grupo = L.layerGroup().addTo(m), por = regs.map(() => []);
   if (tema.id === "codigos") cod.c.forEach(([n, rs]) => rs.forEach((i) => por[i].push(n)));
+  if (pr) {
+    pr.c.forEach(([e, rs], k) => rs.forEach((i) => por[i].push([e, k, rs.length])));
+    // Cada fila de la lista enciende sus regiones
+    const capa = L.layerGroup().addTo(m); let puesta = -1;
+    cuerpo.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => {
+      const k = +b.dataset.f; capa.clearLayers(); cuerpo.querySelectorAll(".filas .si").forEach((q) => q.classList.remove("si"));
+      if (puesta === k) { puesta = -1; return encuadra(m, slug); }
+      puesta = k; b.classList.add("si"); const aros = pr.c[k][1].map((i) => regs[i].aros);
+      aros.forEach((a) => L.polygon(a, { interactive: false, color: "#fff", weight: 2.5, fillColor: "#ffc400", fillOpacity: .8 }).addTo(capa));
+      m.fitBounds(L.latLngBounds(aros.flat(2)), { maxZoom: 7, padding: [40, 40] });
+    }));
+  }
   regs.forEach((r, i) => {
+    if (pr) {
+      const l = por[i].sort((a, b) => a[2] - b[2]).map((q) => q[0]);
+      L.polygon(r.aros, { color: "#fff", weight: 1, fillColor: pr.col ? pr.col[i] : l.length ? TINTAS[por[i][0][1] % TINTAS.length] : "#9aa0b5", fillOpacity: pr.col ? .72 : l.length ? .55 : .3, interactive: false }).addTo(m);
+      r.txt = pr.r ? esc(corto(r.nombre)) : l.slice(0, 3).map(esc).join("<br>") + (l.length > 3 ? "<br>…" : ""); r.c = pr.lab ? fromMap(z, ...pr.lab[i]) : centro(r.aros); return;
+    }
     if (!r.nombre && tema.id === "regiones") return;
     const cifra = tema.id === "codigos" ? (por[i].length ? moda(por[i].map((n) => n[0])) : null) : null;
     const color = tema.id === "codigos" ? (cifra === null ? "#9aa0b5" : TINTAS[+cifra]) : TINTAS[i % TINTAS.length];
@@ -115,6 +153,9 @@ async function abreTema(slug, tema) {
   };
   m.on("moveend", etiquetas); etiquetas();
 }
+// «Sur: lagos y Chiloé» → «Sur»; en el mapa no cabe más
+const corto = (n) => { const a = n.split(/[:,(]/)[0].split(" "); let t = ""; for (const w of a) { if (t && (t + " " + w).length > 18) break; t += (t ? " " : "") + w; } return t.replace(/ (de|del|la|el|y|los|las|e|al)$/, ""); };
+const nombresDe = (z, r, n = 6) => { const l = r.map((i) => z.r[i][0]).filter(Boolean); return l.slice(0, n).join(", ") + (l.length > n ? ` y ${l.length - n} más` : ""); };
 const moda = (l) => { const n = {}; l.forEach((x) => (n[x] = (n[x] || 0) + 1)); return Object.entries(n).sort((a, b) => b[1] - a[1])[0][0]; };
 
 /* ---------------- La ronda ---------------- */
@@ -126,19 +167,19 @@ async function empezarTema(slug, tema, modo = tema.modos[0]) {
   starting = true; const tab = currentTab;
   try {
     loadingScreen("Preparando…");
-    const [ok, z, cods] = await Promise.all([mapaListo(), countryMap(slug), cargaCodigos()]);
+    const [ok, z0, cods] = await Promise.all([mapaListo(), countryMap(slug), cargaCodigos(), cargaPropios(slug)]), pr = propio(slug, tema), z = conZona(z0, pr);
     if (currentTab !== tab) return;
     if (!ok || !z) { toast("No se pudo cargar el mapa. Prueba en un rato"); return go("country", slug); }
     const cod = cods[paisMapa(slug)];
     const LZ = LAMINAS?.[paisMapa(slug)]?.zonas || {}, idx = (n) => (LZ[n] || [n]).map((q) => z.r.findIndex(([r]) => r === q)).filter((i) => i >= 0);
-    const todo = modo === "piezas" ? recortes(slug, tema.id.slice(3)).flatMap(([img, l]) => l.r.map((q) => ({ k: q.slice(4).join("/"), pone: q.slice(4).join(", "), r: q.slice(4).flatMap(idx), html: recorteHTML(img, l, q, 210) }))) : tema.id === "codigos" ? cod.c.map(([n, r, sitio]) => ({ k: n, pone: cod.t + n, r, sitio })) : z.r.map(([n], i) => ({ k: n, pone: n, r: [i] })).filter((x) => x.k);
+    const todo = pr ? pr.c.map(([e, r, nota, parte], k) => ({ k: e, pone: e, r, nota, parte, ej: (pr.s || []).filter((q) => q[3] === k).map((q) => q[2]) })) : modo === "piezas" ? recortes(slug, tema.id.slice(3)).flatMap(([img, l]) => l.r.map((q) => ({ k: q.slice(4).join("/"), pone: q.slice(4).join(", "), r: q.slice(4).flatMap(idx), html: recorteHTML(img, l, q, 210) }))) : tema.id === "codigos" ? cod.c.map(([n, r, sitio]) => ({ k: n, pone: cod.t + n, r, sitio })) : z.r.map(([n], i) => ({ k: n, pone: n, r: [i] })).filter((x) => x.k);
     // Primero lo que no has visto o has fallado; lo que ya te sabes, de vez en cuando
     const sabe = ((S.temas = S.temas || {})[slug + ":" + tema.id] = S.temas[slug + ":" + tema.id] || {});
     const cola = shuffle([...todo]).map((x) => [x, (sabe[x.k] ?? 0) + Math.random() * 1.6]).sort((a, b) => a[1] - b[1]).slice(0, Math.min(EN_RONDA, todo.length)).map(([x]) => x);
     session = { mode: "tema", queue: [], retryQueue: [], done: 0 };
     document.body.classList.add("in-session");
     if (!nav.s) hist("pushState", { s: 1, tab: currentTab, d: nav.d + 1, prev: nav.tab, pp: nav.prev, arg: nav.arg });
-    const t = { slug, tema, modo, todos: todo.length, z, regs: regiones(z), cola: shuffle(cola), total: cola.length, bien: 0, hechas: 0, sabe, fallos: [] };
+    const t = { slug, tema, modo, todos: todo.length, z, pr, regs: regiones(z), cola: shuffle(cola), total: cola.length, bien: 0, hechas: 0, sabe, fallos: [] };
     starting = false; preguntaTema(t);
   } finally { starting = false; }
 }
@@ -150,11 +191,11 @@ function salTema(atras) {
 function preguntaTema(t) {
   const x = t.cola.shift();
   if (!x) return finTema(t);
-  const tel = t.tema.id === "codigos", s = session;
+  const tel = t.tema.id === "codigos", s = session, ej = x.ej?.length && t.pr.estilo === "pueblo" ? x.ej[Math.floor(Math.random() * x.ej.length)] : null;
   // Con prefijos, un número entero como en un cartel: el resto de cifras da igual
   const resto = () => Array.from({ length: Math.max(4, 9 - x.k.length) }, () => Math.floor(Math.random() * 10)).join("").replace(/(\d+)(\d{4})$/, (_, a, b) => (a ? a + "-" : "") + b);
   pantallaMapa({
-    media: `<div class="letrero ${tel ? "tel" : x.html ? "pieza" : ""}">${x.html ? x.html : tel ? `<span>☎</span><b>${esc(x.pone)}</b><i>-${resto()}</i>` : `<b>${esc(x.pone)}</b>`}</div>`, slug: t.slug, boton: "Es aquí", alSalir: () => salTema(),
+    media: t.pr ? letreroHTML(t.pr, paisMapa(t.slug), t.pr.estilo === "paisaje" ? x.nota : x.pone, ej) : `<div class="letrero ${tel ? "tel" : x.html ? "pieza" : ""}">${x.html ? x.html : tel ? `<span>☎</span><b>${esc(x.pone)}</b><i>-${resto()}</i>` : `<b>${esc(x.pone)}</b>`}</div>`, slug: t.slug, boton: "Es aquí", alSalir: () => salTema(),
     hud: `<div class="dato ancho"><span>${t.repaso ? "Las que has fallado" : `${t.hechas + 1} de ${t.total}`}</span><div class="progress"><i style="width:${(t.hechas / t.total) * 100}%"></i></div></div>`,
     pregunta: "", listo: (caja) => { caja.classList.add("detema"); requestAnimationFrame(() => $("#abre") && $("#abre").click()); },
     alMarcar: (p, caja, m) => {
@@ -169,7 +210,7 @@ function preguntaTema(t) {
       // Los que empiezan igual, para que se quede la regla y no el número suelto
       const primos = tel ? t.regs.map((r, k) => k).filter((k) => CODIGOS[paisMapa(t.slug)].c.some(([n, rs]) => n[0] === x.k[0] && rs.includes(k))).map((k) => t.regs[k].nombre) : [];
       $("#back").innerHTML = `<div class="panelj"><div class="verdict ${ok ? "good" : "bad"}">${ok ? "✓ ¡Bien!" : "✗ No era ahí"}</div>
-        <p class="grande"><b>${esc(x.pone)}</b> ${x.html ? "es lo que has visto." : tel ? `es de ${esc(x.sitio && !nombres.includes(x.sitio) ? x.sitio + ", en " + lista : lista)}.` : "está en verde."}${!ok && i >= 0 && t.regs[i].nombre ? ` Has marcado ${esc(t.regs[i].nombre)}.` : ""}</p>
+        <p class="grande"><b>${esc(x.pone)}</b>${t.pr ? `${t.pr.r ? " está en verde." : t.pr.estilo === "escrito" && x.nota ? ` es ${esc(x.nota)}, en ${esc(lista)}.` : t.pr.id === "finales" ? ` es de ${esc(lista)}${x.parte ? `: ahí están ${x.parte} de cada 100` : ""}.` : ` es de ${esc(lista)}.`}${!ok && i >= 0 && t.regs[i].nombre ? ` Has marcado ${esc(t.regs[i].nombre)}.` : ""}</p>${x.nota && t.pr.estilo !== "escrito" ? `<p class="small muted">${esc(t.pr.id === "finales" ? "Como " + x.nota : x.nota)}</p>` : ""}<p hidden>` : " "}${t.pr ? "" : x.html ? "es lo que has visto." : tel ? `es de ${esc(x.sitio && !nombres.includes(x.sitio) ? x.sitio + ", en " + lista : lista)}.` : "está en verde."}${!t.pr && !ok && i >= 0 && t.regs[i].nombre ? ` Has marcado ${esc(t.regs[i].nombre)}.` : ""}</p>
         ${primos.length ? `<p class="small muted">Los que empiezan por ${esc(CODIGOS[paisMapa(t.slug)].t + x.k[0])}: ${esc(primos.slice(0, 7).join(", "))}${primos.length > 7 ? "…" : ""}</p>` : ""}
         <button class="btn" id="next">Siguiente</button></div>`;
       $("#next").onclick = () => { if (session === s) preguntaTema(t); };
@@ -189,7 +230,7 @@ function finTema(t) {
   const visto = Object.values(t.sabe).filter((n) => n >= 2).length, todo = t.todos;
   app.innerHTML = `<div class="final"><div class="marcador"><span>${flag(t.slug)} ${esc(t.tema.nombre)}</span><b>${t.bien}/${t.total}</b><span>a la primera</span>${nuevo && antes ? "<em>¡Tu mejor ronda!</em>" : ""}</div>
     <div class="progress grande"><i style="width:${(visto / todo) * 100}%"></i></div><p class="small muted center">Te sabes ${visto} de ${todo}</p>
-    ${t.fallos.length ? `<h2>Para repasar</h2><div class="chips wrap" style="margin-bottom:18px">${t.fallos.map((x) => `<span class="chip quieto"><b>${esc(x.pone)}</b> ${t.tema.id === "codigos" ? esc(x.r.map((r) => t.regs[r].nombre).slice(0, 2).join(", ")) : ""}</span>`).join("")}</div>` : ""}
+    ${t.fallos.length ? `<h2>Para repasar</h2><div class="chips wrap" style="margin-bottom:18px">${t.fallos.map((x) => `<span class="chip quieto"><b>${esc(x.pone)}</b> ${t.tema.id === "codigos" || (t.pr && !t.pr.r) ? esc(x.r.map((r) => t.regs[r].nombre).slice(0, 2).join(", ")) : ""}</span>`).join("")}</div>` : ""}
     <button class="btn" id="otra">Otra ronda</button><div style="height:12px"></div><div class="row"><button class="btn ghost" id="chu">Ver la chuleta</button><button class="btn ghost" id="home">Salir</button></div></div>`;
   $("#otra").onclick = () => empezarTema(t.slug, t.tema, t.modo); $("#chu").onclick = () => abreTema(t.slug, t.tema); $("#home").onclick = () => go("country", t.slug);
 }
@@ -221,9 +262,9 @@ async function empezarCalle(slug, tema) {
   starting = true; const tab = currentTab;
   try {
     loadingScreen("Preparando…");
-    const [ok, z] = await Promise.all([mapaListo(), countryMap(slug), cargaCodigos(), cargaLaminas()]);
+    const [ok, z0] = await Promise.all([mapaListo(), countryMap(slug), cargaCodigos(), cargaLaminas(), cargaPropios(slug)]), pr = propio(slug, tema), z = conZona(z0, pr);
     // Para los teléfonos, ciudades: hay más tiendas y más carteles
-    const malos = S.sinCalle || {}, ciu = tema.id === "codigos" || tema.id === "st:codigos-zona" ? ((await cargaCiudades())[paisMapa(slug)] || []).filter(([a, o]) => !malos[a + "," + o]) : [];
+    const malos = S.sinCalle || {}, ciu = pr?.s ? pr.s.filter(([a, o]) => !malos[a + "," + o]) : tema.id === "codigos" || ["tel", "postal", "placa"].includes(pr?.estilo) || tema.id === "st:codigos-zona" ? ((await cargaCiudades())[paisMapa(slug)] || []).filter(([a, o]) => !malos[a + "," + o]) : [];
     const sitios = ciu.length >= 8 ? ciu : await pueblosDe(slug);
     if (currentTab !== tab) return;
     if (!ok || !z || !sitios.length) { toast("No se pudo cargar el mapa. Prueba en un rato"); return go("country", slug); }
@@ -231,12 +272,14 @@ async function empezarCalle(slug, tema) {
     document.body.classList.add("in-session");
     if (!nav.s) hist("pushState", { s: 1, tab: currentTab, d: nav.d + 1, prev: nav.tab, pp: nav.prev, arg: nav.arg });
     starting = false;
-    const LZ = LAMINAS?.[paisMapa(slug)]?.zonas || {}, conZonas = tema.id !== "codigos" && tema.id !== "regiones" && recortes(slug, tema.id.slice(3)).length;
-    preguntaCalle({ slug, tema, z, regs: regiones(z), sitios: shuffle([...sitios]), hechas: 0, bien: 0, zonas: conZonas ? LZ : {} });
+    const LZ = LAMINAS?.[paisMapa(slug)]?.zonas || {}, conZonas = !pr && tema.id !== "codigos" && tema.id !== "regiones" && recortes(slug, tema.id.slice(3)).length;
+    preguntaCalle({ slug, tema, z, pr, regs: regiones(z), sitios: shuffle([...sitios]), hechas: 0, bien: 0, zonas: conZonas ? LZ : {} });
   } finally { starting = false; }
 }
 // Las regiones que cuentan como la misma: la zona entera si la pista va por zonas, o las que comparten prefijo
-function mismaZona(t, i) {
+function mismaZona(t, i, k) {
+  // De los temas propios, la seña más concreta que tiene esa región; con nombres de pueblos, la del pueblo que ha salido
+  if (t.pr) { const l = t.pr.id === "finales" ? t.pr.c[k]?.[1] : t.pr.r || t.pr.estilo === "escrito" ? [] : t.pr.c.filter(([, r]) => r.includes(i)).sort((a, b) => a[1].length - b[1].length)[0]?.[1]; return [...new Set([i, ...(l || [])])]; }
   if (t.tema.id === "codigos") { const c = CODIGOS[paisMapa(t.slug)].c.filter(([, r]) => r.includes(i)); return [...new Set([i, ...c.flatMap(([, r]) => r)])]; }
   const n = t.z.r[i][0], g = Object.values(t.zonas).find((l) => l.includes(n));
   return g ? g.map((q) => t.z.r.findIndex(([r]) => r === q)).filter((q) => q >= 0) : [i];
@@ -249,23 +292,26 @@ function preguntaCalle(t) {
   const s = session, id = t.tema.id.replace(/^st:/, "");
   pantallaMapa({
     media: svHTML({ a: x[0], o: x[1], h: Math.floor(Math.random() * 360), c: 1 }), slug: t.slug, alSalir: () => salTema(),
-    hud: `<div class="dato"><span>Sitio</span><b>${t.hechas + 1}/${EN_CALLE}</b></div><div class="dato ancho"><span>Busca</span><b>${esc(BUSCA[id] || t.tema.nombre.toLowerCase())}</b></div>`,
+    hud: `<div class="dato"><span>Sitio</span><b>${t.hechas + 1}/${EN_CALLE}</b></div><div class="dato ancho"><span>Busca</span><b>${esc(t.pr?.busca || BUSCA[id] || t.tema.nombre.toLowerCase())}</b></div>`,
     listo: (caja, hecho) => {
       const b = document.createElement("button"); b.className = "chip cambia"; b.textContent = "¿En negro o no hay nada? Otro sitio";
       b.onclick = () => { if (hecho() || session !== s) return; preguntaCalle(t); };
       caja.append(b);
     },
     alMarcar: (p, caja, m) => {
-      const buenas = mismaZona(t, i), j = regionAt(t.z, ...toMap(t.z, ...p)), km = kmBetween(p, [x[0], x[1]]), lim = Math.max(25, mapMargin(t.z) * .35);
+      const buenas = mismaZona(t, i, x[3]), j = regionAt(t.z, ...toMap(t.z, ...p)), km = kmBetween(p, [x[0], x[1]]), lim = Math.max(25, mapMargin(t.z) * .35);
       const ok = buenas.includes(j) || km <= lim || buenas.some((r) => t.regs[r].aros.some((a) => a.some((q) => kmBetween(q, p) <= lim)));
       buenas.forEach((r) => L.polygon(t.regs[r].aros, { interactive: false, color: "#1fae78", weight: r === i ? 3 : 1, fillColor: "#1fae78", fillOpacity: r === i ? .4 : .2 }).addTo(m));
       t.hechas++; if (ok) t.bien++; session.done++; apuntaDia(); suena(ok ? "bien" : "mal");
       const zona = Object.entries(t.zonas).find(([, l]) => l.includes(t.z.r[i][0])), cod = CODIGOS?.[paisMapa(t.slug)], pre = id === "codigos" && cod ? juntaCodigos(cod.t, cod.c.filter(([, r]) => r.includes(i)).map(([n]) => n)) : [];
-      const piezas = id !== "codigos" && id !== "regiones" ? recortes(t.slug, id).flatMap(([img, l]) => l.r.filter((q) => q.slice(4).some((n) => n === t.z.r[i][0] || (t.zonas[n] || []).includes(t.z.r[i][0]))).map((q) => recorteHTML(img, l, q, 120))) : [];
-      const lam = id !== "codigos" && id !== "regiones" ? laminasDe(t.slug, id) : [];
+      const senas = !t.pr || t.pr.r ? [] : t.pr.s ? [t.pr.c[x[3]]?.[0]].filter(Boolean) : t.pr.c.filter(([, r]) => r.includes(i)).map(([e]) => e);
+      const piezas = !t.pr && id !== "codigos" && id !== "regiones" ? recortes(t.slug, id).flatMap(([img, l]) => l.r.filter((q) => q.slice(4).some((n) => n === t.z.r[i][0] || (t.zonas[n] || []).includes(t.z.r[i][0]))).map((q) => recorteHTML(img, l, q, 120))) : [];
+      const lam = !t.pr && id !== "codigos" && id !== "regiones" ? laminasDe(t.slug, id) : [];
       $("#back").innerHTML = `<div class="panelj"><div class="verdict ${ok ? "good" : "bad"}">${ok ? "✓ ¡Bien!" : "✗ No era ahí"}</div>
         <p class="grande">Estabas en <b>${esc([x[2], t.z.r[i][0]].filter((q, k, l) => q && l.indexOf(q) === k).join(", "))}</b>${zona ? ` (${esc(zona[0])})` : ""}, a ${kmTexto(km)} de tu marca.</p>
         ${pre.length ? `<p>Allí los teléfonos empiezan por <b>${esc(pre.slice(0, 6).join(", "))}${pre.length > 6 ? "…" : ""}</b></p>` : ""}
+        ${t.pr?.r ? `<p>${esc(t.pr.c[i][2])}.</p>` : ""}
+        ${senas.length ? `<p>${t.pr.id === "finales" ? "La seña era" : t.pr.estilo === "escrito" ? "En las señales pone" : "Ahí se ve"} <b>${esc(senas.slice(0, 8).join(", "))}${senas.length > 8 ? "…" : ""}</b></p>` : ""}
         ${piezas.length ? `<div class="piezas">${piezas.join("")}</div>` : ""}
         ${lam.map((q) => `<div class="clue small-clue" data-zoom>${imgHTML(q.img)}</div>`).join("")}
         <button class="btn" id="next">${t.hechas < EN_CALLE ? "Siguiente sitio" : "Ver el resultado"}</button></div>`;

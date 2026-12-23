@@ -632,3 +632,27 @@ body.explica .fotos.cardscreen:not(.mapcard) .opts { display: grid; grid-templat
 .panelj .piezas { justify-content: flex-start; padding: 8px 0; } .letrero.pieza { border-color: #10163a; padding: 10px; line-height: 0; } @media (max-width: 899px) { .letrero.pieza { top: auto; bottom: 14px; transform: translateX(-50%); } .letrero.pieza .recorte { zoom: .82; } }
 .cmpfoot.modos { display: flex; gap: 10px; flex-wrap: wrap; } .cmpfoot.modos .btn { flex: 1 1 130px; margin: 0; }
 .hud .dato.ancho b { font-size: 14px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Temas propios de cada país: letreros como los de la calle y la chuleta con lista */
+.letrero i { font-style: normal; opacity: .42; }
+.letrero.via, .letrero.autopista, .letrero.interestatal, .letrero.placa, .letrero.escrito, .letrero.pueblo, .letrero.postal { white-space: nowrap; }
+.letrero.via b, .letrero.autopista b, .letrero.placa b { font-size: clamp(34px, 9vw, 58px); letter-spacing: .02em; }
+.letrero.via { background: #fff; border-color: #10163a; border-radius: 10px; }
+.letrero.via.ES, .letrero.via.FR { background: #ffc400; }
+.letrero.via.GB, .letrero.via.NZ, .letrero.via.ZA, .letrero.via.IE { background: #0f6b4a; border-color: #fff; color: #ffd23f; }
+.letrero.via.TW, .letrero.via.CO, .letrero.via.BO, .letrero.via.UY, .letrero.via.PE { background: #fff; border-color: #10163a; }
+.letrero.autopista { background: #1455a4; border-color: #fff; color: #fff; }
+.letrero.interestatal { background: linear-gradient(#c8202f 0 24%, #fff 24% 27%, #1c4fa1 27%); border-color: #fff; color: #fff; border-radius: 14px 14px 50% 50% / 14px 14px 34% 34%; padding: 34px 26px 26px; min-width: 128px; } .letrero.interestatal b { font-size: 58px; }
+.letrero.placa { background: #fff; border-color: #2b2f45; border-radius: 9px; }
+.letrero.escrito { background: #14663f; border-color: #fff; color: #fff; } .letrero.escrito b { font-size: clamp(28px, 8vw, 50px); font-family: Poppins, "Noto Sans", system-ui, sans-serif; line-height: 1.5; }
+.letrero.pueblo { background: #fff; border-color: #c8202f; } .letrero.pueblo b { display: block; font-size: clamp(24px, 6.4vw, 40px); } .letrero.pueblo i { display: inline-block; margin-top: 6px; opacity: 1; font-size: 17px; font-weight: 700; color: #c8202f; }
+.letrero.pueblo.DE { background: #ffd400; border-color: #111; } .letrero.pueblo.DE i { color: #111; }
+.letrero.postal { border-color: #2b2f45; letter-spacing: .06em; font-size: 40px; font-weight: 700; } .letrero.postal b { font-size: inherit; }
+.chuleta.propia .cuerpo { display: grid; grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr); overflow: hidden; }
+.chuleta.propia .lienzo { position: relative; inset: auto; height: auto; min-height: 0; }
+.filas { overflow-y: auto; padding: 10px 14px 18px; background: var(--card); } .filas .nota { position: static; transform: none; background: none; box-shadow: none; padding: 0; margin: 0 0 8px; max-width: none; text-align: left; color: var(--text); font-size: 14px; }
+.filas button { display: grid; grid-template-columns: minmax(76px, auto) 1fr; gap: 14px; align-items: center; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: none; color: var(--text); text-align: left; font: inherit; cursor: pointer; } .filas button + button { border-top: 1px solid var(--line, #8883); }
+.filas button b { font-size: 19px; line-height: 1.3; } .filas button span { font-size: 14px; } .filas small { display: block; opacity: .72; font-size: 12.5px; } .filas .si { background: #ffc40033; }
+@media (min-width: 900px) { .chuleta.propia .cuerpo { grid-template: minmax(0, 1fr) / minmax(0, 1.5fr) minmax(320px, 1fr); } }
+.letrero.paisaje { background: #10163a; border-color: #f6f4ec; color: #f6f4ec; width: min(340px, calc(100% - 40px)); } .letrero.paisaje b { font: 600 clamp(17px, 4.6vw, 22px)/1.35 Poppins, sans-serif; }
+.filas b.paisaje { grid-column: 1 / -1; font-size: 16px; } .filas b.paisaje + span { grid-column: 1 / -1; margin-top: -10px; } .filas b.paisaje + span small { font-size: 13.5px; }
