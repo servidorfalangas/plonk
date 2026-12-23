@@ -1,5 +1,0 @@
-<!doctype html><meta charset="utf-8"><pre id="l"></pre><script src="/lib/tesela.js"></script><script>
-const log=x=>l.textContent+=x+"\n";(async()=>{
-for(const u of ["https://overpass-api.de/api/status","https://overpass-api.de/api/interpreter?data="+encodeURIComponent("[out:json];node(1);out;"),"https://tiles.openfreemap.org/planet"]){try{const r=await fetch(u);log(r.status+" "+u+" "+(await r.text()).slice(0,500))}catch(e){log("FALLA "+u+" "+e)}}
-try{const j=await(await fetch("https://tiles.openfreemap.org/planet")).json();const z=14,la=41.98,lo=-4.53,x=Math.floor((lo+180)/360*2**z),y=Math.floor((1-Math.asinh(Math.tan(la*Math.PI/180))/Math.PI)/2*2**z);const t0=performance.now(),r=await fetch(j.tiles[0].replace("{z}",z).replace("{x}",x).replace("{y}",y));const b=await r.arrayBuffer();const T=leeTesela(b);log(r.status+" "+b.byteLength+" bytes "+Math.round(performance.now()-t0)+" ms, cc "+r.headers.get("cache-control"));for(const k in T.layers){const L=T.layers[k];log(k+" "+L.length+" "+L.extent+" "+JSON.stringify([0,1,2].filter(i=>i<L.length).map(i=>L.feature(i).properties)).slice(0,420))}}catch(e){log("FALLA tesela "+e)}
-log("LISTO")})()</script>
