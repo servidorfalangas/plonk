@@ -20,7 +20,8 @@ function overpass(q, ms = 22000) {
       try {
         const r = await fetch(u, { method: "POST", signal: ac.signal, body: new URLSearchParams({ data: q }) });
         if (r.ok) return (await r.json()).elements || [];
-      } catch {} finally { clearTimeout(t); }
+        if (window.OV) OV.push(u + " " + r.status + " " + (await r.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 300));
+      } catch (e) { if (window.OV) OV.push(u + " " + e); } finally { clearTimeout(t); }
     }
     return null;
   });
