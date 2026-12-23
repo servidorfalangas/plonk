@@ -158,11 +158,14 @@ async function buscaSitio() {
   const g = juego, usados = new Set(g.rondas.map((r) => r.link)), paises = g.rondas.map((r) => r.key.split("/")[0]);
   const orden = shuffle([...g.pool]).sort((a, b) => paises.includes(a) - paises.includes(b));
   let intentos = 0;
-  // Casi siempre, un sitio cualquiera del país que no haya salido nunca. De vez en cuando, uno de la guía que tampoco
-  if (Math.random() < .85) for (const x of orden.slice(0, 6)) { if (!hayCalle(x)) continue; const p = await unPueblo(x); if (juego !== g) return null; if (p) return p; }
+  // Más de la mitad, un sitio cualquiera del país que no haya salido nunca. Y a ratos, uno donde se ve una pista, que se enseña al terminar
+  if (Math.random() < .6) for (const x of orden.slice(0, 6)) { if (!hayCalle(x)) continue; const p = await unPueblo(x); if (juego !== g) return null; if (p) return p; }
   for (let vuelta = 0; vuelta < (g.slug ? 1 : 2); vuelta++) for (const x of orden) {
     const pistas = shuffle(DATA[x].steps.flatMap((s) => s.tips).filter((t) => t.links.length && !t.graf && !S.hidden[x + "/" + t.id]));
     for (const t of pistas.slice(0, g.slug ? 40 : 2)) {
+      const tm = withMeta(t, x), v = viaDe(tm) ? (await conPrisa(sitiosVia(tm, t.links[0]), 5000, [])).filter((r) => !yaVisto(r) && !(S.sinCalle || {})[r.link]) : [];
+      if (juego !== g) return null;
+      if (v.length) { const r = v[Math.floor(Math.random() * v.length)]; return { key: x + "/" + t.id, link: r.link, r }; }
       const l = shuffle(t.links.filter((u) => !usados.has(u) && RES[u] !== false && !(RES[u] && yaVisto(RES[u]))))[0];
       if (!l) continue;
       const r = await resolveLink(l);

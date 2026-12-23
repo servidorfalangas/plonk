@@ -1,6 +1,8 @@
 "use strict";
-/* Sitios nuevos de Street View. Las preguntas ya no salen en los pocos enlaces de la guía, que se acaban reconociendo:
-   salen en pueblos y ciudades de todo el país (public/mapas/pueblos, de GeoNames) y ninguno se repite hasta gastarlos todos. */
+/* Sitios de Street View. Dos clases:
+   - Con pista: sitios donde se ve de verdad lo que se pregunta (los de la guía y otros de su misma carretera, ver vias.js).
+   - Cualquiera: pueblos y ciudades de todo el país (public/mapas/pueblos, de GeoNames), para partidas y «Ubicación aleatoria».
+   Ninguno se repite hasta gastarlos todos. */
 
 const VISTOS_KEY = "plonk_vistos_v1", MAX_VISTOS = 12000;
 const claveSitio = (a, o) => (+a).toFixed(3) + "," + (+o).toFixed(3);
@@ -42,9 +44,6 @@ function calleFloja(slug) {
 }
 // Lo que se ve mejor en el campo y lo que se ve mejor en una ciudad
 const DE_CAMPO = ["bolardos", "guardarrailes", "lineas", "naturaleza", "postes"], DE_CIUDAD = ["idioma", "matriculas", "senales"];
-// Lo que en un sitio cualquiera puede no salir: ahí van antes los ejemplos de la guía que no hayas visto
-const NO_SIEMPRE = ["bolardos", "guardarrailes"];
-
 async function sitioNuevo(slug, { cat = "", vale = null } = {}) {
   let l = await pueblosDe(slug); if (vale) l = l.filter(vale);
   if (!l.length) return null;
@@ -69,38 +68,62 @@ function enNegro(r) {
 }
 function botonNegro(caja, r, otro) {
   if (!r || !r.c) return;
-  const b = document.createElement("button"); b.className = "chip cambia"; b.textContent = "¿En negro? Otro sitio";
+  const b = document.createElement("button"); b.className = "chip cambia"; b.textContent = r.via ? "¿No se ve? Otro sitio" : "¿En negro? Otro sitio";
   b.onclick = (e) => { e.stopPropagation(); if (b.dataset.used) return; b.dataset.used = 1; if (otro() !== false) enNegro(r); };
   caja.append(b);
 }
 
-// Un ejemplo de la guía que no haya salido nunca. La foto de la pista no cuenta: es la que se enseña
-async function ejemploNuevo(tip) {
-  let n = 0;
-  for (const l of shuffle(tip.links.filter((x) => x !== tip.imageLink))) {
-    if (RES[l] === false || (RES[l] && yaVisto(RES[l]))) continue;
-    if (!RES[l] && ++n > 2) break; // no hacer esperar
-    const r = await resolveLink(l);
-    if (r && !yaVisto(r)) return { ...r, link: l };
-  }
-  return null;
+/* ---- Sitios donde se ve una pista ---- */
+// Por la vía solo se busca lo que se ha comprobado que funciona: líneas y coche de Google, siempre; postes, guardarraíles y bolardos, solo los mirados a ojo.
+// Lo demás (carteles, casas, paisaje…) sale en los sitios exactos de la guía
+const A_OJO = ["bolardos", "postes", "guardarrailes"], SEGURAS = ["lineas", "coche"];
+const NO_SIGUE = /zebra|crosswalk|crossing|junction|intersection|stop line|give way|yield|arrow|bike lane|bus lane|parking/i; // marcas que están en un punto y no a lo largo
+function viaDe(tip) {
+  if (OJO[tip.key]) return A_OJO.find((c) => tip.cats.includes(c)) || "";
+  const c = tip.cats[0]; return SEGURAS.includes(c) && !(c === "lineas" && NO_SIGUE.test(String(tip.text[0] || ""))) ? c : "";
 }
+const POR_VIA = new Map();
+function sitiosVia(tip, link) {
+  const cat = viaDe(tip), k = tip.key + " " + link;
+  if (!cat) return Promise.resolve([]);
+  if (!POR_VIA.has(k)) {
+    const va = (async () => {
+      const r = await resolveLink(link); if (!r || !(r.a || r.o)) return [];
+      const vista = VISTA[cat] || [r.t || 0, Math.max(0, Math.log2(90 / (r.f || 75)) - 0.3)];
+      return (await sitiosPorVia({ a: r.a, o: r.o, h: r.h || 0, cat })).filter((s) => !OJO[tip.key] || OJO[tip.key].includes(s[3])).map(([a, o, h]) => ({ a, o, h, t: vista[0], z: vista[1], c: 1, via: 1, link: a + "," + o }));
+    })();
+    POR_VIA.set(k, va); va.catch(() => POR_VIA.delete(k));
+  }
+  return POR_VIA.get(k);
+}
+const enlacesVia = (tip) => (OJO[tip.key] ? tip.links.slice(0, 1) : viaDe(tip) ? tip.links.slice(0, 4) : []);
+const conPrisa = (p, ms, si) => Promise.race([p.catch(() => si), sleep(ms).then(() => si)]);
+const ordenVisto = (r) => { let n = 0; const k = claveSitio(r.a, r.o); for (const x of vistos()) { if (x === k) return n; n++; } return -1; };
+// El sitio de una pregunta: siempre uno donde se ve la pista. Antes los que no han salido nunca; si no quedan, el que hace más que no sale
+async function sitioPista(tip) {
+  const malos = S.sinCalle || {}, bueno = (r) => r && !malos[r.link];
+  const via = (await conPrisa(Promise.all(enlacesVia(tip).map((l) => sitiosVia(tip, l).catch(() => []))), 4500, [])).flat().filter(bueno), nuevos = via.filter((r) => !yaVisto(r));
+  // El primer enlace es el de la foto de la guía: solo si no hay otra cosa
+  const [foto, ...otros] = tip.links, guia = async (l) => { if (!l || RES[l] === false) return null; const r = await resolveLink(l); return r ? { ...r, link: l } : null; };
+  const ejemplos = (await conPrisa(Promise.all(shuffle([...otros]).slice(0, 4).map(guia)), 3500, [])).filter(Boolean), frescos = ejemplos.filter((r) => !yaVisto(r));
+  const elige = [...nuevos, ...frescos]; if (elige.length) return elige[Math.floor(Math.random() * elige.length)];
+  const f = await conPrisa(guia(foto), 4000, null); if (f && !yaVisto(f)) return f;
+  return [...via, ...ejemplos, f].filter(Boolean).sort((x, y) => ordenVisto(x) - ordenVisto(y))[0] || null;
+}
+// ¿Le queda algún sitio por estrenar? Sin preguntar a nadie: solo con lo que ya se sabe
+const porEstrenar = (tip) => !!viaDe(tip) || tip.links.some((l) => RES[l] !== false && !(RES[l] && yaVisto(RES[l])));
+// Primero las pistas con sitios sin estrenar, en el orden en que venían
+const antesNuevas = (l) => { const si = l.filter(porEstrenar); return [...si, ...l.filter((t) => !si.includes(t))]; };
+
 // El sitio de una pregunta de país
 async function sitioPara(tip, cat) {
-  const c = cat || tip.cats[0] || "", ejemplo = () => Promise.race([ejemploNuevo(tip), sleep(4000).then(() => null)]);
-  const antes = !hayCalle(tip.slug) || NO_SIEMPRE.includes(c) || Math.random() < (calleFloja(tip.slug) ? .6 : .15);
-  return (antes && (await ejemplo())) || (hayCalle(tip.slug) && (await sitioNuevo(tip.slug, { cat: c }))) || (!antes && (await ejemplo())) || pickLocation(tip, lastLink[tip.key]);
+  // «Ubicación aleatoria» no promete ninguna pista: un pueblo o ciudad cualquiera
+  if (cat === "ubicacion" && hayCalle(tip.slug)) { const r = await sitioNuevo(tip.slug); if (r) return r; }
+  return sitioPista(tip);
 }
-// El de una pregunta de mapa: en una de las regiones donde la guía dice que se ve la pista
+// El de una pregunta de mapa: la zona de la pista es donde está el sitio
 async function sitioZona(tip, m, spots) {
-  const nuevos = spots.filter((s) => s.link !== tip.imageLink && !yaVisto(s.r));
-  // La primera vez, un ejemplo de verdad; después, cualquier sitio de la zona
-  if (nuevos.length && (!hayCalle(tip.slug) || Math.random() < .4)) return shuffle(nuevos)[0];
-  if (hayCalle(tip.slug)) {
-    const regs = new Set(spots.map((s) => regionAt(m, s.x, s.y)).filter((i) => i >= 0)), lim = Math.min(60, mapMargin(m));
-    const cerca = ([a, o]) => spots.some((s) => Math.abs(s.lat - a) < 1 && kmBetween([a, o], [s.lat, s.lng]) <= lim), dentroDe = ([a, o]) => regs.has(regionAt(m, ...toMap(m, a, o)));
-    const r = (await sitioNuevo(tip.slug, { cat: tip.cats[0], vale: cerca })) , r2 = r && !yaVisto(r) ? r : (await sitioNuevo(tip.slug, { cat: tip.cats[0], vale: dentroDe })) || r;
-    if (r2) { const [x, y] = toMap(m, r2.a, r2.o); return { lat: r2.a, lng: r2.o, x, y, link: r2.link, r: r2 }; }
-  }
-  return nuevos[0] || shuffle([...spots])[0];
+  const r = await sitioPista(tip);
+  if (r) { const [x, y] = toMap(m, r.a, r.o); if (x >= 0 && y >= 0 && x <= m.w && y <= m.h) return { lat: r.a, lng: r.o, x, y, link: r.link, r }; }
+  return shuffle([...spots])[0];
 }

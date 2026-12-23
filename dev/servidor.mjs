@@ -35,8 +35,9 @@ try {
   const geo = JSON.parse(await readFile(PUBLIC + "/mapas/mundo-geo.json"));
   for (const { slug, code } of PAISES) { const g = (geo[code.slice(0, 2)] || []).sort((a, b) => b.length - a.length)[0]; if (g && !SITIOS[slug]) SITIOS[slug] = [0, 1].map((i) => +(g.reduce((t, p) => t + p[i], 0) / g.length).toFixed(3)); }
 } catch {}
-const enlace = (slug, n) => `https://www.google.com/maps/@40.1${n},-3.2${n},3a,75y,120h,90t/data=!3m6!1e1!3m4!1sPANO_${slug.replace(/-/g, "_")}_${n}_abcdef!2e0`;
+const enlaceA = (slug, n) => `https://www.google.com/maps/@40.1${n},-3.2${n},3a,75y,120h,90t/data=!3m6!1e1!3m4!1sPANO_${slug.replace(/-/g, "_")}_${n}_abcdef!2e0`;
 function pistas(slug, paso, cuantas) {
+  const enlace = (s, n) => enlaceA(s, n + { id: 0, re: 200, sp: 400, ma: 600 }[paso]); // cada pista, sus propios sitios
   return Array.from({ length: cuantas }, (_, i) => {
     const [tag, sub] = TIPOS_PISTA[i % TIPOS_PISTA.length];
     const otro = PAISES[(i * 7 + slug.length) % PAISES.length].title;
@@ -86,7 +87,7 @@ export function crearServidor({ retraso = 0 } = {}) {
     }
     if (ruta === "/api/resolve") {
       const m = (url.searchParams.get("u") || "").match(/!1s([\w-]+)!/);
-      return envia(200, "application/json", JSON.stringify(m ? { pano: m[1], ...(([a, o]) => ({ lat: a, lng: o }))(SITIOS[m[1].replace(/^PANO_|_\d+_abcdef$/g, "").replace(/_/g, "-")] || [0, 0]), heading: 0, pitch: 0, fov: 75 } : { dead: true }));
+      return envia(200, "application/json", JSON.stringify(m ? { pano: m[1], ...(([a, o], n) => ({ lat: +(a + (n % 30) * 0.002).toFixed(5), lng: +(o + Math.floor(n / 30) * 0.002).toFixed(5) }))(SITIOS[m[1].replace(/^PANO_|_\d+_abcdef$/g, "").replace(/_/g, "-")] || [0, 0], +(m[1].match(/_(\d+)_abcdef$/) || [])[1] || 0), heading: 0, pitch: 0, fov: 75 } : { dead: true }));
     }
     try {
       const f = normalize(join(PUBLIC, ruta === "/" ? "index.html" : ruta));
