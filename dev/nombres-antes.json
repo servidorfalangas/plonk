@@ -1,0 +1,628 @@
+{
+"AU": {
+"Nueva Gales del Sur": "New South Wales",
+"Australia Occidental": "Western Australia",
+"Territorio del Norte": "Northern Territory",
+"Canberra": "Australian Capital Territory",
+"Otros territorios": "Other Territories"
+},
+"BA": {
+"Banja Luka": "Bania Luka"
+},
+"BE": {
+"Bruselas": "Bruselas-Capital"
+},
+"BG": {
+"Sofia (ciudad)": "Sofia City"
+},
+"BH": {
+"Capital": "Gobernación de Capital",
+"Muharraq": "Gobernación de Muharraq"
+},
+"BO": {
+"Beni": "Del Beni"
+},
+"BR": {
+"Amapá": "Amapa",
+"Pará": "Para",
+"Maranhão": "Maranhao",
+"Ceará": "Ceara",
+"Paraíba": "Paraiba",
+"Piauí": "Piaui",
+"Rondônia": "Rondonia",
+"Goiás": "Goias",
+"Espírito Santo": "Espirito Santo",
+"São Paulo": "Sao Paulo",
+"Paraná": "Parana"
+},
+"BT": {
+"Sarpang": "Geylegphug"
+},
+"CI": {
+"Abidjan": "District Autonome D'Abidjan",
+"Yamoussoukro": "District Autonome De Yamoussoukro"
+},
+"CL": {
+"Santiago": "Metropolitana de Santiago"
+},
+"CN": {
+"Guangxi": "Guangxi Zhuang Autonomous",
+"Chongqing": "Municipio de Chongqing",
+"Ningxia": "Ningxia Ningxia Hui Autonomous",
+"Tianjin": "Municipio de Tianjin",
+"Xinjiang": "Xinjiang Uyghur Autonomous",
+"Macao": "Macau Special Administrative"
+},
+"CO": {
+"Bogotá": "Bogota Capital"
+},
+"CY": {
+"Lárnaca": "Larnaca",
+"Limasol": "Limassol",
+"Pafos": "Paphos",
+"Kirenia": "Kyrenia"
+},
+"DO": {
+"Elías Piña": "La Estrelleta",
+"Distrito Nacional": "Nacional"
+},
+"DZ": {
+"Ghardaïa": "Ghardaia",
+"Béchar": "Bechar",
+"Tébessa": "Tebessa",
+"Saida": "Saiida",
+"Sétif": "Satif",
+"Béjaïa": "Bejaia",
+"Boumerdès": "Boumerdes",
+"Argel": "Alger",
+"Médéa": "Medea"
+},
+"EG": {
+"Sinaí del Norte": "Gobernación de Sinai del Norte",
+"Sinaí del Sur": "Gobernación de Sinai del Sur",
+"Asuán": "Gobernación de Aswan",
+"Mar Rojo": "Gobernación de Red Sea",
+"Matrouh": "Gobernación de Matrouh",
+"Valle Nuevo": "Gobernación de New Valley",
+"Alejandría": "Gobernación de Alexandria",
+"Ismailia": "Gobernación de Ismailia",
+"Suez": "Gobernación de Suez",
+"Gharbiyya": "Gobernación de Gharbiyya",
+"Fayún": "Gobernación de Faiyum",
+"Beni Suef": "Gobernación de Beni Suef",
+"Minya": "Minya Governate",
+"Asyut": "Gobernación de Asyut",
+"Sohag": "Gobernación de Sohag",
+"Qena": "Gobernación de Qena",
+"Luxor": "Luxor Governate",
+"Guiza": "Gobernación de Giza",
+"Monufia": "Gobernación de Monufia",
+"Beheira": "Gobernación de Beheira",
+"El Cairo": "Gobernación de Cairo",
+"Qalyubia": "Gobernación de Qalyubia",
+"Dakahlia": "Gobernación de Dakahlia",
+"Damietta": "Gobernación de Damietta",
+"Kafr el-Sheikh": "Gobernación de Kafr el-Sheikh",
+"Port Said": "Gobernación de Port Said",
+"Sharqia": "Gobernación de Al Sharqia"
+},
+"ES": {
+"A Coruña": "Coruna"
+},
+"FI": {
+"Carelia del Sur": "Karelia del Sur"
+},
+"GB": {
+"Oeste de Gales": "Oeste de Gales y los Valles",
+"Yorkshire": "Yorkshire y Humber",
+"Highlands": "Highlands e islas"
+},
+"GH": {
+"Occidental Norte": "Western North",
+"Bono Este": "Bono East",
+"Noreste": "North East",
+"Occidental": "Región Occidental",
+"Oriental": "Región Oriental",
+"Norte": "El Norte",
+"Central": "Región Central",
+"Alto Occidental": "Upper West",
+"Alto Oriental": "Upper East",
+"Gran Acra": "Greater Accra"
+},
+"GL": {
+"Parque del Noreste": "Northeast Greenland National Park"
+},
+"GR": {
+"Macedonia Oriental y Tracia": "Anatolikis Makedonias kai Thr*",
+"Macedonia Central": "Kentrikis Makedonias",
+"Macedonia Occidental": "Dytikis Makedonias",
+"Epiro": "Ipeiroy",
+"Tesalia": "Thessalias",
+"Grecia Central": "Stereas Elladas",
+"Islas Jónicas": "Ionion Nison",
+"Grecia Occidental": "Dytikis Elladas",
+"Peloponeso": "Peloponnisoy",
+"Ática": "Attikis",
+"Egeo Septentrional": "Voreioy Aigaioy",
+"Egeo Meridional": "Notioy Aigaioy",
+"Creta": "Kritis",
+"Monte Athos": "Agion Oros"
+},
+"HN": {
+"Islas de la Bahía": "Bay Islands"
+},
+"HR": {
+"Zagreb (ciudad)": "City of Zagreb"
+},
+"ID": {
+"Nusa Tenggara Occidental": "West Nusa Tenggara",
+"Java Central": "Central Java",
+"Kalimantan Central": "Central Kalimantan",
+"Sulawesi Central": "Central Sulawesi",
+"Sulawesi Suroriental": "Southeast Sulawesi",
+"Nusa Tenggara Oriental": "East Nusa Tenggara",
+"Bangka-Belitung": "Bangka-Belitung Islands",
+"Islas Riau": "Riau Islands",
+"Yogyakarta": "Special Region of Yogyakarta",
+"Yakarta": "Jakarta Special Capital"
+},
+"IL": {
+"Sur": "Meridional",
+"Centro": "Central"
+},
+"IN": {
+"Maharashtra": "Mahārāshtra",
+"Nagaland": "Nāgāland",
+"Tamil Nadu": "Tamil Nādu",
+"Chhattisgarh": "Chhattīsgarh",
+"Gujarat": "Gujarāt",
+"Bihar": "Bihār",
+"Ladakh": "Ladākh",
+"Rajasthan": "Rājasthān",
+"Telangana": "Telangāna",
+"Arunachal Pradesh": "Arunāchal Pradesh",
+"Meghalaya": "Meghālaya",
+"Jharkhand": "Jhārkhand",
+"Karnataka": "Karnātaka",
+"Uttarakhand": "Uttarākhand",
+"Dadra, Daman y Diu": "Dādra and Nagar Haveli and Damān and Diu",
+"Chandigarh": "Chandīgarh",
+"Andamán y Nicobar": "Andaman and Nicobar Islands",
+"Himachal Pradesh": "Himāchal Pradesh",
+"Jammu y Cachemira": "Jammu and Kashmīr",
+"Haryana": "Haryāna"
+},
+"IR": {
+"Jorasán del Norte": "Khorasan del Norte",
+"Chahar Mahal y Bajtiarí": "Chaharmahal and Bakhtiari",
+"Kohkiluyeh y Buyer Ahmad": "Kohgiluyeh and Boyer-Ahmad",
+"Jorasán Razaví": "Razavi Khorasan",
+"Jorasán del Sur": "Khorasan del Sur",
+"Sistán y Baluchistán": "Sistan and Baluchestan",
+"Teherán": "Tehran"
+},
+"IT": {
+"Forlì-Cesena": "Forli'-Cesena"
+},
+"JO": {
+"Balqa": "Balqa'",
+"Zarqa": "Zarká",
+"Jerash": "Gerasa"
+},
+"KG": {
+"Bishkek": "Biskek"
+},
+"KH": {
+"Ratanakiri": "Ratanak Kirí",
+"Mondulkiri": "Mondol Kirí",
+"Kampong Cham": "Kompung Cham",
+"Kampot": "Kompot",
+"Preah Vihear": "Preah Wijía",
+"Pailin": "Pailín",
+"Kampong Chhnang": "Kompung Chinang",
+"Kampong Thom": "Kompung Thom",
+"Kampong Speu": "Kompung Speu"
+},
+"KR": {
+"Jeju": "Jeju-do"
+},
+"KZ": {
+"Turquestán": "Kazajistán Meridional",
+"Almaty (ciudad)": "Alma Ata",
+"Astaná": "Nur-Sultán"
+},
+"LB": {
+"Sur": "Líbano-Sur",
+"Norte": "Líbano-Norte"
+},
+"MA": {
+"Khémisset": "Province de Khémisset إقليم الخميسات",
+"Sidi Slimane": "Province de Sidi Slimane إقليم سيدي سليمان",
+"Kenitra": "Province de Kenitra إقليم القنيطرة",
+"Errachidia": "Province d'Errachidia إقليم الرشيدية",
+"Safi": "Province de Safi إقليم أسفي",
+"Youssoufia": "Province de Youssoufia إقليم اليوسفية",
+"Moulay Yacoub": "Province de Moulay Yacoub إقليم مولاي يعقوب",
+"Nador": "Province de Nador إقليم الناظور",
+"Skhirate-Témara": "Préfecture de Skhirate-Témara عمالة الصخيرات-تمارة",
+"M'diq-Fnideq": "Préfecture de M'diq-Fnideq عمالة المضيق الفنيدق",
+"Taza": "Province de Taza اقليم تازة",
+"Ouezzane": "Province d'Ouezzane إقليم وزان",
+"Alhucemas": "Al Hoceima",
+"Benslimane": "Province de Benslimane إقليم بن سليمان",
+"Figuig": "Province de Figuig إقليم الناظور",
+"Sidi Kacem": "Province de Sidi Kacem إقليم سيدي قاسم",
+"Oujda-Angad": "Préfecture d'Oujda-Angad عمالة وجدة - أنجاد",
+"Khouribga": "Province de Khouribga إقليم خريبكة",
+"Tan-Tan": "Province de Tan-Tan إقليم طانطان",
+"Sidi Bennour": "Province de Sidi Bennour إقليم سيدي بنور",
+"Agadir": "Agadir Ida-Outanane",
+"Fès": "Préfecture de Fès عمالة فاس",
+"Marrakech": "Préfecture de Marrakech عمالة مراكش",
+"Mohammédia": "Prefecture of Mohammédia",
+"Rabat": "Prefecture of Rabat",
+"Azilal": "Province d'Azilal إقليم أزيلال",
+"Beni Mellal": "Province de Beni Mellal إقليم بني ملال",
+"Boulemane": "Province de Boulemane إقليم بولمان",
+"Fquih Ben Saleh": "Province de Fquih Ben Saleh إقليم الفقيه بن صالح",
+"Guercif": "Province de Guercif إقليم جرسيف",
+"Jerada": "Province de Jerada إقليم جرادة",
+"Khénifra": "Province de Khénifra إقليم خنيفرة",
+"El Hajeb": "Province d'El Hajeb إقليم الحاجب",
+"El Kelâat Es-Sraghna": "Province d'El Kelâat Es-Sraghna إقليم قلعة السراغنة",
+"Midelt": "Province de Midelt إقليم ميدلت",
+"Sefrou": "Province de Sefrou إقليم صفرو",
+"Es-Semara": "Province d'Es-Semara إقليم السمارة",
+"Taourirt": "Province de Taourirt إقليم تاوريرت",
+"Tinghir": "Province de Tinghir إقليم تنغير",
+"Ifrane": "Province d'Ifrane ⵜⴰⵙⴳⴰ ⵏ ⵉⴼⵔⴰⵏ إقليم إفران",
+"Tetuán": "Tetouan",
+"El Aaiún": "Laayoune",
+"Meknès": "Prefecture de Meknès عمالة مكناس",
+"Tánger": "Prefecture of Tangier - Assilah",
+"Berkane": "Province de Berkane إقليم بركان",
+"Driouch": "Province de Driouch إقليم الدريوش",
+"Taounate": "Province de Taounate إقليم تاونات",
+"Salé": "Prefecture of Salé",
+"Aousserd": "Province d'Aousserd إقليم أوسرد",
+"Casablanca": "Prefecture of Casablanca",
+"Dajla": "Oued Ed-Dahab"
+},
+"MD": {
+"Cimișlia": "Cimislia",
+"Ștefan Vodă": "Stefan Voda",
+"Căușeni": "Causeni",
+"Hîncești": "Hincesti",
+"Chișinău": "Chisinau",
+"Strășeni": "Straseni",
+"Dubăsari": "Dubasari",
+"Călărași": "Calarasi",
+"Fălești": "Falesti",
+"Bălți": "Balti",
+"Telenești": "Telenesti",
+"Sîngerei": "SIngerei",
+"Rîșcani": "RIscani",
+"Șoldănești": "Soldanesti",
+"Florești": "Floresti",
+"Edineț": "Edinet",
+"Dondușeni": "Donduseni",
+"Ocnița": "Ocnita"
+},
+"ME": {
+"Herceg Novi": "Municipio de Herceg Novi",
+"Plav": "Municipio de Plav",
+"Rožaje": "Municipio de Rožaje",
+"Andrijevica": "Municipio de Andrijevica",
+"Berane": "Municipio de Berane",
+"Podgorica": "Municipio de Podgorica",
+"Bar": "Municipio de Bar",
+"Bijelo Polje": "Municipio de Bijelo Polje",
+"Budva": "Municipio de Budva",
+"Cetinje": "Municipio de Cetinje",
+"Danilovgrad": "Municipio de Danilovgrad",
+"Kolašin": "Municipio de Kolašin",
+"Kotor": "Municipio de Kotor",
+"Mojkovac": "Municipio de Mojkovac",
+"Nikšić": "Municipio de Nikšić",
+"Pljevlja": "Municipio de Pljevlja",
+"Plužine": "Municipio de Plužine",
+"Tivat": "Municipio de Tivat",
+"Ulcinj": "Municipio de Ulcinj",
+"Šavnik": "Municipio de Šavnik",
+"Žabljak": "Municipio de Žabljak",
+"Gusinje": "Municipio de Gusinje",
+"Petnjica": "Municipio de Petnjica"
+},
+"MG": {
+"Diana (Antsiranana)": "Diana"
+},
+"MK": {
+"Polog": "Pólog"
+},
+"MM": {
+"Naipyidó sur": "Det Khi Na",
+"Naipyidó norte": "Oke Ta Ra",
+"Yangon Este": "Yangon (East)",
+"Yangon Norte": "Yangon (North)",
+"Yangon Sur": "Yangon (South)",
+"Yangon Oeste": "Yangon (West)"
+},
+"MN": {
+"Ulán Bator": "Ulaanbaatar",
+"Govisümber": "Govisumber",
+"Khövsgöl": "Hovsgel"
+},
+"MT": {
+"Żebbuġ (Gozo)": "Żebbuġ Gozo",
+"Victoria (Gozo)": "Rabat Gozo",
+"San Pawl il-Baħar": "Saint Paul's Bay",
+"San Ġiljan": "Saint Julian's",
+"Rabat": "Rabat Malta"
+},
+"MX": {
+"Coahuila": "Coahuila de Zaragoza",
+"Ciudad de México": "Distrito Federal",
+"Estado de México": "Mexico",
+"Michoacán": "Michoacan de Ocampo",
+"Nuevo León": "Nuevo Leon",
+"Querétaro": "Queretaro de Arteaga",
+"San Luis Potosí": "San Luis Potosi",
+"Veracruz": "Veracruz de Ignacio de la Llave",
+"Yucatán": "Yucatan"
+},
+"NA": {
+"ǁKaras": "Karas",
+"Zambezi": "Caprivi"
+},
+"NG": {
+"Abuja": "Abuja Federal Capital Territory",
+"Níger": "Niger"
+},
+"NI": {
+"Costa Caribe Norte": "Atlántico Norte",
+"Costa Caribe Sur": "Autónoma de la Costa Caribe Sur"
+},
+"NP": {
+"Syangja": "Synagja",
+"Rukum Este": "Rukum_E",
+"Rukum Oeste": "Rukum_W",
+"Bajura": "Baijura",
+"Dadeldhura": "Dadeidhura"
+},
+"NZ": {
+"Costa Oeste": "West Coast",
+"Manawatū-Whanganui": "Manawatu-Wanganui"
+},
+"OM": {
+"Batinah Norte": "Al Batinah Norte",
+"Wusta": "Central",
+"Sharqiyah Sur": "Oriental",
+"Sharqiyah Norte": "Norte del Ash Sharqiyah",
+"Mascate": "Muscat",
+"Batinah Sur": "Al Batinah Sur",
+"Dakhiliyah": "Interior"
+},
+"PH": {
+"Isabela (Basilan)": "City of Isabela",
+"Davao de Oro": "Compostela Valley",
+"Cotabato (ciudad)": "Cotabato City",
+"Islas Dinagat": "Dinagat Islands",
+"Samar Oriental": "Eastern Samar",
+"Manila": "NCR, City of Manila, First",
+"Samar del Norte": "Northern Samar",
+"Leyte del Sur": "Southern Leyte"
+},
+"PK": {
+"Punjab": "Punyab",
+"Islamabad": "F.C.T."
+},
+"PL": {
+"Santa Cruz (Kielce)": "Santa Cruz",
+"Lubusz": "Lebus"
+},
+"PT": {
+"Viana do Castelo": "Viana Do Castelo"
+},
+"RO": {
+"Argeș": "Arges",
+"Bacău": "Bacau",
+"Bistrița-Năsăud": "Bistrita-Nasaud",
+"Botoșani": "Botosani",
+"Brăila": "Braila",
+"Brașov": "Brasov",
+"Buzău": "Buzau",
+"Călărași": "Calarasi",
+"Caraș-Severin": "Caras-Severin",
+"Constanța": "Constanta",
+"Dâmbovița": "Dambovita",
+"Galați": "Galati",
+"Ialomița": "Ialomita",
+"Iași": "Iasi",
+"Maramureș": "Maramures",
+"Mehedinți": "Mehedinti",
+"Bucarest": "Bucuresti",
+"Mureș": "Mures",
+"Neamț": "Neamt",
+"Sălaj": "Salaj",
+"Timiș": "Timis",
+"Vâlcea": "Valcea"
+},
+"RU": {
+"Krai de Altái": "Krai de Altai",
+"Mordovia": "República de Mordovia",
+"Tula": "Óblast de Tula",
+"Kurgan": "Óblast de Kurgan",
+"Ingusetia": "Ingushetia",
+"Khanty-Mansi": "Distrito autónomo de Khanty-Mansiysk",
+"Kirov": "Óblast de Kirov",
+"Komi": "República de Komi",
+"Kostroma": "Óblast de Kostroma",
+"Krasnoyarsk": "Krai de Krasnoyarsk",
+"Zabaikalie (Chita)": "Krai de Zabaykalsky",
+"Sverdlovsk (Ekaterimburgo)": "Óblast de Sverdlovsk",
+"Volgogrado": "Óblast de Volgograd",
+"Irkutsk": "Óblast de Irkutsk",
+"Perm": "Krai de Perm",
+"Pskov": "Óblast de Pskov",
+"Rostov": "Óblast de Rostov",
+"Ryazan": "Óblast de Ryazan",
+"Adiguesia": "Adygea",
+"Samara": "Óblast de Samara",
+"Jakasia": "Khakassia",
+"Tambov": "Óblast de Tambov",
+"Tartaristán": "Tatarstan",
+"Tomsk": "Óblast de Tomsk",
+"Nizhni Nóvgorod": "Óblast de Nizhny Novgorod",
+"Karelia": "República de Karelia",
+"Arcángel": "Óblast de Arkhangelsk",
+"Astracán": "Óblast de Astrakhan",
+"Belgorod": "Óblast de Belgorod",
+"Bryansk": "Óblast de Bryansk",
+"Buriatia": "Buryatia",
+"Chechenia": "Chechnya",
+"Cheliábinsk": "Óblast de Chelyabinsk",
+"Chuvasia": "Chuvashia",
+"Tyumen": "Óblast de Tyumen",
+"Osetia del Norte": "North Ossetia–Alania",
+"Penza": "Óblast de Penza",
+"Amur": "Óblast de Amur",
+"Krasnodar": "Krai de Krasnodar",
+"Kursk": "Óblast de Kursk",
+"Leningrado": "Leningrad oblast",
+"Moscú (región)": "Óblast de Moscú",
+"Murmansk": "Óblast de Murmansk",
+"Nenetsia": "Distrito autónomo de Nenets",
+"Nóvgorod": "Óblast de Novgorod",
+"Novosibirsk": "Óblast de Novosibirsk",
+"Omsk": "Óblast de Omsk",
+"Oryol": "Óblast de Oryol",
+"Sajalín": "Óblast de Sakhalin",
+"Yakutia (Sajá)": "República de Sakha",
+"Saratov": "Óblast de Saratov",
+"Smolensk": "Óblast de Smolensk",
+"Stavropol": "Krai de Stavropol",
+"Tuvá": "Tuva",
+"Tver": "Óblast de Tver",
+"Kaluga": "Óblast de Kaluga",
+"Lipetsk": "Óblast de Lipetsk",
+"Magadan": "Óblast de Magadan",
+"Ulyanovsk": "Óblast de Ulyanovsk",
+"Vladímir": "Óblast de Vladimir",
+"Vologda": "Óblast de Vologda",
+"Yaroslavl": "Óblast de Yaroslavl",
+"Voronezh": "Óblast de Voronezh",
+"Yamalia-Nenetsia": "Distrito autónomo de Yamalo-Nenets",
+"República de Altái": "República de Altai",
+"Ivanovo": "Óblast de Ivanovo",
+"Óblast Autónomo Hebreo": "Óblast autónomo de Jewish",
+"Kalmukia": "Kalmykia",
+"Kamchatka": "Krai de Kamchatka",
+"Karacháyevo-Cherkesia": "Karachay-Cherkessia",
+"Kémerovo": "Óblast de Kemerovo",
+"Jabárovsk": "Krai de Khabarovsk",
+"Chukotka": "Distrito autónomo de Chukotka",
+"Daguestán": "Dagestan",
+"Orenburg": "Óblast de Orenburg",
+"Primorie (Vladivostok)": "Krai de Primorsky",
+"Baskortostán": "Bashkortostan"
+},
+"SE": {
+"Västernorrland": "Västernorrlands län",
+"Västerbotten": "Västerbottens län",
+"Jämtland": "Jämtlands län",
+"Gävleborg": "Gävleborgs län",
+"Dalarna": "Dalarnas län",
+"Uppsala": "Uppsala län",
+"Västmanland": "Västmanlands län",
+"Örebro": "Örebro län",
+"Värmland": "Värmlands län",
+"Västra Götaland": "Västra Götalands län",
+"Halland": "Hallands län",
+"Escania": "Skåne län",
+"Kronoberg": "Kronobergs län",
+"Blekinge": "Blekinge län",
+"Kalmar": "Kalmar län",
+"Jönköping": "Jönköpings län",
+"Estocolmo": "Stockholms län",
+"Östergötland": "Östergötlands län",
+"Södermanland": "Södermanlands län",
+"Norrbotten": "Norrbottens län",
+"Gotland": "Gotlands län"
+},
+"SI": {
+"Sureste": "Jugovzhodna Slovenija",
+"Liubliana (centro)": "Osrednjeslovenska"
+},
+"TW": {
+"Islas Matsu": "Matsu Islands",
+"Nuevo Taipéi": "New Taipei",
+"Taipéi": "Taipei"
+},
+"TZ": {
+"Dar es Salaam": "Dar es-Salam",
+"Zanzíbar Sur": "Zanzibar Central/South",
+"Zanzíbar Norte": "Zanzibar North",
+"Zanzíbar (ciudad)": "Zanzibar Urban/West",
+"Pemba Sur": "Pemba South",
+"Pemba Norte": "Pemba North"
+},
+"UA": {
+"Kherson": "Óblast de Kherson",
+"Volyn": "Óblast de Volyn",
+"Rivne": "Óblast de Rivne",
+"Zhytomyr": "Óblast de Zhytomyr",
+"Kiev (región)": "Óblast de Kyiv",
+"Chernihiv": "Óblast de Chernihiv",
+"Sumy": "Óblast de Sumy",
+"Kharkiv": "Óblast de Kharkiv",
+"Luhansk": "Óblast de Luhansk",
+"Donetsk": "Óblast de Donetsk",
+"Zaporizhia": "Óblast de Zaporizhia",
+"Lviv": "Óblast de Lviv",
+"Ivano-Frankivsk": "Óblast de Ivano-Frankivsk",
+"Zakarpattia": "Óblast de Zakarpattia",
+"Ternopil": "Óblast de Ternopil",
+"Chernivtsi": "Óblast de Chernivtsi",
+"Odessa": "Óblast de Odessa",
+"Mykolaiv": "Óblast de Mykolaiv",
+"Crimea": "Autonomous Republic of Crimea",
+"Vinnytsia": "Óblast de Vinnytsia",
+"Khmelnytskyi": "Óblast de Khmelnytskyi",
+"Cherkasy": "Óblast de Cherkasy",
+"Poltava": "Óblast de Poltava",
+"Dnipropetrovsk": "Óblast de Dnipropetrovsk",
+"Kirovohrad": "Óblast de Kirovohrad"
+},
+"US": {
+"Washington D. C.": "Columbia"
+},
+"VI": {
+"Centro sur": "Southcentral",
+"Centro norte": "Northcentral",
+"Suroeste": "Southwest",
+"Noroeste": "Northwest"
+},
+"YE": {
+"Lahij": "Gobernación de Lahij",
+"‘Adan": "Gobernación de ‘Adan",
+"Al Hudaydah": "Gobernación de Al Hudaydah",
+"Ta'izz": "Gobernación de Ta'izz",
+"Shabwah": "Gobernación de Shabwah",
+"Abyan": "Gobernación de Abyan",
+"Al Jawf": "Gobernación de Al Jawf",
+"Ibb": "Gobernación de Ibb",
+"Al Bayda'": "Gobernación de Al Bayda'",
+"Ad Dali'": "Gobernación de Ad Dali'",
+"Al Mahwit": "Gobernación de Al Mahwit",
+"Sa'dah": "Gobernación de Sa'dah",
+"Hajjah": "Gobernación de Hajjah",
+"Dhamar": "Gobernación de Dhamar",
+"'Amran": "Gobernación de 'Amran",
+"Al Mahrah": "Gobernación de Al Mahrah",
+"Ma'rib": "Gobernación de Ma'rib",
+"Raymah": "Gobernación de Raymah"
+},
+"ZA": {
+"Cabo del Norte": "Cabo Septentrional"
+}
+}

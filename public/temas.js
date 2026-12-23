@@ -28,7 +28,7 @@ const propio = (slug, tema) => (tema.id.startsWith("p:") ? PROPIOS[slug]?.find((
 // Los paisajes traen sus propias zonas, que se usan en el mapa en lugar de las regiones
 const conZona = (z, pr) => (pr?.r && z ? { ...z, r: pr.r } : z);
 // Cómo se ve cada cosa en la calle: «CU-» → CU-110, «1xxx» → 1095, «28» → 28013
-const FORMAS = { DE: "#####", SE: "### ##", NO: "####", DK: "####", PL: "##-###", CZ: "### ##", AT: "####", US: "#####", AU: "####", CA: "A#A #A#", FR: "#####" };
+const FORMAS = { DE: "#####", SK: "### ##", SI: "####", EE: "#####", PT: "####-###", SE: "### ##", NO: "####", DK: "####", PL: "##-###", LV: "####", CZ: "### ##", AT: "####", US: "#####", AU: "####", CA: "A#A #A#", FR: "#####" };
 const cifra = () => Math.floor(Math.random() * 10);
 function letreroHTML(p, k, e, ej) {
   const b = (x) => `<b>${esc(x)}</b>`;
