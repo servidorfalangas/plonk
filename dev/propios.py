@@ -161,7 +161,7 @@ def aMano(p, m):
         for x in t["c"]:
             reg = m.idx([q for n in (x[1] if isinstance(x[1], list) else [x[1]]) for q in z.get(n, [n])])
             if reg: c.append([x[0], reg, x[2] if len(x) > 2 else ""])
-        d = {k: v for k, v in t.items() if k not in ("c", "zonas")}; d["c"] = c; out.append(d)
+        d = {k: v for k, v in t.items() if k not in ("c", "zonas")}; d["desc"] = f"{len(c)} para saberte la zona"; d["c"] = c; out.append(d)
     return out
 
 if __name__ == "__main__":
