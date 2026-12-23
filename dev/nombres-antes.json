@@ -570,23 +570,19 @@
 "Pemba Norte": "Pemba North"
 },
 "UA": {
-"Kherson": "Óblast de Kherson",
 "Volyn": "Óblast de Volyn",
 "Rivne": "Óblast de Rivne",
 "Zhytomyr": "Óblast de Zhytomyr",
 "Kiev (región)": "Óblast de Kyiv",
 "Chernihiv": "Óblast de Chernihiv",
 "Sumy": "Óblast de Sumy",
-"Kharkiv": "Óblast de Kharkiv",
 "Luhansk": "Óblast de Luhansk",
 "Donetsk": "Óblast de Donetsk",
 "Zaporizhia": "Óblast de Zaporizhia",
-"Lviv": "Óblast de Lviv",
 "Ivano-Frankivsk": "Óblast de Ivano-Frankivsk",
 "Zakarpattia": "Óblast de Zakarpattia",
 "Ternopil": "Óblast de Ternopil",
 "Chernivtsi": "Óblast de Chernivtsi",
-"Odessa": "Óblast de Odessa",
 "Mykolaiv": "Óblast de Mykolaiv",
 "Crimea": "Autonomous Republic of Crimea",
 "Vinnytsia": "Óblast de Vinnytsia",
@@ -594,7 +590,12 @@
 "Cherkasy": "Óblast de Cherkasy",
 "Poltava": "Óblast de Poltava",
 "Dnipropetrovsk": "Óblast de Dnipropetrovsk",
-"Kirovohrad": "Óblast de Kirovohrad"
+"Kirovohrad": "Óblast de Kirovohrad",
+"Jersón": "Óblast de Kherson",
+"Járkov": "Óblast de Kharkiv",
+"Leópolis": "Óblast de Lviv",
+"Odesa": "Óblast de Odessa",
+"Kiev (ciudad)": "Kyiv"
 },
 "US": {
 "Washington D. C.": "Columbia"

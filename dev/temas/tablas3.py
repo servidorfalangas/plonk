@@ -18,7 +18,7 @@ T("BG", *CAR, "via", BCAR, "Las de un número son las principales. Las de dos y 
 4: Lovech, Veliko Tarnovo, Targovishte, Shumen · El norte, por el centro
 5: Ruse, Veliko Tarnovo, Gabrovo, Stara Zagora, Haskovo, Kardzhali · De norte a sur por el centro
 6: Pernik, Sofia, Plovdiv, Stara Zagora, Sliven, Yambol, Burgas · El valle de las rosas
-7: Silistra, Shumen, Yambol, Haskovo · El este por dentro
+7: Silistra, Shumen, Yambol, Sliven · El este por dentro
 8: Sofia, Pazardzhik, Plovdiv, Haskovo · De Serbia a Turquía
 9: Dobrich, Varna, Burgas · La costa del mar Negro
 """)
@@ -62,7 +62,7 @@ T("HR", *TEL, "tel", BTEL, "Las del 02 son la costa del sur; las del 03, Eslavon
 T("HR", *MAT, "placa", BMAT, "Dicen la ciudad donde se matriculó el coche.", codigos(
 "ZG=Zagreb (ciudad), Zagreb|ST=Split-Dalmatia|MA=Split-Dalmatia · Makarska|RI=Primorje-Gorski Kotar|DE=Primorje-Gorski Kotar · Delnice|OS=Osijek-Baranja|ĐA=Osijek-Baranja · Đakovo|ZD=Zadar|DU=Dubrovnik-Neretva|ŠI=Šibenik-Knin|PU=Istria · Pula|KA=Karlovac|OG=Karlovac · Ogulin|VŽ=Varaždin|ČK=Međimurje|KR=Krapina-Zagorje|KC=Koprivnica-Križevci|KŽ=Koprivnica-Križevci · Križevci|BJ=Bjelovar-Bilogora|DA=Bjelovar-Bilogora · Daruvar|SK=Sisak-Moslavina|KT=Sisak-Moslavina · Kutina|GS=Lika-Senj|SB=Brod-Posavina|NG=Brod-Posavina · Nova Gradiška|PŽ=Požega-Slavonia|VT=Virovitica-Podravina|SL=Virovitica-Podravina · Slatina|VU=Vukovar-Syrmia|VK=Vukovar-Syrmia · Vinkovci|ŽU=Vukovar-Syrmia · Županja"))
 T("HR", *CAR, "via", BCAR, "Las nacionales llevan una D: con una cifra son las largas.", """
-D1: Krapina-Zagorje, Zagreb, Karlovac, Lika-Senj, Šibenik-Knin, Split-Dalmatia · De Zagreb a Split por dentro
+D1: Krapina-Zagorje, Zagreb, Karlovac, Lika-Senj, Šibenik-Knin, Split-Dalmatia, Zadar · De Zagreb a Split por dentro
 D2: Varaždin, Koprivnica-Križevci, Virovitica-Podravina, Osijek-Baranja, Vukovar-Syrmia · Junto a Hungría
 D3: Međimurje, Varaždin, Zagreb, Karlovac, Primorje-Gorski Kotar, Istria · De Hungría a Istria
 D5: Virovitica-Podravina, Bjelovar-Bilogora, Požega-Slavonia, Brod-Posavina
@@ -143,7 +143,7 @@ N125: Faro · El Algarve de punta a punta
 """)
 T("UA", *MAT, "placa", BMAT, "Son las dos primeras letras, desde 2004.", codigos(
 "AA=Kyiv|AI=Kiev (región)|AB=Vinnytsia|AC=Volyn|AE=Dnipropetrovsk|AH=Donetsk|AK=Crimea|AM=Zhytomyr|AO=Zakarpattia|AP=Zaporizhia|AT=Ivano-Frankivsk|AX=Kharkiv|BA=Kirovohrad|BB=Luhansk|BC=Lviv|BE=Mykolaiv|BH=Odessa|BI=Poltava|BK=Rivne|BM=Sumy|BO=Ternopil|BT=Kherson|BX=Khmelnytskyi|CA=Cherkasy|CB=Chernihiv|CE=Chernivtsi|CH=Sevastopol"))
-T("UA", *CAR, "via", BCAR, "En las carreteras T, las dos primeras cifras son la región, por orden alfabético en ucraniano: T-13-xx siempre es Leópolis.", codigos(
+T("UA", *CAR, "via", BCAR, "En las carreteras T, las dos primeras cifras son la región, por orden alfabético en ucraniano: T-13-xx siempre es Lviv (Leópolis).", codigos(
 "T-01-xx=Crimea|T-02-xx=Vinnytsia|T-03-xx=Volyn|T-04-xx=Dnipropetrovsk|T-05-xx=Donetsk|T-06-xx=Zhytomyr|T-07-xx=Zakarpattia|T-08-xx=Zaporizhia|T-09-xx=Ivano-Frankivsk|T-10-xx=Kiev (región)|T-11-xx=Kirovohrad|T-12-xx=Luhansk|T-13-xx=Lviv|T-14-xx=Mykolaiv|T-15-xx=Odessa|T-16-xx=Poltava|T-17-xx=Rivne|T-18-xx=Sumy|T-19-xx=Ternopil|T-20-xx=Kharkiv|T-21-xx=Kherson|T-22-xx=Khmelnytskyi|T-23-xx=Cherkasy|T-24-xx=Chernivtsi|T-25-xx=Chernihiv"))
 T("RU", *NUM, "placa", BNUM, "Es el número pequeño de la derecha. En los camiones suele ir también pintado en grande detrás. Los de tres cifras son los mismos con un 1 o un 7 delante.", codigos(
 "01=Adygea|02=Bashkortostan|03=Buryatia|04=República de Altai|05=Dagestan|06=Ingushetia|07=Kabardino-Balkaria|08=Kalmykia|09=Karachay-Cherkessia|10=Karelia|11=Komi|12=Mari El|13=Mordovia|14=Yakutia (Sajá)|15=Osetia del Norte|16=Tatarstan|17=Tuva|18=Udmurtia|19=Khakassia|20=Chechnya|21=Chuvashia|22=Krai de Altai|23=Krasnodar|24=Krasnoyarsk|25=Primorie (Vladivostok)|26=Stavropol|27=Jabárovsk|28=Amur|29=Arcángel|30=Astracán|31=Belgorod|32=Bryansk|33=Vladímir|34=Volgogrado|35=Vologda|36=Voronezh|37=Ivanovo|38=Irkutsk|40=Kaluga|41=Kamchatka|42=Kémerovo|43=Kirov|44=Kostroma|45=Kurgan|46=Kursk|47=Leningrado|48=Lipetsk|49=Magadan|50=Moscú (región)|51=Murmansk|52=Nizhni Nóvgorod|53=Nóvgorod|54=Novosibirsk|55=Omsk|56=Orenburg|57=Oryol|58=Penza|59=Perm|60=Pskov|61=Rostov|62=Ryazan|63=Samara|64=Saratov|65=Sajalín|66=Sverdlovsk (Ekaterimburgo)|67=Smolensk|68=Tambov|69=Tver|70=Tomsk|71=Tula|72=Tyumen|73=Ulyanovsk|74=Cheliábinsk|75=Zabaikalie (Chita)|76=Yaroslavl|77=Moscú|78=San Petersburgo|79=Óblast Autónomo Hebreo|83=Nenetsia|86=Khanty-Mansi|87=Chukotka|89=Yamalia-Nenetsia"))
@@ -163,7 +163,7 @@ T("GE", *CAR, "via", BCAR, "Las principales llevan una ს (la S georgiana) y a 
 ს2: Samegrelo-Zemo Svaneti, Guria, Ayaria · La costa: Poti y Batumi
 ს3: Mtsjeta-Mtianeti · La carretera militar, a Kazbegi
 ს4: Tiflis, Kvemo Kartli · Hacia Azerbaiyán
-ს5: Tiflis, Kajetia · Los viñedos
+ს5: Tiflis, Kajetia, Kvemo Kartli · Los viñedos
 ს6: Tiflis, Kvemo Kartli · Hacia Armenia
 ს8: Shida Kartli, Samtsje-Yavajeti · Borjomi y Ajaltsije
 ს12: Imericia, Guria
@@ -213,21 +213,21 @@ A4: Cross River, Benue, Taraba, Adamawa, Borno · Junto a Camerún
 """)
 T("GH", *CAR, "via", BCAR, "Las N son las principales.", """
 N1: Volta, Gran Acra, Central, Occidental · Toda la costa
-N2: Gran Acra, Oriental, Volta, Oti, Norte, Alto Oriental · El este
+N2: Gran Acra, Oriental, Volta, Oti, Norte, Alto Oriental, Noreste · El este
 N6: Gran Acra, Oriental, Ashanti · De Acra a Kumasi
 N8: Central, Ashanti
-N10: Ashanti, Bono Este, Savannah, Norte, Alto Oriental · De Kumasi a Burkina Faso
+N10: Ashanti, Bono Este, Savannah, Norte, Alto Oriental, Noreste · De Kumasi a Burkina Faso
 N12: Occidental, Occidental Norte, Bono, Savannah, Alto Occidental · El oeste
 """)
 T("PR", *CAR, "via", BCAR, "Las de una y dos cifras son las largas. Las de tres son de un pueblo o de la montaña.", """
 PR-1: San Juan, Guaynabo, Caguas, Cayey, Salinas, Santa Isabel, Juana Díaz, Ponce
-PR-2: San Juan, Bayamón, Vega Baja, Manatí, Arecibo, Hatillo, Isabela, Aguadilla, Mayagüez, San Germán, Yauco, Ponce · El norte y el oeste
+PR-2: San Juan, Bayamón, Vega Baja, Manatí, Arecibo, Hatillo, Isabela, Aguadilla, Mayagüez, San Germán, Yauco, Ponce, Guaynabo, Toa Baja, Dorado, Vega Alta, Barceloneta, Camuy, Quebradillas, Aguada, Añasco, Hormigueros, Sabana Grande, Guayanilla, Peñuelas · El norte y el oeste
 PR-3: San Juan, Carolina, Canóvanas, Río Grande, Luquillo, Fajardo, Ceiba, Naguabo, Humacao, Yabucoa, Maunabo, Patillas, Arroyo, Guayama, Salinas · El este
 PR-10: Arecibo, Utuado, Adjuntas, Ponce · Cruza las montañas
 PR-22: San Juan, Bayamón, Toa Baja, Dorado, Vega Alta, Vega Baja, Manatí, Barceloneta, Arecibo, Hatillo · Autopista del norte
 PR-30: Caguas, Gurabo, Juncos, Las Piedras, Humacao
 PR-52: San Juan, Caguas, Cayey, Salinas, Santa Isabel, Juana Díaz, Ponce · Autopista del sur
-PR-53: Fajardo, Ceiba, Naguabo, Humacao, Yabucoa, Guayama, Salinas
+PR-53: Fajardo, Ceiba, Naguabo, Humacao, Yabucoa, Guayama, Salinas, Maunabo
 """)
 SINDEL = "Arizona, Arkansas, Carolina del Norte, Carolina del Sur, Delaware, Florida, Georgia, Indiana, Kansas, Kentucky, Luisiana, Michigan, Mississippi, Nuevo México, Oklahoma, Pensilvania, Tennessee, Virginia Occidental, Alabama"
 T("US", "delante", "matriculas", "¿Hay matrícula delante?", "placa", "un coche de frente: ¿lleva matrícula?", "Mira varios coches, no uno. Ohio la quitó en 2020 y Utah en 2025, así que en sus fotos viejas la llevan.", f"""
@@ -263,9 +263,9 @@ RN3: Kigali, Este · Hacia Tanzania
 RN4: Kigali, Norte, Oeste · Musanze, los volcanes y el lago Kivu
 """)
 T("JO", *CAR, "via", BCAR, "Tres paralelas bajan de norte a sur: la del mar Muerto, la de los Reyes y la del desierto.", """
-15: Ammán, Karak, Tafila, Ma'an, Aqaba, Jerash, Irbid · La del desierto
-35: Irbid, Jerash, Ammán, Madaba, Karak, Tafila, Ma'an · La de los Reyes: Petra
-65: Balqa, Madaba, Karak, Aqaba, Irbid · El valle del Jordán y el mar Muerto
+15: Ammán, Karak, Tafila, Ma'an, Aqaba · La del desierto
+35: Irbid, Jerash, Ammán, Madaba, Karak, Tafila, Ma'an, Balqa · La de los Reyes: Petra
+65: Balqa, Madaba, Karak, Aqaba, Irbid, Tafila · El valle del Jordán y el mar Muerto
 10: Irbid, Mafraq · El norte
 30: Zarqa · Azraq
 47: Aqaba · Hacia Wadi Rum y el mar Rojo

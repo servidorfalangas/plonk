@@ -518,7 +518,7 @@ T("CO", *TEL, "tel", BTEL, "Ahora llevan un 60 delante: 601, 602… La última c
 """)
 T("CO", *CAR, "via", BCAR, "Las que acaban en 5 van de sur a norte y suben de oeste a este. Las que acaban en 0 cruzan de oeste a este y suben de sur a norte.", """
 25: Nariño, Cauca, Valle del Cauca, Risaralda, Caldas, Antioquia, Córdoba, Sucre, Bolívar, Atlántico · La Troncal de Occidente
-45: Putumayo, Huila, Tolima, Cundinamarca, Caldas, Boyacá, Santander, Cesar, Magdalena · Sigue el Magdalena
+45: Putumayo, Huila, Tolima, Cundinamarca, Caldas, Boyacá, Santander, Cesar, Magdalena, Cauca · Sigue el Magdalena
 55: Cundinamarca, Boyacá, Santander, Norte de Santander · Bogotá a Cúcuta
 65: Caquetá, Guaviare, Meta, Casanare, Arauca · El borde de los Llanos
 10: Nariño, Putumayo
@@ -742,7 +742,7 @@ T("BO", *CAR, "via", BCAR, "En Bolivia la carretera dice mucho: hay pocas y cada
 6: Chuquisaca, Santa Cruz, Tarija · De Sucre al Chaco
 7: Cochabamba, Santa Cruz · La vieja, por Samaipata
 8: Del Beni · Rurrenabaque, Riberalta y Guayaramerín
-9: Santa Cruz, Tarija, Del Beni · Todo el oriente de norte a sur
+9: Santa Cruz, Tarija, Del Beni, Chuquisaca · Todo el oriente de norte a sur
 10: Santa Cruz · Las misiones de Chiquitos
 11: Tarija · De Tarija a Villamontes
 12: Oruro · A la frontera de Pisiga

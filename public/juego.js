@@ -102,7 +102,12 @@ function creaMapa(el, slug, opts = {}) {
   if (pais && GEO && GEO[pais]) L.polygon(GEO[pais], { interactive: false, color: "#2b46d6", weight: 2, fill: false }).addTo(m);
   return m;
 }
-function encuadra(m, slug, anima) {
+// Los países que en una pantalla de móvil no se ven de una vez: se empieza por la primera vista y las demás van en botones
+const VISTAS = { RU: [["Parte europea", [[43, 28], [68, 62]]], ["Siberia", [[48, 58], [73, 140]]], ["Lejano Oriente", [[42, 118], [71, 180]]]], ES: [["Península", [[35.8, -9.4], [43.9, 4.4]]], ["Canarias", [[27.5, -18.3], [29.5, -13.3]]]], JP: [["Islas grandes", [[30.8, 129], [45.6, 146]]], ["Okinawa", [[24, 122.8], [28.6, 131.4]]]] };
+function encuadra(m, slug, anima, aros) {
+  const v = VISTAS[codigo(slug)];
+  if (v && aros) return m.fitBounds(v[0][1], { padding: [8, 8], animate: !!anima });
+  if (aros && aros.length) return m.fitBounds(L.latLngBounds(aros.flat(1)), { padding: [10, 10], animate: !!anima });
   const l = slug && limites(slug);
   if (l) m.fitBounds(l, { padding: [8, 8], animate: !!anima }); else m.fitBounds([[-52, -128], [70, 152]], { animate: !!anima });
 }
@@ -208,7 +213,7 @@ const totalJuego = () => juego.rondas.reduce((a, r) => a + (r.pts || 0), 0);
 
 // La calle a pantalla completa y el mapa en una esquina, que se abre al tocarlo. La usan las partidas y la práctica.
 // alMarcar(sitio | null, caja, chincheta) recibe [lat, lng], o null si se acaba el tiempo
-function pantallaMapa({ media, hud, pregunta = "", slug, boton = "Es aquí", tiempo = 0, alMarcar, alSalir, listo }) {
+function pantallaMapa({ media, hud, pregunta = "", slug, boton = "Es aquí", tiempo = 0, alMarcar, alSalir, listo, conMapa, aros }) {
   cierraFinal();
   app.innerHTML = `<div class="juego"><div class="calle media">${media}</div>
     <div class="hud"><button class="x" id="quit" aria-label="Salir">✕</button>${hud}${tiempo ? `<div class="dato" id="reloj"><span>Tiempo</span><b>${tiempo}</b></div>` : ""}</div>
@@ -219,9 +224,9 @@ function pantallaMapa({ media, hud, pregunta = "", slug, boton = "Es aquí", tie
   $("#quit").onclick = alSalir;
   document.body.classList.add("jugando");
   const caja = app.querySelector(".juego"), aqui = $("#aqui"), m = (mapaJ = creaMapa(app.querySelector(".lienzo"), slug));
-  encuadra(m, slug);
+  encuadra(m, slug, false, aros); if (conMapa) conMapa(m, app.querySelector(".mapa"));
   let pin = null, hecho = false, visto = false, sale = 0;
-  const abre = (si) => { if (hecho) return; caja.classList.toggle("abierto", si); requestAnimationFrame(() => { if (mapaJ !== m) return; m.invalidateSize(); if (si && !visto) { visto = true; encuadra(m, slug); setTimeout(() => { if (mapaJ === m && !pin && !hecho) { m.invalidateSize(); encuadra(m, slug); } }, 210); } }); };
+  const abre = (si) => { if (hecho) return; caja.classList.toggle("abierto", si); requestAnimationFrame(() => { if (mapaJ !== m) return; m.invalidateSize(); if (si && !visto) { visto = true; encuadra(m, slug, false, aros); setTimeout(() => { if (mapaJ === m && !pin && !hecho) { m.invalidateSize(); encuadra(m, slug, false, aros); } }, 210); } }); };
   $("#abre").onclick = () => { if (!aqui.dataset.espera) abre(true); };
   $("#cierra").onclick = caja.querySelector(".fuera").onclick = () => abre(false);
   // Con ratón, como en un mapa de juego: se agranda al pasar por encima y se encoge al salir
