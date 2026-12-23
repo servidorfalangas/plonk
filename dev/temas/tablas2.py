@@ -64,7 +64,7 @@ T("CZ", *CAR, "via", BCAR, "Las de tres cifras son las secundarias, y la primera
 T("LV", *POS, "postal", BPOS, "Se escriben LV-0000. La primera cifra dice la zona.", """
 1: Riga
 3: Curlandia (Kurzeme), Semigalia (Zemgale) · Oeste y sur
-4: Vidzeme
+4: Vidzeme, Letgalia (Latgale)
 5: Letgalia (Latgale), Semigalia (Zemgale) · Este
 """)
 T("FI", *CAR, "via", BCAR, "Las principales salen de Helsinki o Turku como un abanico, de oeste a este.", """
@@ -192,7 +192,7 @@ CA-14: El Progreso, Baja Verapaz, Alta Verapaz · Hacia Cobán
 """)
 T("DO", *CAR, "via", BCAR, "Las principales salen de Santo Domingo.", """
 1: Santo Domingo, Monseñor Nouel, La Vega, Santiago, Valverde, Monte Cristi, San Cristóbal · La Duarte, hacia el Cibao
-2: San Cristóbal, Peravia, Azua, Barahona, San Juan · Hacia el sudoeste
+2: Santo Domingo, San Cristóbal, Peravia, Azua, San Juan, Elías Piña · Hacia el sudoeste
 3: Santo Domingo, San Pedro de Macorís, La Romana, La Altagracia · Hacia Punta Cana
 4: San Pedro de Macorís, La Altagracia, El Seibo, Hato Mayor · El este por dentro
 5: Puerto Plata, Espaillat, María Trinidad Sánchez, Samaná · La costa norte
@@ -206,7 +206,7 @@ T("CR", *CAR, "via", BCAR, "Las de una o dos cifras son las principales.", """
 21: Guanacaste · Nicoya
 27: San José, Alajuela, Puntarenas · A Caldera
 32: San José, Heredia, Limón · Por el Braulio Carrillo al Caribe
-34: Puntarenas, San José · La costa del Pacífico: Jacó y Quepos
+34: Alajuela, Puntarenas · La costa del Pacífico: Jacó y Quepos
 35: Alajuela · San Carlos a Los Chiles
 36: Limón · Limón a Puerto Viejo
 """)
@@ -229,7 +229,7 @@ N5: Ziguinchor, Fatick, Kaolack · La costa de Casamance y Sokone
 N6: Tambacounda, Kolda, Sédhiou, Ziguinchor · Casamance
 N7: Tambacounda, Kédougou · El sudeste
 """)
-T("SN", *MAT, "placa", BMAT, "Las matrículas viejas llevan dos letras con la región.", codigos("DK=Dakar|TH=Thiès|DL=Diourbel|FK=Fatick|KL=Kaolack|KF=Kaffrine|LG=Louga|SL=Saint-Louis|MT=Matam|TC=Tambacounda|KG=Kédougou|KD=Kolda|SD=Sédhiou|ZG=Ziguinchor"))
+T("SN", *MAT, "placa", BMAT, "Dos letras dicen la región. En las viejas van al principio; en las nuevas, a la derecha.", codigos("DK=Dakar|TH=Thiès|DB=Diourbel|FK=Fatick|KL=Kaolack|KA=Kaffrine|LG=Louga|SL=Saint-Louis|MT=Matam|TC=Tambacounda|KE=Kédougou|KD=Kolda|SE=Sédhiou|ZG=Ziguinchor"))
 T("NA", *TEL, "tel", BTEL, "La tercera cifra dice la zona.", """
 061: Khomas · Windhoek
 062: Otjozondjupa, Omaheke, Khomas · Okahandja y Gobabis
@@ -314,30 +314,30 @@ NH 2: Assam, Nāgāland, Manipur, Mizoram · El nordeste
 NH 1: Jammu and Kashmīr, Ladākh · Srinagar a Leh
 NH 3: Punjab, Himāchal Pradesh, Ladākh · Manali a Leh
 NH 16: Bengal Occidental, Odisha, Andhra Pradesh, Tamil Nādu · La costa este
-NH 19: Delhi, Uttar Pradesh, Bihār, Jhārkhand, Bengal Occidental · Delhi a Calcuta
+NH 19: Uttar Pradesh, Bihār, Jhārkhand, Bengal Occidental · Agra a Calcuta
 NH 27: Gujarāt, Rājasthān, Madhya Pradesh, Uttar Pradesh, Bihār, Bengal Occidental, Assam · De Porbandar a Assam
 NH 44: Jammu and Kashmīr, Punjab, Haryāna, Delhi, Uttar Pradesh, Madhya Pradesh, Mahārāshtra, Telangāna, Andhra Pradesh, Karnātaka, Tamil Nādu · De Srinagar a Kanyakumari
 NH 48: Delhi, Haryāna, Rājasthān, Gujarāt, Mahārāshtra, Karnātaka, Tamil Nādu · Delhi, Bombay y Chennai
 NH 62: Punjab, Rājasthān · El borde del Thar
 NH 66: Mahārāshtra, Goa, Karnātaka, Kerala, Tamil Nādu · La costa oeste
-NH 85: Kerala, Tamil Nādu · Kochi a Rameswaram
+NH 85: Kerala, Tamil Nādu · Kochi a Thondi, por Munnar y Madurai
 """)
 T("AU", *CAR, "via", BCAR, "Las letras y los números cambian de un estado a otro, pero estas se reconocen.", """
 1: Western Australia, Northern Territory, Queensland, New South Wales, Victoria, Australia del Sur, Tasmania · Da la vuelta a todo el país
 87: Australia del Sur, Northern Territory · La Stuart: Port Augusta a Darwin
 94: Western Australia · De Perth a Norseman
 95: Western Australia · La del interior, a Port Hedland
-A2: Queensland, New South Wales · El interior de Queensland
+A2: Queensland · El interior de Queensland
 A39: New South Wales, Victoria, Queensland · La Newell
 A32: New South Wales, Australia del Sur · A Broken Hill
 A20: New South Wales, Victoria, Australia del Sur · La Sturt, junto al Murray
 A8: Victoria, Australia del Sur · Melbourne a Adelaida
 M31: New South Wales, Victoria · La Hume: Sídney a Melbourne
 A15: New South Wales, Queensland · La New England
-A55: New South Wales, Queensland
+A55: Queensland
 """)
 T("IL", *CAR, "via", BCAR, "Las de dos cifras suben de sur a norte. La 90 recorre todo el este, y la 40, el Néguev.", """
-2x: Meridional · 25 y 31: Dimona y Arad
+2x: Meridional · 25: Dimona
 3x: Jerusalén, Meridional, Central · 35 y 38: de Hebrón a Bet Shemesh
 4: Meridional, Central, Tel Aviv, Haifa, Norte · La costa
 40: Meridional, Central · El desierto del Néguev
