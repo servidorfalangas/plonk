@@ -1,8 +1,7 @@
 "use strict";
 /* Sitios donde la pista se ve. Los bolardos, postes, líneas, guardarraíles o el coche de Google se repiten a lo largo de una carretera:
    se parte del sitio exacto donde la guía dice que se ve la pista, se sigue esa misma vía y se mira en el mismo ángulo.
-   Para los idiomas se va a tiendas marcadas en el mapa, y se mira hacia su cartel.
-   Las vías y las tiendas son de OpenStreetMap (ODbL), en teselas de OpenFreeMap (z14, esquema OpenMapTiles). */
+   Las vías son de OpenStreetMap (ODbL), en teselas de OpenFreeMap (z14, esquema OpenMapTiles). */
 
 const RAD = Math.PI / 180, ZT = 14;
 const metros = ([a, o], [c, d]) => Math.hypot((c - a) * 111320, (d - o) * 111320 * Math.cos(((a + c) / 2) * RAD));
@@ -15,7 +14,7 @@ const enTesela = ([a, o]) => { const n = 2 ** ZT; return [((o + 180) / 360) * n,
 const deTesela = (x, y) => { const n = 2 ** ZT; return [Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) / RAD, (x / n) * 360 - 180]; };
 let plantilla = null; const TESELAS = new Map();
 async function pideT(u, ms = 9000) { const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms); try { return await fetch(u, { signal: ac.signal }); } finally { clearTimeout(t); } }
-// Vías de coche y tiendas con nombre de una tesela
+// Vías de coche de una tesela
 function tesela(x, y) {
   const k = x + "/" + y;
   if (!TESELAS.has(k)) {
@@ -25,18 +24,16 @@ function tesela(x, y) {
       let p; try { p = await plantilla; } catch (e) { plantilla = null; throw e; }
       const r = await pideT(p.replace("{z}", ZT).replace("{x}", x).replace("{y}", y));
       if (!r.ok && r.status !== 204 && r.status !== 404) throw new Error("tesela " + r.status);
-      const T = r.status === 200 ? leeTesela(await r.arrayBuffer()) : { layers: {} }, vias = [], tiendas = [];
+      const T = r.status === 200 ? leeTesela(await r.arrayBuffer()) : { layers: {} }, vias = [];
       const punto = (L, q) => deTesela(x + q.x / L.extent, y + q.y / L.extent);
       const V = T.layers.transportation; if (V) for (let i = 0; i < V.length; i++) { const f = V.feature(i), c = f.properties.class; if (f.type !== 2 || !DE_COCHE.has(c) || f.properties.brunnel === "tunnel") continue; for (const l of f.loadGeometry()) if (l.length > 1) vias.push({ c, pts: l.map((q) => punto(V, q)) }); }
-      const P = T.layers.poi; if (P) for (let i = 0; i < P.length; i++) { const f = P.feature(i), q = f.properties; if (f.type === 1 && q.name && CON_CARTEL.has(q.class)) tiendas.push(punto(P, f.loadGeometry()[0][0])); }
-      return { vias, tiendas };
+      return { vias };
     })();
     TESELAS.set(k, va); va.catch(() => TESELAS.delete(k));
   }
   return TESELAS.get(k);
 }
 const DE_COCHE = new Set(["motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service", "track", "busway"]);
-const CON_CARTEL = new Set(["shop", "grocery", "clothing_store", "bakery", "butcher", "alcohol_shop", "hairdresser", "beauty", "laundry", "pharmacy", "restaurant", "cafe", "bar", "furniture", "car", "hardware", "jewelry_store", "mobile_phone", "optician", "bank", "fuel"]);
 
 /* ---- Seguir una vía ---- */
 // El punto de una línea más cercano a p: [metros, tramo, punto]
@@ -77,7 +74,7 @@ function puntosA(pts, ds) {
   return out;
 }
 // A qué distancias se sigue viendo lo mismo, según el tipo de pista
-const PASOS = { guardarrailes: [90, 180, 300, 450], arquitectura: [150, 300, 480, 700], bolardos: [55, 115, 175, 240, 310, 390, 480, 600], postes: [150, 320, 550, 900], lineas: [250, 600, 1100, 1800, 2700], coche: [300, 700, 1200, 2000, 3000], naturaleza: [400, 900, 1600, 2600, 3800] };
+const PASOS = { guardarrailes: [90, 180, 300, 450], bolardos: [55, 115, 175, 240, 310, 390, 480, 600], postes: [150, 320, 550, 900], lineas: [250, 600, 1100, 1800, 2700], coche: [300, 700, 1200, 2000, 3000] };
 // Lo que está en la cuneta se ve mejor mirando a lo largo de la vía, un poco hacia su lado: así entran los siguientes y no solo el que toca
 const ALO_LARGO = { bolardos: 45, guardarrailes: 32, postes: 40, lineas: 6 };
 // Inclinación y zoom con los que se mira cada cosa
@@ -97,17 +94,6 @@ async function sitiosPorVia({ a, o, h, cat }) {
   // El cuarto dato es el puesto (0-9 hacia delante, a-j hacia atrás): con él se guardan en ojo.json los que están mirados a ojo
   return [...puntosA(alante, ds).map(([p, q, r], k) => [p, q, r + rel, String(k)]), ...puntosA(atras, ds).map(([p, q, r], k) => [p, q, r + 180 + rel, "abcdefghij"[k]])].map(([p, q, r, k]) => [redondo(p), redondo(q), Math.round((r + 1080) % 360), k]);
 }
-// Tiendas cerca de un ejemplo, vistas desde la calle: [[lat, lng, rumbo], …]
-async function sitiosConCartel({ a, o }, quiero = 14) {
-  const [x, y] = enTesela([a, o]).map(Math.floor), out = [];
-  for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
-    const { vias, tiendas } = await tesela(x + dx, y + dy), calles = vias.filter((v) => v.c !== "service" && v.c !== "track" && v.c !== "motorway");
-    for (const t of tiendas) {
-      const m = masCerca(calles, t)[0]; if (!m || m.d < 4 || m.d > 18 || out.some((s) => metros(s, m.q) < 120)) continue;
-      const s = puntosA(resto(m.v.pts, m.i, m.q, true), [5])[0] || puntosA(resto(m.v.pts, m.i, m.q, false), [5])[0];
-      if (s) out.push([redondo(s[0]), redondo(s[1]), Math.round(rumbo(s, t))]);
-      if (out.length >= quiero) return out;
-    }
-  }
-  return out;
-}
+
+// Mirados uno a uno en Street View (23-12-2026): en estos sí se ve el poste, el guardarraíl o el bolardo. Pista → puestos de sitiosPorVia
+const OJO = {"spain/qBpO":"01","spain/aLWf":"b","spain/okgv":"123ab","united-states/wUyE":"01a","united-states/ggsD":"01ac","japan/72uf":"ab","brazil/YM9a":"cd","russia/PVJx":"13","russia/mXjR":"012bc","united-kingdom/WwjT":"2","france/u1uQ":"0","france/Bn7U":"b","france/Eqaj":"0","germany/jrD6":"0a","italy/NzGb":"0123bd","italy/6adv":"0123abcd","canada/MwL1":"3d","canada/FxqV":"02","south-africa/riHx":"02b","thailand/w9ag":"abc","thailand/pVKM":"0123abcd","poland/doge":"b","argentina/97t1":"c","argentina/ouvs":"abd","norway/O5ze":"bcd","norway/SSKX":"01","finland/8fWv":"a","finland/LRoW":"1","south-korea/12vs":"23a","new-zealand/Meh7":"ac","chile/y9xj":"0123ab","colombia/cSUD":"2d","peru/1XZ8":"cd","philippines/leAL":"b","malaysia/Dwit":"2abd","kenya/BMtm":"a","greece/iK1n":"3","greece/LomS":"c","romania/QpwL":"01d","ukraine/ftY0":"b","ukraine/3Khl":"3a","ukraine/9V71":"0a","ireland/Kiq5":"02ac","belgium/aGFv":"012abcd","belgium/UD8T":"a","austria/XNJA":"2","czechia/xfda":"0123abcd","czechia/IPjG":"0a","czechia/LS8m":"cd","hungary/dM2y":"0123a","slovakia/F7is":"d","slovakia/p0qp":"01b","croatia/qtTT":"0123abcd","slovenia/Jptp":"0123abcd","serbia/VSVy":"012ab","bulgaria/5asz":"abc","latvia/Ligx":"a","estonia/UV37":"1","ghana/m5GG":"012cd","estonia/ZNTy":"0","estonia/KNav":"0c","israel-west-bank/aDf0":"0a","israel-west-bank/ik9R":"1d","sri-lanka/AYFb":"013ac","vietnam/FGDV":"012abcd","vietnam/nwf2":"013c","vietnam/oR5n":"01d","vietnam/bsQx":"0","mongolia/2q6G":"a","bolivia/8kIo":"0123ab","bolivia/qTVY":"123","uruguay/HRMl":"0123abc","guatemala/kyzr":"3","dominican-republic/CWXA":"0a","botswana/p2pn":"0","argentina/bekw":"0c","indonesia/cPPJ":"0ad","turkey/DPuZ":"012cd","turkey/N5vS":"12","netherlands/qzbi":"0","sweden/mRCn":"2","japan/iauQ":"01ag","russia/zEsz":"0"};

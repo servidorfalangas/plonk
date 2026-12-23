@@ -447,7 +447,7 @@ async function pickLocation(tip, avoid, mustDiffer) {
 }
 
 function svHTML(r) {
-  if (r.c) return `<div class="sv"><iframe src="https://www.google.com/maps/embed?pb=!4v0!6m6!1m5!2m2!1d${+r.a}!2d${+r.o}!3f${+r.h || 0}!4f0!5f0.4" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe></div>`;
+  if (r.c) return `<div class="sv"><iframe src="https://www.google.com/maps/embed?pb=!4v0!6m6!1m5!2m2!1d${+r.a}!2d${+r.o}!3f${+r.h || 0}!4f${+r.t || 0}!5f${r.z == null ? 0.4 : (+r.z).toFixed(2)}" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe></div>`;
   if (!/^[\w-]{10,}$/.test(String(r.p))) return "";
   const zoom = Math.max(0, Math.min(2.5, Math.log2(90 / (r.f || 75)) - 0.3));
   const pb = `!4v0!6m8!1m7!1s${r.p}!2m2!1d${r.a || 0}!2d${r.o || 0}!3f${(+r.h || 0).toFixed(2)}!4f${(+r.t || 0).toFixed(2)}!5f${zoom.toFixed(2)}`;
@@ -913,13 +913,13 @@ async function startPracticeInner(catId, level) {
   if (currentTab !== tab) return;
   const loaded = slugs.filter((s) => DATA[s]);
   // «¿Qué país es?» solo se pregunta con pistas que distinguen países. En Ubicación aleatoria vale cualquier sitio
-  let pool = loaded.flatMap((s) => allTips(s, catId === "ubicacion"));
-  if (catId === "ubicacion") pool = pool.filter((t) => t.links.length);
-  else if (catId !== "mezcla") pool = pool.filter((t) => (t.cats || []).includes(catId));
+  // Gastados los sitios de las generales, entran las de zona del mismo tipo: el objeto está ahí igual y así no se repite
+  const conTipo = (l) => l.filter((t) => t.links.length && (catId === "mezcla" || catId === "ubicacion" || (t.cats || []).includes(catId)));
+  const pool = loaded.flatMap((s) => { if (catId === "ubicacion") return conTipo(allTips(s, true)); const l = conTipo(allTips(s)); return catId === "mezcla" || l.some(porEstrenar) ? l : [...conTipo(allTips(s, true)).filter((t) => !t.main && porEstrenar(t)), ...l]; });
   if (!pool.length) { toast("No hay pistas de este tipo en este nivel"); return go("practice"); }
   // Reparte entre países para que no salga siempre el mismo
   const byCountry = {};
-  for (const t of shuffle(pool)) (byCountry[t.slug] = byCountry[t.slug] || []).push(t);
+  for (const t of catId === "ubicacion" ? shuffle(pool) : antesNuevas(shuffle(pool))) (byCountry[t.slug] = byCountry[t.slug] || []).push(t);
   const picked = [];
   const lists = shuffle(Object.values(byCountry));
   for (let i = 0; picked.length < 32 && lists.some((l) => l.length); i++) {
@@ -980,11 +980,11 @@ async function startCountryPractice(selected) {
   } finally { starting = false; }
 }
 function oneCountryQueue(slug, others, mapa) {
-  const where = mapa ? shuffle(allTips(slug, true).filter((t) => !t.main && t.links.length)) : [];
-  const yes = shuffle(allTips(slug));
+  const where = mapa ? antesNuevas(shuffle(allTips(slug, true).filter((t) => !t.main && t.links.length))) : [];
+  const yes = antesNuevas(shuffle(allTips(slug).filter((t) => t.links.length)));
   // Los «no» salen de los parecidos, por turnos y con los mismos tipos de pista (poste con poste, señal con señal)
   const cats = new Set(yes.flatMap((t) => t.cats));
-  const lists = shuffle(others.map((x) => shuffle(allTips(x)).sort((a, b) => b.cats.some((c) => cats.has(c)) - a.cats.some((c) => cats.has(c)))));
+  const lists = shuffle(others.map((x) => antesNuevas(shuffle(allTips(x).filter((t) => t.links.length))).sort((a, b) => b.cats.some((c) => cats.has(c)) - a.cats.some((c) => cats.has(c)))));
   const no = [];
   for (let i = 0; no.length < 32 && lists.some((l) => l.length); i++) { const t = lists[i % lists.length].shift(); if (t) no.push(t); }
   const isIt = [];
@@ -1005,7 +1005,7 @@ function oneCountryQueue(slug, others, mapa) {
 }
 function severalQueue(slugs) {
   if (slugs.length < 2) return [];
-  const lists = shuffle(slugs.map((x) => shuffle(allTips(x))));
+  const lists = shuffle(slugs.map((x) => antesNuevas(shuffle(allTips(x).filter((t) => t.links.length)))));
   const out = [];
   while (out.length < 32 && lists.some((l) => l.length)) for (const l of shuffle([...lists])) if (l.length && out.length < 32) out.push(l.shift());
   return out.map((t) => ({ type: "practice", key: t.key, q: "pais", among: slugs }));
@@ -1128,10 +1128,10 @@ function prefetchSessionLocations() {
     const t = findTip(q.key.replace(/\|[pl]$/, ""));
     if (!t) continue;
     translateTip(t).catch(() => {});
-    pueblosDe(t.slug);
+    if (session.catId === "ubicacion") pueblosDe(t.slug); else for (const l of enlacesVia(t)) sitiosVia(t, l).catch(() => {});
     if (q.simple) { for (const k of [q.key]) { const x = k && findTip(k); if (x && x.img && /^\/images\/[\w\-./%() ]+$/.test(x.img)) new Image().src = imgURL(x.img); } continue; }
     if (q.q === "mapa" || q.learn) { t.links.slice(0, 4).forEach((l) => resolveLink(l)); continue; }
-    if (t.links.length && (!hayCalle(t.slug) || NO_SIEMPRE.includes(session.catId) || NO_SIEMPRE.includes(t.cats[0]))) ejemploNuevo(t).catch(() => {});
+    if (session.catId !== "ubicacion") t.links.slice(0, 4).forEach((l) => resolveLink(l));
   }
 }
 
@@ -1257,9 +1257,9 @@ async function nextItem() {
   }
   let loc = null;
   if (navigator.onLine) {
-    const pick = sitioPara(tip, CATS.some((c) => c.re && c.id === session.catId) ? session.catId : "").catch(() => null);
+    const pick = sitioPara(tip, session.catId).catch(() => null);
     // Con mala cobertura no se espera eternamente si la pista tiene foto: se pregunta con ella
-    loc = await (tip.img && !item.locOnly ? Promise.race([pick, sleep(9000).then(() => null)]) : pick);
+    loc = await (tip.img && !item.locOnly ? Promise.race([pick, sleep(7000).then(() => null)]) : pick);
   }
   if (!session) return;
   const noPhoto = !loc && !(tip.img && (navigator.onLine || (await imgCached(tip.img))));
@@ -1300,7 +1300,7 @@ function showIntro(item) {
     ${tip.img ? `<div class="clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
     <div class="intro-head"><span class="flag">${flag(tip.slug)}</span><b>${esc(countryName(tip.slug))}</b></div>
     ${catsHTML(tip)}
-    ${tip.links.length && !item.learn ? `<p class="small muted">Te lo preguntaré en sitios de Street View que no hayas visto.</p>` : ""}
+    ${tip.links.length && !item.learn ? `<p class="small muted">Te lo preguntaré en Street View, en sitios donde se ve.</p>` : ""}
     ${tipTextHTML(tip)}
     <div class="spacer"></div>
     <div class="actionbar"><button class="btn" id="ok">Entendido</button></div>`;
@@ -1323,8 +1323,8 @@ function showIntro(item) {
 }
 
 const hintOf = (tip) => CATS.find((c) => c.re && c.id === tip.cats[0]);
-// En un sitio cualquiera puede no haber bolardos a la vista: ahí no se pide fijarse en ellos
-const hintHTML = (item, tip, loc) => { const h = session.mode === "practice" && (CATS.find((c) => c.id === session.catId && c.re) || (item.q && hintOf(tip))); return h && !(loc && loc.c && NO_SIEMPRE.includes(h.id)) ? `<span class="hint">Fíjate en ${h.icon} ${esc(h.name.toLowerCase())}</span>` : ""; };
+// En un sitio cualquiera no se pide fijarse en nada: puede no estar
+const hintHTML = (item, tip, loc) => { const h = session.mode === "practice" && (CATS.find((c) => c.id === session.catId && c.re) || (item.q && hintOf(tip))); return h && !(loc && loc.c && !loc.via) ? `<span class="hint">Fíjate en ${h.icon} ${esc(h.name.toLowerCase())}</span>` : ""; };
 function showCard(item, tip, loc) {
   cierraFinal();
   const isIt = item.q === "esono";
@@ -1433,7 +1433,7 @@ function answer(item, tip, isLoc, chosen, where) {
       <button class="whybtn" id="why">${closed ? "Ver por qué ▾" : "Ocultar explicación ▴"}</button>
       <div class="sheet-body">
         ${correct || !chosen ? "" : `<button class="btn ghost small cmpbtn" data-cmp="${tip.slug}>${esc(chosen)}">${ic("dif")} ${esc(countryName(tip.slug))} o ${esc(countryName(chosen))}: ver las diferencias</button>`}
-        ${tip.img && isLoc ? `<p class="small muted seek">${isLoc.c ? `Una pista de ${esc(countryName(tip.slug))}. Búscala en la calle; no siempre sale:` : "Esto es lo que había que ver:"}</p><div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
+        ${tip.img && isLoc ? `<p class="small muted seek">${isLoc.c && !isLoc.via ? `Una pista de ${esc(countryName(tip.slug))}. Búscala en la calle; no siempre sale:` : "Esto es lo que había que ver:"}</p><div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
         ${catsHTML(tip)}
         ${tipTextHTML(tip)}
         <button class="linkbtn muted" id="hide">No volver a mostrar esta tarjeta</button>
@@ -1528,7 +1528,7 @@ async function renderHome() {
     ${n || daily ? `<h2>Repaso</h2><p class="muted">${n ? `${due ? `<b>${due}</b> ${due === 1 ? "pista" : "pistas"} de las que ya sabes` : ""}${due && fresh ? " y " : ""}${fresh ? `<b>${fresh}</b> ${fresh === 1 ? "nueva" : "nuevas"}` : ""}.` : "Lo tienes a medias."}</p>
     <button class="btn ghost" id="start">${daily ? esc(snapshotLabel(daily)) : `Empezar repaso (${n} ${n === 1 ? "pista" : "pistas"})`}</button>` : ""}
     <div id="install" style="margin-top:14px">${installHTML(false)}</div>
-    <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google. Mapas © OpenStreetMap y geoBoundaries (CC BY 4.0). Pueblos de GeoNames (CC BY 4.0) y prefijos de libphonenumber (Apache 2.0).</p>`;
+    <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google. Mapas © OpenStreetMap, OpenMapTiles (con OpenFreeMap) y geoBoundaries (CC BY 4.0). Pueblos de GeoNames (CC BY 4.0) y prefijos de libphonenumber (Apache 2.0).</p>`;
   drawWorld(app.querySelector(".world"));
   bindInstall();
   $("#jugar").onclick = () => { if (part && !confirm("¿Empezar otra? La que tienes a medias se pierde.")) return; olvidaJuego(); jugar({ level: S.settings.level }); };

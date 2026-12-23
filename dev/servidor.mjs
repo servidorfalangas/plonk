@@ -86,7 +86,7 @@ export function crearServidor({ retraso = 0 } = {}) {
     }
     if (ruta === "/api/resolve") {
       const m = (url.searchParams.get("u") || "").match(/!1s([\w-]+)!/);
-      return envia(200, "application/json", JSON.stringify(m ? { pano: m[1], ...(([a, o]) => ({ lat: a, lng: o }))(SITIOS[m[1].replace(/^PANO_|_\d+_abcdef$/g, "").replace(/_/g, "-")] || [0, 0]), heading: 0, pitch: 0, fov: 75 } : { dead: true }));
+      return envia(200, "application/json", JSON.stringify(m ? { pano: m[1], ...(([a, o]) => ({ lat: +(a + (+(m[1].match(/_(\d+)_abcdef$/) || [])[1] || 0) * 0.002).toFixed(5), lng: o }))(SITIOS[m[1].replace(/^PANO_|_\d+_abcdef$/g, "").replace(/_/g, "-")] || [0, 0]), heading: 0, pitch: 0, fov: 75 } : { dead: true }));
     }
     try {
       const f = normalize(join(PUBLIC, ruta === "/" ? "index.html" : ruta));
