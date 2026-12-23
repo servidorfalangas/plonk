@@ -15,7 +15,7 @@ async function cargaCiudades() { if (!CIUDADES) try { const r = await pide("/map
 const deZona = (slug) => DATA[slug].steps.flatMap((s) => s.tips).filter((t) => !t.main && !S.hidden[slug + "/" + t.id]);
 const subDe = (t) => (t.sub2 === undefined ? (t.sub2 = subtemaDe(t.text)) : t.sub2);
 // Las pistas de un subtema que tienen sitio en Street View, y las láminas (mapas e infografías) que lo explican
-const pistasZona = (slug, id) => allTips(slug, true).filter((t) => !t.main && t.links.length && (id === "varios" ? VARIOS[slug]?.has(t.key) : subDe(t) === id));
+const pistasZona = (slug, id) => todasTips(slug, true).filter((t) => !t.main && t.links.length && (id === "varios" ? VARIOS[slug]?.has(t.key) : subDe(t) === id));
 const laminasDe = (slug, id) => deZona(slug).filter((t) => t.img && !t.links.length && subDe(t) === id).map((t) => withMeta(t, slug));
 const VARIOS = {};
 const recortes = (slug, id) => Object.entries(LAMINAS?.[paisMapa(slug)]?.l || {}).filter(([, l]) => l.t === id);
@@ -67,15 +67,15 @@ async function temasDe(slug) {
   const regs = m.r.filter(([n]) => n);
   if (regs.length >= 5) out.push({ id: "regiones", icon: "mapa", nombre: "Regiones", desc: `Dónde está cada una de las ${regs.length}`, modos: calle ? ["nombres", "calle"] : ["nombres"] });
   // Cada país enseña sus propios temas: primero los que más dan de sí. Los de una sola pista van juntos
-  const sueltas = [], temas = [], todas = allTips(slug, true).filter((t) => !t.main && t.links.length);
+  const sueltas = [], temas = [], todas = todasTips(slug, true).filter((t) => !t.main && t.links.length);
   for (const [id, icon, nombre] of SUBTEMAS) {
     const l = todas.filter((t) => subDe(t) === id), lam = laminasDe(slug, id), rec = recortes(slug, id);
     if (l.length < 2 && !lam.length && !rec.length) { sueltas.push(...l); continue; }
     if (id === "codigos-zona" && (cod[k] || suyos) && l.length < 2) { sueltas.push(...l); continue; }
     const modos = [rec.length && "piezas", l.length >= 2 && "pistas", (lam.length || rec.length) && calle && "calle"].filter(Boolean);
     if (!modos.length) { sueltas.push(...l); continue; }
-    const piezas = rec.reduce((a, [, x]) => a + x.r.length, 0), sitios = l.reduce((a, t) => a + t.links.length, 0);
-    temas.push({ id: "st:" + id, icon, nombre, modos, peso: l.length + lam.length * 3 + piezas, desc: [piezas && `${piezas} para distinguir`, l.length && `${l.length} ${l.length === 1 ? "pista" : "pistas"}, ${sitios} ${sitios === 1 ? "sitio" : "sitios"}`, !piezas && lam.length && `${lam.length} ${lam.length === 1 ? "mapa" : "mapas"}`].filter(Boolean).join(" · ") });
+    const piezas = rec.reduce((a, [, x]) => a + x.r.length, 0), sitios = l.reduce((a, t) => a + (t.lm ? t.lm.k : t.links.length), 0);
+    temas.push({ id: "st:" + id, icon, nombre, modos, peso: l.length + lam.length * 3 + piezas, desc: [piezas && `${piezas} para distinguir`, l.length && `${l.length} ${l.length === 1 ? "pista" : "pistas"}, ${miles(sitios)} ${sitios === 1 ? "sitio" : "sitios"}`, !piezas && lam.length && `${lam.length} ${lam.length === 1 ? "mapa" : "mapas"}`].filter(Boolean).join(" · ") });
   }
   out.push(...temas.sort((a, b) => b.peso - a.peso));
   sueltas.push(...todas.filter((t) => !subDe(t)));
@@ -150,7 +150,7 @@ async function abreTema(slug, tema) {
   if (tema.id.startsWith("st:")) {
     const c = tema.id.slice(3), l = pistasZona(slug, c), rec = recortes(slug, c);
     // Los mapas de la guía sobre lo mismo van primero: son la mejor chuleta
-    const hoja = (t) => `<div class="guide-tip">${t.img ? `<div class="clue" data-zoom>${imgHTML(t.img)}</div>` : ""}<div class="body">${tipTextHTML(t)}</div></div>`;
+    const hoja = (t) => `<div class="guide-tip">${t.img ? `<div class="clue" data-zoom>${imgHTML(t.img)}</div>` : ""}<div class="body">${tipTextHTML(t)}${autorHTML(t)}</div></div>`;
     cuerpo.innerHTML = `${rec.map(([img, x]) => `<div class="piezas">${x.r.map((q) => `<figure>${recorteHTML(img, x, q, 150)}<figcaption>${esc(q.slice(4).join(", "))}</figcaption></figure>`).join("")}</div>`).join("")}<div class="hojas">${[...laminasDe(slug, c), ...l].map(hoja).join("")}<p class="small muted">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0.</p></div>`;
     return fillTranslations(cuerpo);
   }
@@ -334,7 +334,7 @@ async function empezarPistasZona(slug, tema) {
       for (const t of par) if (!S.learned[t.key]) queue.push({ type: "intro", learn: true, key: t.key });
       queue.push(...shuffle([...par]).map((t) => ({ type: "practice", key: t.key, q: "mapa" })));
     }
-    queue.push(...shuffle(elegidas.filter((t) => t.links.length > 1)).slice(0, 5).map((t) => ({ type: "practice", key: t.key, q: "mapa" })));
+    queue.push(...shuffle(elegidas.filter((t) => (t.lm ? t.lm.k : t.links.length) > 1)).slice(0, 5).map((t) => ({ type: "practice", key: t.key, q: "mapa" })));
     beginSession({ mode: "practice", queue, pool: [slug], catId: CATS.some((c) => c.id === tema.icon) ? tema.icon : "mezcla", countries: [slug], tema: { slug, tema }, goal: queue.filter((q) => q.type !== "intro").length, label: `${countryName(slug)}: ${enMinuscula(tema.nombre)}` });
   } finally { starting = false; }
 }

@@ -57,6 +57,7 @@ async function sitioNuevo(slug, { cat = "", vale = null } = {}) {
 }
 // Se llama al enseñarlo: ya no vuelve a salir
 function estrena(r) {
+  if (r && r.lm && !yaVisto(r)) { (S.lmv = S.lmv || {})[r.lm] = (S.lmv[r.lm] || 0) + 1; save(); }
   apuntaVisto(r); if (!r || !r.c || !r.k) return;
   const c = ((S.calle = S.calle || {})[r.k] = S.calle[r.k] || [0, 0]); c[0]++; save();
 }
@@ -67,8 +68,8 @@ function enNegro(r) {
   save();
 }
 function botonNegro(caja, r, otro) {
-  if (!r || !(r.c || r.mio)) return;
-  const b = document.createElement("button"); b.className = "chip cambia"; b.textContent = r.via || r.mio ? "¿No se ve? Otro sitio" : "¿En negro? Otro sitio";
+  if (!r || !(r.c || r.lm)) return;
+  const b = document.createElement("button"); b.className = "chip cambia"; b.textContent = r.via || r.lm ? "¿No se ve? Otro sitio" : "¿En negro? Otro sitio";
   b.onclick = (e) => { e.stopPropagation(); if (b.dataset.used) return; b.dataset.used = 1; if (otro() !== false) enNegro(r); };
   caja.append(b);
 }
@@ -79,6 +80,7 @@ function botonNegro(caja, r, otro) {
 const A_OJO = ["bolardos", "postes", "guardarrailes"], SEGURAS = ["lineas", "coche"];
 const NO_SIGUE = /zebra|crosswalk|crossing|junction|intersection|stop line|give way|yield|arrow|bike lane|bus lane|parking/i; // marcas que están en un punto y no a lo largo
 function viaDe(tip) {
+  if (tip.lm) return "";
   if (OJO[tip.key]) return A_OJO.find((c) => tip.cats.includes(c)) || "";
   const c = tip.cats[0]; return SEGURAS.includes(c) && !(c === "lineas" && NO_SIGUE.test(String(tip.text[0] || ""))) ? c : "";
 }
@@ -101,8 +103,7 @@ const conPrisa = (p, ms, si) => Promise.race([p.catch(() => si), sleep(ms).then(
 const ordenVisto = (r) => { let n = 0; const k = claveSitio(r.a, r.o); for (const x of vistos()) { if (x === k) return n; n++; } return -1; };
 // El sitio de una pregunta: siempre uno donde se ve la pista. Antes los que no han salido nunca; si no quedan, el que hace más que no sale
 async function sitioPista(tip) {
-  // Los que has cargado tú van delante: están elegidos a mano para que se vea
-  const c = catMia(tip); if (c) { const l = sitiosMios(tip.slug, c), sin = l.filter((r) => !yaVisto(r)); if (sin.length) return sin[Math.floor(Math.random() * sin.length)]; if (tip.mio) return l.sort((x, y) => ordenVisto(x) - ordenVisto(y))[0] || null; }
+  if (tip.lm) return sitioLM(tip);
   const malos = S.sinCalle || {}, bueno = (r) => r && !malos[r.link];
   const via = (await conPrisa(Promise.all(enlacesVia(tip).map((l) => sitiosVia(tip, l).catch(() => []))), 4500, [])).flat().filter(bueno), nuevos = via.filter((r) => !yaVisto(r));
   // El primer enlace es el de la foto de la guía: solo si no hay otra cosa
@@ -113,18 +114,19 @@ async function sitioPista(tip) {
   return [...via, ...ejemplos, f].filter(Boolean).sort((x, y) => ordenVisto(x) - ordenVisto(y))[0] || null;
 }
 // ¿Le queda algún sitio por estrenar? Sin preguntar a nadie: solo con lo que ya se sabe
-const porEstrenar = (tip) => quedanMios(tip) || !!viaDe(tip) || tip.links.some((l) => RES[l] !== false && !(RES[l] && yaVisto(RES[l])));
+const porEstrenar = (tip) => (tip.lm ? quedanLM(tip) : false) || !!viaDe(tip) || !tip.lm && tip.links.some((l) => RES[l] !== false && !(RES[l] && yaVisto(RES[l])));
 // Primero las pistas con sitios sin estrenar, en el orden en que venían
 const antesNuevas = (l) => { const si = l.filter(porEstrenar); return [...si, ...l.filter((t) => !si.includes(t))]; };
 
 // El sitio de una pregunta de país
 async function sitioPara(tip, cat) {
   // «Ubicación aleatoria» no promete ninguna pista: un pueblo o ciudad cualquiera
-  if (cat === "ubicacion" && hayCalle(tip.slug)) { const r = await sitioNuevo(tip.slug); if (r) return r; }
+  if (cat === "ubicacion" && hayCalle(tip.slug) && !(tip.lm && Math.random() < .6)) { const r = await sitioNuevo(tip.slug); if (r) return r; }
   return sitioPista(tip);
 }
 // El de una pregunta de mapa: la zona de la pista es donde está el sitio
 async function sitioZona(tip, m, spots) {
+  if (tip.lm) return sitioZonaLM(tip, m);
   const r = await sitioPista(tip);
   if (r) { const [x, y] = toMap(m, r.a, r.o); if (x >= 0 && y >= 0 && x <= m.w && y <= m.h) return { lat: r.a, lng: r.o, x, y, link: r.link, r }; }
   return shuffle([...spots])[0];

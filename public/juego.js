@@ -26,6 +26,18 @@ const ICONOS = {
   sobre: '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3.5 7l8.500 6.500L20.500 7"/>',
   carretera: '<path d="M12 3l7.500 2.500v6c0 4.500-3.200 7.800-7.500 9.500-4.300-1.700-7.500-5-7.500-9.500v-6z"/><path d="M9 10l1.500-1v6M14 9h1.500M13.500 12h2"/>',
   telefono: '<path d="M6 3.5h3l1.5 5-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2 5 1.5v3c0 1.1-.9 2-2 2C10.5 20 4 13.5 4 5.5c0-1.1.9-2 2-2z"/>',
+  ciudades: '<path d="M4 20V9h6v11M10 20V4h5v16M15 20v-8h5v8M3 20h18M6.500 12h1M6.500 15h1M12 7.500h1M12 11h1M12 14.500h1M17 15h1"/>',
+  rutas: '<path d="M7 20c0-4 10-4 10-8S8 9 8 4M12 20c.5-2.500 8-3.500 8-8"/><circle cx="8" cy="4" r="1.500"/>',
+  carteles: '<path d="M4 5h16v7H4zM8 12v8M16 12v8M7 8.500h10"/>',
+  telefonos: '<path d="M6 3.500h3l1.500 5-2 1.500a11 11 0 0 0 5.500 5.500l1.500-2 5 1.500v3c0 1.100-.9 2-2 2C10.500 20 4 13.500 4 5.500c0-1.100.9-2 2-2z"/>',
+  escudos: '<path d="M12 3l7.500 2.500v6c0 4.500-3.200 7.800-7.500 9.500-4.300-1.700-7.500-5-7.500-9.500v-6z"/><path d="M9 10l1.500-1v6M14 9h1.500M13.500 12h2"/>',
+  infraestructura: '<path d="M5 20h14M8 20l2-15h4l2 15M9 12h6M8.500 16h7M9.500 8h5"/>',
+  vegetacion: '<path d="M12 21v-8M12 13c0-4-3-6-7-6 0 4 3 6 7 6zM12 10c0-4 3-6 7-6 0 4-3 6-7 6zM5 21h14"/>',
+  vehiculos: '<path d="M3 16V7h11v9M14 10h4l3 3.500V16H3"/><circle cx="7" cy="17" r="1.800"/><circle cx="17" cy="17" r="1.800"/>',
+  paradas: '<rect x="5" y="4" width="14" height="13" rx="2"/><path d="M5 11h14M8 17v2.500M16 17v2.500M8 14h1M15 14h1"/>',
+  chevrons: '<path d="M4 6l5 6-5 6M10 6l5 6-5 6M16 6l5 6-5 6"/>',
+  stop: '<path d="M8.500 3.500h7l5 5v7l-5 5h-7l-5-5v-7zM8 12h8"/>',
+  peatones: '<circle cx="12" cy="5" r="1.800"/><path d="M12 8.500v5M12 13.500 9 20M12 13.500l3 6.500M8.500 12l3.500-2.500 3.500 2.500"/>',
   libro: '<path d="M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5V20"/>',
 };
 const ic = (n) => (ICONOS[n] ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[n]}</svg>` : "");
@@ -161,7 +173,9 @@ async function buscaSitio() {
   // Más de la mitad, un sitio cualquiera del país que no haya salido nunca. Y a ratos, uno donde se ve una pista, que se enseña al terminar
   if (Math.random() < .6) for (const x of orden.slice(0, 6)) { if (!hayCalle(x)) continue; const p = await unPueblo(x); if (juego !== g) return null; if (p) return p; }
   for (let vuelta = 0; vuelta < (g.slug ? 1 : 2); vuelta++) for (const x of orden) {
-    const pistas = shuffle(DATA[x].steps.flatMap((s) => s.tips).filter((t) => t.links.length && !t.graf && !S.hidden[x + "/" + t.id]));
+    // De tus mapas y de la guía, a partes iguales si se puede
+    const suyas = shuffle(DATA[x].steps.flatMap((s) => s.tips).filter((t) => t.links.length && !t.graf && !S.hidden[x + "/" + t.id])), mias = shuffle(tipsLM(x).filter(quedanLM));
+    const pistas = suyas.flatMap((t, i) => (mias[i] ? [mias[i], t] : [t])).concat(mias.slice(suyas.length)); if (Math.random() < .3 && suyas.length) pistas.unshift(suyas[0]);
     for (const t of pistas.slice(0, g.slug ? 40 : 2)) {
       const tm = withMeta(t, x), v = viaDe(tm) ? (await conPrisa(sitiosVia(tm, t.links[0]), 5000, [])).filter((r) => !yaVisto(r) && !(S.sinCalle || {})[r.link]) : [];
       if (juego !== g) return null;
@@ -309,7 +323,7 @@ const frase = (p) => (p >= 4990 ? "¡Clavado!" : p >= 4000 ? "¡Muy cerca!" : p 
 // Lo que delataba el sitio: la pista de la guía de donde sale
 function pistaHTML(key) {
   const t = findTip(key);
-  return t ? `<p class="small muted seek">Lo que delata este sitio:</p>${t.img ? `<div class="clue small-clue" data-zoom>${imgHTML(t.img)}</div>` : ""}${catsHTML(t)}${tipTextHTML(t)}` : "";
+  return t && t.lm ? explicaLM(t).replace("Esto es lo que había que ver:", "Lo que delata este sitio:") : t ? `<p class="small muted seek">Lo que delata este sitio:</p>${t.img ? `<div class="clue small-clue" data-zoom>${imgHTML(t.img)}</div>` : ""}${catsHTML(t)}${tipTextHTML(t)}` : "";
 }
 function pintaResultado(ronda, n, m) {
   const slug = ronda.key.split("/")[0];
@@ -375,7 +389,7 @@ async function jugarRacha() {
     const faltan = shuffle(slugs.filter((x) => !DATA[x])), hay = slugs.length - faltan.length;
     if (hay < 12) await loadMany(faltan.slice(0, 12 - hay), (i, n) => { if (currentTab === tab) loadingScreen(`Preparando países… ${i}/${n}\n(solo la primera vez)`); });
     if (currentTab !== tab) return;
-    const pool = slugs.filter((x) => DATA[x]), listas = shuffle(pool.map((x) => shuffle(allTips(x, true).filter((t) => t.links.length)))), cola = [];
+    const pool = slugs.filter((x) => DATA[x]), listas = shuffle(pool.map((x) => shuffle([...allTips(x, true), ...tipsLM(x).filter(sirvePais)].filter((t) => t.links.length)))), cola = [];
     while (cola.length < 150 && listas.some((l) => l.length)) for (const l of listas) if (l.length) cola.push(l.shift());
     if (!cola.length) { toast("No hay sitios para jugar ahora mismo"); return go("home"); }
     beginSession({ mode: "racha", level, pool, queue: cola.map((t) => ({ type: "practice", key: t.key, q: "pais", locOnly: true })) });
@@ -418,7 +432,7 @@ function paisDe(p) {
   return (suyos.find((c) => c.code.length === 2) || suyos[0] || {}).slug || null;
 }
 const pinta = (m, k, color) => GEO[k] && L.polygon(GEO[k], { interactive: false, color, weight: 2, fillColor: color, fillOpacity: .28 }).addTo(m);
-const hudSesion = () => { const t = topbar().match(/width:([\d.]+)%[\s\S]*muted">([^<]*)</); return `<div class="dato ancho"><span>${t ? t[2] : ""}</span><div class="progress"><i style="width:${t ? t[1] : 0}%"></i></div></div>`; };
+const hudSesion = () => { const t = topbar().match(/width:([\d.]+)%[\s\S]*muted">([^<]*)</); return `<div class="dato ancho"><span>${t ? t[2] : ""}</span><div class="progress"><i style="width:${t ? t[1] : 0}%"></i></div></div>${session.npts ? `<div class="dato"><span>Puntos</span><b>${miles(session.pts)}</b></div>` : ""}`; };
 
 // «¿En qué país estás?»: se toca el país en el mapa del mundo
 function preguntaPais(item, tip, loc, hint) {
@@ -427,10 +441,10 @@ function preguntaPais(item, tip, loc, hint) {
     media: loc ? svHTML(loc) : `<div class="clue loading-img">${imgHTML(tip.img)}</div>`, hud: hudSesion(), alSalir: quitSession,
     pregunta: `${loc ? "¿En qué país estás?" : "¿De qué país es esta pista?"}${hint}`, boton: "Es este país", listo: vigilaMedia(item, tip, loc),
     alMarcar: (p, caja, m) => {
-      const g = loc && loc.mio && gemeloDe(tip.slug, loc.mio), suyo = enPais(k, p) || juntoA(k, p, 60), delGemelo = !suyo && g && enPais(codigo(g), p), ok = suyo || delGemelo, otro = ok ? null : paisDe(p);
+      const g = iguales(tip).find((x) => enPais(codigo(x), p)), suyo = enPais(k, p) || juntoA(k, p, 60), delGemelo = !suyo && !!g, ok = suyo || delGemelo, otro = ok ? null : paisDe(p);
       const l = limites(tip.slug), sitio = loc && (loc.a || loc.o) ? [loc.a, loc.o] : l ? [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2] : p;
       pinta(m, k, "#1fae78"); if (otro) pinta(m, codigo(otro), "#ff4d5e");
-      answer(item, tip, loc, ok ? tip.slug : otro, { correct: ok, title: `${ok ? "✓" : "✗ Era"} ${flag(tip.slug)} ${esc(countryName(tip.slug))}`, sub: delGemelo ? `Te vale: ${esc(countryName(g))} los tiene iguales` : ok ? "¡Bien!" : otro ? `Marcaste ${esc(countryName(otro))}` : "Marcaste fuera de los países de la guía" });
+      answer(item, tip, loc, ok ? tip.slug : otro, { correct: ok, title: `${ok ? "✓" : "✗ Era"} ${flag(tip.slug)} ${esc(countryName(tip.slug))}`, sub: delGemelo ? `Te vale: en ${esc(countryName(g))} es igual` : ok ? "¡Bien!" : otro ? `Marcaste ${esc(countryName(otro))}` : "Marcaste fuera de los países de la guía" });
       ensenaSitio(m, ok ? null : p, sitio, "#back .sheet");
     },
   });
@@ -464,8 +478,9 @@ function preguntaZona(item, tip, zona, spots, hint, sitio) {
       // También vale otro sitio donde la guía dice que se ve la misma pista
       const da = vale(sitio) ? sitio : spots.find(vale), mejor = da || sitio, km = kmBetween(p, [mejor.lat, mejor.lng]), reg = regionAt(zona, mejor.x, mejor.y);
       if (reg >= 0) L.polygon(regs[reg].aros, { interactive: false, color: "#1fae78", weight: 2, fillColor: "#1fae78", fillOpacity: .28 }).addTo(m);
+      if (!item.retry && !session.inRetry) { session.pts = (session.pts || 0) + puntos(km, escala); session.npts = (session.npts || 0) + 1; }
       answer(item, tip, sitio.r, null, { correct: !!da, title: da ? "✓ ¡Bien!" : "✗ No era ahí", sub: `${reg >= 0 && regs[reg].nombre ? esc(regs[reg].nombre) + ", a" : "A"} ${kmTexto(km)}. ${miles(puntos(km, escala))} puntos` });
-      ensenaSitio(m, p, [mejor.lat, mejor.lng], "#back .sheet", spots.filter((s) => s !== mejor).map((s) => [s.lat, s.lng]));
+      ensenaSitio(m, p, [mejor.lat, mejor.lng], "#back .sheet", spots.filter((s) => s !== mejor && kmBetween([s.lat, s.lng], [mejor.lat, mejor.lng]) > escala / 60).slice(0, 12).map((s) => [s.lat, s.lng]));
     },
   });
   L.polygon(regs.flatMap((r) => r.aros), { interactive: false, color: "#5a6bc4", weight: .8, opacity: .7, fill: false }).addTo(m);
