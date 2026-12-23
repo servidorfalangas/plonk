@@ -1040,7 +1040,9 @@ function kmBetween([a, b], [c, d]) {
 }
 const hitCtx = document.createElement("canvas").getContext("2d");
 function regionAt(m, x, y) {
-  const inside = (a, b) => m.r.findIndex(([, d]) => hitCtx.isPointInPath(new Path2D(d), a, b));
+  // Si hay una región dentro de otra (Kiev y su óblast), vale la pequeña
+  const tam = (d) => { const w = +(d.match(/-?\d+/g) || []).length; return w; };
+  const inside = (a, b) => { let v = -1; m.r.forEach(([, d], i) => { if (hitCtx.isPointInPath(new Path2D(d), a, b) && (v < 0 || tam(d) < tam(m.r[v][1]))) v = i; }); return v; };
   let i = inside(x, y);
   // En la costa el mapa va simplificado y el punto puede caer en el agua: vale la región de al lado
   for (const r of [4, 8, 14]) for (let k = 0; i < 0 && k < 8; k++) i = inside(x + r * Math.cos((k * Math.PI) / 4), y + r * Math.sin((k * Math.PI) / 4));

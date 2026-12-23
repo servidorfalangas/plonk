@@ -1,5 +1,5 @@
-const VERSION = "plonk-v23";
-const SHELL = ["/", "/style.css?v=23", "/juego.js?v=23", "/curso.js?v=23", "/subtemas.js?v=23", "/temas.js?v=23", "/app.js?v=23", "/manifest.webmanifest", "/mapas/mundo.json", "/fuentes/unbounded-800.woff2", "/fuentes/poppins-400.woff2", "/fuentes/poppins-600.woff2", "/fuentes/poppins-700.woff2", "/icon.svg", "/icon-180.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
+const VERSION = "plonk-v24";
+const SHELL = ["/", "/style.css?v=24", "/juego.js?v=24", "/curso.js?v=24", "/subtemas.js?v=24", "/temas.js?v=24", "/app.js?v=24", "/manifest.webmanifest", "/mapas/mundo.json", "/fuentes/unbounded-800.woff2", "/fuentes/poppins-400.woff2", "/fuentes/poppins-600.woff2", "/fuentes/poppins-700.woff2", "/icon.svg", "/icon-180.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 
 self.addEventListener("install", (e) => {
   // cache: "reload" para no guardar una copia vieja de la caché del navegador

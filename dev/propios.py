@@ -30,11 +30,12 @@ def dentro(aro, x, y):
 norm = lambda s: re.sub(r"[^a-z0-9 ]", "", unicodedata.normalize("NFD", s.lower().replace("ı", "i").replace("ł", "l").replace("ø", "o").replace("đ", "d").replace("-", " ").replace("’", "").replace("'", ""))).strip()
 class Mapa:
     def __init__(s, code):
-        s.m = json.load(open(f"{M}/{code}.json")); s.r = []
+        s.m = json.load(open(f"{M}/{code}.json")); s.r = []; s.g = {}
         for n, d in s.m["r"]:
             a = aros(d); s.r.append((n, [(q, min(p[0] for p in q), max(p[0] for p in q), min(p[1] for p in q), max(p[1] for p in q)) for q in a]))
+        s.tam = [max((x1 - x0) * (y1 - y0) for _, x0, x1, y0, y1 in a) if a else 9e9 for _, a in s.r]
         from nombres import antes
-        viejo = antes(code); s.n = {**{norm(viejo[n]): i for i, (n, _) in enumerate(s.r) if n in viejo}, **{norm(n): i for i, (n, _) in enumerate(s.r)}}
+        viejo = antes(code); otros = {"UA": {"Kyiv": "Kiev (ciudad)", "Kharkiv": "Járkov", "Lviv": "Leópolis", "Odessa": "Odesa", "Kherson": "Jersón"}}.get(code, {}); s.n = {**{norm(a): next(i for i, (n, _) in enumerate(s.r) if n == b) for a, b in otros.items()}, **{norm(viejo[n]): i for i, (n, _) in enumerate(s.r) if n in viejo}, **{norm(n): i for i, (n, _) in enumerate(s.r)}}
     def en(s, la, lo, holgura=True):
         v = s.m.get("m")
         if v and v[0] < lo < v[2] and v[1] < la < v[3]: lo += v[4]; la += v[5]
@@ -43,9 +44,16 @@ class Mapa:
         for r in (0, 4, 9) if holgura else (0,):
             for k in range(8 if r else 1):
                 X, Y = x + r * math.cos(k * .785), y + r * math.sin(k * .785)
-                for i, (_, ar) in enumerate(s.r):
-                    if s.r[i][0] and any(x0 <= X <= x1 and y0 <= Y <= y1 and dentro(a, X, Y) for a, x0, x1, y0, y1 in ar): return i
+                hay = [i for i, (_, ar) in enumerate(s.r) if s.r[i][0] and any(x0 <= X <= x1 and y0 <= Y <= y1 and dentro(a, X, Y) for a, x0, x1, y0, y1 in ar)]
+                if hay: return min(hay, key=lambda i: s.tam[i])   # Kiev está dentro del óblast de Kiev
         return None
+    def trozos(s, reg):
+        """en cuántos trozos separados quedan unas regiones"""
+        from shapely.geometry import Polygon
+        from shapely.ops import unary_union
+        for i in reg:
+            if i not in s.g: s.g[i] = unary_union([Polygon(q).buffer(0) for q, *_ in s.r[i][1] if len(q) > 3]).buffer(8)
+        u = unary_union([s.g[i] for i in reg]); return len(getattr(u, "geoms", [u]))
     def idx(s, nombres):
         out = []
         for n in nombres:
@@ -57,6 +65,9 @@ class Mapa:
             out.append(i)
         return sorted(set(out))
 
+ESPANOL = dict(x.split("=") for x in "Moscow=Moscú|Saint Petersburg=San Petersburgo|Athens=Atenas|Belgrade=Belgrado|Kyiv=Kiev|Ulan Bator=Ulán Bator|Ulaanbaatar=Ulán Bator|Seoul=Seúl|Taipei=Taipéi|Phnom Penh=Nom Pen|Bishkek=Biskek|Astana=Astaná|Tbilisi=Tiflis|Yerevan=Ereván|Jerusalem=Jerusalén|Tel Aviv=Tel Aviv|Cairo=El Cairo|Alexandria=Alejandría|Giza=Guiza|Aswan=Asuán|Damascus=Damasco|Baghdad=Bagdad|Amman=Ammán|Muscat=Mascate|Tunis=Túnez|Thessaloniki=Tesalónica|Thessaloníki=Tesalónica|Piraeus=El Pireo|Patra=Patras|Heraklion=Heraclión|Irákleion=Heraclión|Lárisa=Larisa|Volgograd=Volgogrado|Arkhangelsk=Arcángel|Arkhangel’sk=Arcángel|Astrakhan=Astracán|Yekaterinburg=Ekaterimburgo|Khabarovsk=Jabárovsk|Nizhniy Novgorod=Nizhni Nóvgorod|Nizhny Novgorod=Nizhni Nóvgorod|Rostov-na-Donu=Rostov del Don|Rostov-on-Don=Rostov del Don|Chelyabinsk=Cheliábinsk|Yakutsk=Yakutsk|Kazan=Kazán|Krasnoyarsk=Krasnoyarsk|Vladivostok=Vladivostok|Odessa=Odesa|Odesa=Odesa|Lviv=Leópolis|Kharkiv=Járkov|Kherson=Jersón|Skopje=Skopie|Dhaka=Daca|Kathmandu=Katmandú|Thimphu=Timbu|Yangon=Rangún|Mandalay=Mandalay|Vientiane=Vientián|Luang Prabang=Luang Prabang|Mumbai=Bombay|Kolkata=Calcuta|New Delhi=Nueva Delhi|Sofia=Sofía|Beirut=Beirut|Tripoli=Trípoli|Sidon=Sidón|Abu Dhabi=Abu Dabi|Dubai=Dubái|Sharjah=Sarja|Bethlehem=Belén|Nazareth=Nazaret|Aqaba=Áqaba|Tokyo=Tokio|Kyoto=Kioto".split("|"))
+def ciudadES(n): return ESPANOL.get(n, n)
+feo = lambda n: len(n) > 22 or re.search(r"[0-9(/,]", n)
 ciudades = collections.defaultdict(list)
 def cargaCiudades():
     import geonamescache
@@ -101,7 +112,7 @@ def escrito(p, m):
         e.append((n, i, v))
     return dict(id="escrito", icon="idioma", nombre="Ciudades en " + LETRAS[p] if p != "IN" else "Ciudades en las letras de cada estado", desc=f"{len(e)} ciudades como salen en las señales", estilo="escrito", busca="el nombre de una ciudad en una señal",
                 nota="Los nombres de las ciudades grandes son los que más salen en las señales. No hace falta saber leerlos: basta con reconocer la forma.",
-                c=[[n, [i], v["name"]] for n, i, v in e], s=[[round(v["latitude"], 5), round(v["longitude"], 5), v["name"], k] for k, (n, i, v) in enumerate(e)])
+                c=[[n, [i], ciudadES(v["name"])] for n, i, v in e], s=[[round(v["latitude"], 5), round(v["longitude"], 5), ciudadES(v["name"]), k] for k, (n, i, v) in enumerate(e)])
 SIN = []
 
 # ---- finales y principios de los nombres de los pueblos ----
@@ -118,6 +129,15 @@ def patron(b):
     if b.startswith("-"): return ("." if len(x) > 3 or True else "") + (("[ -]" + x[1:]) if "-" in x[1:] else x[1:]) + "$"
     if b.endswith("…") or b.endswith("-"): return "^" + x[:-1]
     return "^" + x + "$"
+def unicos(l):
+    v = set(); return [q for q in l if not (q[0]["name"] in v or v.add(q[0]["name"]))]
+CIRILICO = {"RU", "UA", "BG", "RS", "MK", "BY", "KZ", "KG", "MN"}
+def letrero(p, v, e):
+    """el nombre como sale en el cartel: en cirílico donde toca, y solo si de verdad lleva la seña"""
+    if not (p in CIRILICO and re.search("[а-яіїє]", e)): return v["name"]
+    seña = e.strip("-… ").lower(); f = (lambda n: n.lower().endswith(seña)) if e.startswith(("-", "…")) else (lambda n: n.lower().startswith(seña))
+    l = [n for n in v["alternatenames"] if re.fullmatch(r"[А-ЯІЇЄҐЁа-яіїєґё' -]{3,22}", n) and f(n) and not (p == "UA" and re.search("[ыэъё]", n.lower()))]
+    t = CIR; return max(l, key=lambda n: difflib.SequenceMatcher(None, "".join(t.get(c, c) for c in n.lower()), norm(v["name"])).ratio()) if l else None
 def finales(p, m):
     if p not in FINALES or len(m.r) < 4: return None
     pts = []
@@ -135,19 +155,23 @@ def finales(p, m):
         reg = reg[:max(3, round(nc * .3))]
         ac = sum(c[i] for i in reg); peso = sum(base[i] for i in reg) / N; parte = ac / n
         if not reg or parte < .66 or parte / peso < 1.9: fuera.append(e); continue
+        if len(reg) > 3 and m.trozos(reg) > 2: fuera.append(e); continue   # repartido por todo el país: no ayuda
         vale.append((parte * math.log(1 + n) * math.log(parte / peso), pone or busca, sorted(reg), ks, parte, n))
     vale.sort(key=lambda t: -t[0]); sale, usados, veces = [], [], collections.Counter()
     for pt, e, reg, ks, parte, n in vale:
         if any(len(ks & u) > .6 * min(len(ks), len(u)) for u in usados) or veces[tuple(reg)] >= 4: continue
-        veces[tuple(reg)] += 1; usados.append(ks); ej = sorted((pts[k] for k in ks if pts[k][1] in reg), key=lambda q: -q[0]["population"]); sale.append((e, reg, ej, parte, n))
-        if len(sale) >= 26: break
+        veces[tuple(reg)] += 1; usados.append(ks); ej = unicos(sorted((pts[k] for k in ks if pts[k][1] in reg), key=lambda q: (bool(feo(q[0]["name"])), -q[0]["population"])))
+        ej = [q for q in ej if letrero(p, q[0], e)]
+        if len(ej) < 3: continue
+        sale.append((e, reg, ej, parte, n))
+        if len(sale) >= 14: break
     if len(sale) < 4: return None
     sale.sort(key=lambda t: t[1]); s = []
     for k, (e, reg, ej, parte, n) in enumerate(sale):
-        for q in ej[:5]: s.append([round(q[0]["latitude"], 5), round(q[0]["longitude"], 5), q[0]["name"], k])
+        for q in ej[:5]: s.append([round(q[0]["latitude"], 5), round(q[0]["longitude"], 5), letrero(p, q[0], e), k])
     return dict(id="finales", icon="idioma", nombre="Nombres de pueblos", desc=f"{len(sale)} finales y principios que delatan la zona", estilo="pueblo", busca="el nombre del pueblo en un cartel",
                 nota="Está contado con todos los pueblos del país. Son la mayoría, no todos: siempre hay alguno suelto en otra parte.",
-                c=[[e, reg, ", ".join(q[0]["name"] for q in ej[:3]), round(parte * 100)] for e, reg, ej, parte, n in sale], s=s)
+                c=[[e, reg, ", ".join(letrero(p, q[0], e) for q in ej[:3]), round(parte * 100)] for e, reg, ej, parte, n in sale], s=s)
 
 # ---- paisajes ----
 from paisajes import KG, zonas
@@ -167,6 +191,7 @@ def cargaMano():
     for f in sorted(glob.glob(AQUI + "/temas/*.py")):
         sp = importlib.util.spec_from_file_location("t", f); t = importlib.util.module_from_spec(sp); sp.loader.exec_module(t)
         for p, l in t.TEMAS.items(): MANO[p] += l
+UNIDAD = dict(carreteras="carreteras", interestatales="autopistas", postal="principios de código", codigos2="prefijos", matriculas2="matrículas", siglas="siglas", departamentos="departamentos", letra="letras")
 def aMano(p, m):
     out = []
     for t in MANO[p]:
@@ -174,7 +199,7 @@ def aMano(p, m):
         for x in t["c"]:
             reg = m.idx([q for n in (x[1] if isinstance(x[1], list) else [x[1]]) for q in z.get(n, [n])])
             if reg: c.append([x[0], reg, x[2] if len(x) > 2 else ""])
-        d = {k: v for k, v in t.items() if k not in ("c", "zonas")}; d["desc"] = f"{len(c)} para saberte la zona"; d["c"] = c; out.append(d)
+        d = {k: v for k, v in t.items() if k not in ("c", "zonas")}; d["desc"] = "Los estados con y sin ella" if t["id"] == "delante" else f"{len(c)} {UNIDAD.get(t['id'], 'pistas')}"; d["c"] = c; out.append(d)
     return out
 
 # Qué países tienen cada clase de mapa: { clase: { XX: [id del tema, cuántas cosas] } }
@@ -194,7 +219,9 @@ if __name__ == "__main__":
     for f in sorted(os.listdir(M)):
         p = f[:-5]
         if not re.fullmatch("[A-Z]{2}", p) or (sys.argv[1:] and p not in sys.argv[1:]): continue
-        m = Mapa(p); l = [t for t in [paisajes(p, m), *aMano(p, m), escrito(p, m), finales(p, m)] if t]; r = f"{M}/propios/{p}.json"
+        m = Mapa(p); l = [t for t in [paisajes(p, m), *aMano(p, m), escrito(p, m), finales(p, m)] if t]
+        if len(l) > 1 and l[0]["id"] == "paisajes" and len(l[0]["c"]) < 3: l = l[1:]
+        r = f"{M}/propios/{p}.json"
         if not l:
             if os.path.exists(r): os.remove(r)
             continue

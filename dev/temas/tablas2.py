@@ -69,22 +69,22 @@ T("LV", *POS, "postal", BPOS, "Se escriben LV-0000. La primera cifra dice la zon
 """)
 T("FI", *CAR, "via", BCAR, "Las principales salen de Helsinki o Turku como un abanico, de oeste a este.", """
 1: Uusimaa, Finlandia Propia · Helsinki a Turku
-2: Uusimaa, Satakunta · Hacia Pori
+2: Uusimaa, Satakunta, Tavastia Propia · Hacia Pori
 3: Tavastia Propia, Pirkanmaa, Ostrobotnia del Sur, Ostrobotnia · Hacia Vaasa
 4: Päijänne Tavastia, Finlandia Central, Ostrobotnia del Norte, Laponia · La que sube hasta arriba del todo
-5: Savonia del Sur, Savonia del Norte, Kainuu, Laponia · Por los lagos y Kuusamo
+5: Savonia del Sur, Savonia del Norte, Kainuu, Laponia, Ostrobotnia del Norte · Por los lagos y Kuusamo
 6: Kymenlaakso, Karelia del Sur, Carelia del Norte, Kainuu · Pegada a Rusia
 7: Uusimaa, Kymenlaakso · La costa hacia Rusia
 8: Finlandia Propia, Satakunta, Ostrobotnia, Ostrobotnia Central, Ostrobotnia del Norte · La costa oeste
 """)
 T("SE", *CAR, "via", BCAR, "Las E europeas van en verde y cada una tiene su zona.", """
-E4: Skåne län, Jönköpings län, Östergötlands län, Södermanlands län, Stockholms län, Uppsala län, Gävleborgs län, Västernorrlands län, Västerbottens län, Norrbottens län · Del sur a Finlandia por la costa este
+E4: Skåne län, Jönköpings län, Östergötlands län, Södermanlands län, Stockholms län, Uppsala län, Gävleborgs län, Västernorrlands län, Västerbottens län, Norrbottens län, Kronobergs län · Del sur a Finlandia por la costa este
 E6: Skåne län, Hallands län, Västra Götalands län · La costa oeste
 E10: Norrbottens län · Kiruna
 E12: Västerbottens län · Umeå a Noruega
 E14: Västernorrlands län, Jämtlands län · Sundsvall a Åre
 E16: Gävleborgs län, Dalarnas län, Värmlands län
-E18: Värmlands län, Örebro län, Västmanlands län, Stockholms län
+E18: Värmlands län, Örebro län, Västmanlands län, Stockholms län, Uppsala län
 E20: Västra Götalands län, Örebro län, Södermanlands län, Stockholms län · Gotemburgo a Estocolmo
 E22: Skåne län, Blekinge län, Kalmar län, Östergötlands län · La costa sudeste
 E45: Västra Götalands län, Värmlands län, Dalarnas län, Jämtlands län, Västerbottens län, Norrbottens län · El interior, de sur a norte
@@ -93,9 +93,9 @@ _TR = "Adana|Adıyaman|Afyonkarahisar|Ağrı|Amasya|Ankara|Antalya|Artvin|Aydın
 T("TR", "matriculas2", "matriculas", "Números de las provincias", "placa", "las dos primeras cifras de una matrícula o de un código postal", "Cada provincia tiene un número, casi todos en orden alfabético. Es el de las matrículas y también el principio del código postal.", "\n".join(f"{i + 1:02d}: {n}" for i, n in enumerate(_TR)))
 T("TR", *CAR, "via", BCAR, "Las D acabadas en 0 van de oeste a este y bajan de norte a sur. Las que acaban en 50 van de norte a sur y suben de oeste a este.", """
 D010: Zonguldak, Bartın, Kastamonu, Sinop, Samsun, Ordu, Giresun, Trabzon, Rize, Artvin · La costa del mar Negro
-D100: Edirne, Tekirdağ, İstanbul, Kocaeli, Sakarya, Düzce, Bolu, Çankırı, Amasya, Tokat, Erzincan, Erzurum, Ağrı · El norte por dentro
-D200: Çanakkale, Bursa, Bilecik, Eskişehir, Ankara, Kırıkkale, Yozgat, Sivas
-D300: İzmir, Uşak, Afyonkarahisar, Konya, Aksaray, Nevşehir, Kayseri, Malatya, Elazığ, Bingöl, Muş, Van · El centro
+D100: Edirne, Tekirdağ, İstanbul, Kocaeli, Sakarya, Düzce, Bolu, Çankırı, Amasya, Tokat, Erzincan, Erzurum, Ağrı, Kırklareli, Kastamonu, Çorum, Sivas · El norte por dentro
+D200: Çanakkale, Bursa, Bilecik, Eskişehir, Ankara, Kırıkkale, Yozgat, Sivas, Balıkesir
+D300: İzmir, Uşak, Afyonkarahisar, Konya, Aksaray, Nevşehir, Kayseri, Malatya, Elazığ, Bingöl, Muş, Van, Manisa, Sivas, Bitlis · El centro
 D400: Muğla, Antalya, Mersin, Adana, Osmaniye, Gaziantep, Şanlıurfa, Mardin, Şırnak, Hakkâri · La costa sur y la frontera
 D550: Edirne, Çanakkale, Balıkesir, İzmir, Aydın, Muğla · La costa del Egeo
 D650: Sakarya, Bilecik, Kütahya, Afyonkarahisar, Burdur, Antalya
@@ -106,13 +106,13 @@ D950: Artvin, Erzurum, Bingöl, Diyarbakır, Mardin · El este
 T("RU", *CAR, "via", BCAR, "Las federales llevan M, R (Р) o A (А). Con las de Siberia casi te da el sitio.", """
 М1: Óblast de Moscú, Óblast de Smolensk · Hacia Bielorrusia
 М2: Óblast de Tula, Óblast de Oryol, Óblast de Kursk, Óblast de Belgorod
-М3: Óblast de Kaluga, Óblast de Bryansk
-М4: Óblast de Lipetsk, Óblast de Voronezh, Óblast de Rostov, Krai de Krasnodar · La del Don, hacia el sur
-М5: Óblast de Ryazan, Óblast de Penza, Óblast de Ulyanovsk, Óblast de Samara, Óblast de Orenburg, Bashkortostan, Óblast de Chelyabinsk · La de los Urales
-М7: Óblast de Vladimir, Óblast de Nizhny Novgorod, Chuvashia, Tatarstan, Bashkortostan · La del Volga
-М8: Óblast de Yaroslavl, Óblast de Vologda, Óblast de Arkhangelsk · Hacia Arjánguelsk
-М9: Óblast de Tver, Óblast de Pskov · Hacia Letonia
-М10: Óblast de Tver, Óblast de Novgorod, Leningrad oblast · Moscú a San Petersburgo
+М3: Óblast de Kaluga, Óblast de Bryansk, Óblast de Moscú
+М4: Óblast de Lipetsk, Óblast de Voronezh, Óblast de Rostov, Krai de Krasnodar, Óblast de Moscú, Óblast de Tula · La del Don, hacia el sur
+М5: Óblast de Ryazan, Óblast de Penza, Óblast de Ulyanovsk, Óblast de Samara, Óblast de Orenburg, Bashkortostan, Óblast de Chelyabinsk, Óblast de Moscú, República de Mordovia · La de los Urales
+М7: Óblast de Vladimir, Óblast de Nizhny Novgorod, Chuvashia, Tatarstan, Bashkortostan, Óblast de Moscú · La del Volga
+М8: Óblast de Yaroslavl, Óblast de Vologda, Óblast de Arkhangelsk, Óblast de Moscú · Hacia Arjánguelsk
+М9: Óblast de Tver, Óblast de Pskov, Óblast de Moscú · Hacia Letonia
+М10: Óblast de Tver, Óblast de Novgorod, Leningrad oblast, Óblast de Moscú · Moscú a San Petersburgo
 Р21: Leningrad oblast, República de Karelia, Óblast de Murmansk · La de Kola
 Р22: Óblast de Tambov, Óblast de Volgograd, Óblast de Astrakhan · Hacia el Caspio
 Р217: Krai de Krasnodar, Krai de Stavropol, Kabardino-Balkaria, Ingushetia, Chechnya, Dagestan · La del Cáucaso
@@ -128,19 +128,19 @@ T("RU", *CAR, "via", BCAR, "Las federales llevan M, R (Р) o A (А). Con las de 
 """)
 T("MX", *CAR, "via", BCAR, "Son las federales, en un escudo blanco. Estas son las que más ayudan.", """
 1: Baja California, Baja California Sur · Recorre toda la península
-2: Baja California, Sonora, Chihuahua · Pegada a Estados Unidos
-15: Sonora, Sinaloa, Nayarit, Jalisco, Michoacan de Ocampo · El Pacífico norte
+2: Baja California, Sonora, Chihuahua, Nuevo Leon, Tamaulipas, Coahuila · Pegada a Estados Unidos
+15: Sonora, Sinaloa, Nayarit, Jalisco, Michoacan de Ocampo, Estado de México · El Pacífico norte
 16: Sonora, Chihuahua · Cruza la Sierra Madre
 40: Sinaloa, Durango, Coahuila de Zaragoza, Nuevo Leon, Tamaulipas · Mazatlán a Reynosa
-45: Chihuahua, Durango, Zacatecas, Aguascalientes, Guanajuato, Queretaro de Arteaga · El centro norte
-54: Colima, Jalisco, Zacatecas, Nuevo Leon, Tamaulipas
-57: Queretaro de Arteaga, San Luis Potosi, Nuevo Leon, Coahuila de Zaragoza
-85: Hidalgo, San Luis Potosi, Tamaulipas, Nuevo Leon · Hacia Monterrey y Laredo
+45: Chihuahua, Durango, Zacatecas, Aguascalientes, Guanajuato, Queretaro de Arteaga, Hidalgo, Jalisco · El centro norte
+54: Colima, Jalisco, Zacatecas, Nuevo Leon, Tamaulipas, Coahuila
+57: Queretaro de Arteaga, San Luis Potosi, Nuevo Leon, Coahuila de Zaragoza, Guanajuato, Hidalgo, Estado de México
+85: Hidalgo, San Luis Potosi, Tamaulipas, Nuevo Leon, Ciudad de México, Estado de México · Hacia Monterrey y Laredo
 180: Tamaulipas, Veracruz de Ignacio de la Llave, Tabasco, Campeche, Yucatan, Quintana Roo · El Golfo y Yucatán
 186: Tabasco, Campeche, Quintana Roo, Chiapas · Cruza la selva
 190: Puebla, Oaxaca, Chiapas
 200: Nayarit, Jalisco, Colima, Michoacan de Ocampo, Guerrero, Oaxaca, Chiapas · La costa del Pacífico
-307: Quintana Roo, Chiapas · Cancún y Tulum
+307: Quintana Roo, Chiapas · Dos trozos: Cancún y Tulum, y la selva de Chiapas
 """)
 T("AR", *CAR, "via", BCAR, "Son las rutas nacionales, en un escudo negro y blanco. Los mojones llevan el número y el kilómetro.", """
 3: Buenos Aires, Río Negro, Chubut, Santa Cruz, Tierra del Fuego · La costa patagónica
@@ -161,10 +161,10 @@ T("AR", *CAR, "via", BCAR, "Son las rutas nacionales, en un escudo negro y blanc
 81: Formosa, Salta
 """)
 T("BR", *CAR, "via", BCAR, "Son las federales. La primera cifra dice cómo van: 0 salen de Brasilia, 1 de norte a sur, 2 de este a oeste (y bajan de norte a sur) y 3 en diagonal.", """
-BR-101: Rio Grande do Norte, Paraiba, Pernambuco, Alagoas, Sergipe, Bahia, Espirito Santo, Rio de Janeiro, Santa Catarina, Rio Grande do Sul · La costa entera
+BR-101: Rio Grande do Norte, Paraiba, Pernambuco, Alagoas, Sergipe, Bahia, Espirito Santo, Rio de Janeiro, Santa Catarina, Rio Grande do Sul, Sao Paulo, Parana · La costa entera
 BR-116: Ceara, Pernambuco, Bahia, Minas Gerais, Rio de Janeiro, Sao Paulo, Parana, Santa Catarina, Rio Grande do Sul · Paralela a la costa, por dentro
-BR-153: Para, Tocantins, Goias, Minas Gerais, Sao Paulo, Parana · El centro
-BR-163: Para, Mato Grosso, Mato Grosso do Sul, Parana · La de la soja
+BR-153: Para, Tocantins, Goias, Minas Gerais, Sao Paulo, Parana, Santa Catarina, Rio Grande do Sul · El centro
+BR-163: Para, Mato Grosso, Mato Grosso do Sul, Parana, Santa Catarina, Rio Grande do Sul · La de la soja
 BR-174: Roraima, Amazonas, Mato Grosso · Manaos a Venezuela
 BR-010: Goias, Tocantins, Maranhao, Para
 BR-020: Goias, Bahia, Piaui, Ceara
@@ -182,8 +182,8 @@ BR-319: Amazonas, Rondonia
 BR-364: Goias, Mato Grosso, Rondonia, Acre · Hacia el Acre
 """)
 T("GT", *CAR, "via", BCAR, "Las CA son las centroamericanas, y casi todo el tráfico va por ellas.", """
-CA-1: Huehuetenango, Totonicapán, Sololá, Chimaltenango, Sacatepéquez, Guatemala, Santa Rosa, Jutiapa · La Interamericana, por el altiplano
-CA-2: San Marcos, Retalhuleu, Suchitepéquez, Escuintla, Santa Rosa, Jutiapa · La costa del Pacífico
+CA-1: Huehuetenango, Totonicapán, Sololá, Chimaltenango, Sacatepéquez, Guatemala, Santa Rosa, Jutiapa, San Marcos, Quetzaltenango · La Interamericana, por el altiplano
+CA-2: San Marcos, Retalhuleu, Suchitepéquez, Escuintla, Santa Rosa, Jutiapa, Quetzaltenango · La costa del Pacífico
 CA-8: Santa Rosa, Jutiapa
 CA-9: Escuintla, Guatemala, El Progreso, Zacapa, Izabal · Del Pacífico al Caribe
 CA-10: Zacapa, Chiquimula · Hacia Esquipulas
@@ -191,7 +191,7 @@ CA-13: Izabal, Petén · Hacia Flores
 CA-14: El Progreso, Baja Verapaz, Alta Verapaz · Hacia Cobán
 """)
 T("DO", *CAR, "via", BCAR, "Las principales salen de Santo Domingo.", """
-1: Santo Domingo, Monseñor Nouel, La Vega, Santiago, Valverde, Monte Cristi · La Duarte, hacia el Cibao
+1: Santo Domingo, Monseñor Nouel, La Vega, Santiago, Valverde, Monte Cristi, San Cristóbal · La Duarte, hacia el Cibao
 2: San Cristóbal, Peravia, Azua, Barahona, San Juan · Hacia el sudoeste
 3: Santo Domingo, San Pedro de Macorís, La Romana, La Altagracia · Hacia Punta Cana
 4: San Pedro de Macorís, La Altagracia, El Seibo, Hato Mayor · El este por dentro
@@ -281,8 +281,8 @@ T("UG", *TEL, "tel", BTEL, "Los fijos llevan delante el de la zona.", """
 T("KE", *CAR, "via", BCAR, "Las A son las principales. Muchas señales llevan todavía los números viejos.", """
 A1: Migori, Kisii, Homa Bay, Kisumu, Vihiga, Kakamega, Trans Nzoia, Pokot Occidental, Turkana · Todo el oeste
 A2: Kiambu, Murang'a, Kirinyaga, Nyeri, Laikipia, Isiolo, Marsabit · Hacia Etiopía
-A3: Kiambu, Machakos, Kitui, Garissa · Hacia Somalia
-A104: Kajiado, Nairobi, Kiambu, Nakuru, Uasin Gishu, Bungoma, Busia · De Tanzania a Uganda
+A3: Kiambu, Machakos, Kitui, Garissa, Tana River · Hacia Somalia
+A104: Kajiado, Nairobi, Kiambu, Nakuru, Uasin Gishu, Bungoma, Busia, Baringo · De Tanzania a Uganda
 A109: Mombasa, Kwale, Taita Taveta, Makueni, Machakos, Nairobi · Mombasa a Nairobi
 """)
 T("GH", *MAT, "placa", BMAT, "Las primeras letras son la región.", codigos("GR=Greater Accra|GW=Greater Accra|AS=Ashanti|WR=Región Occidental|CR=Región Central|ER=Región Oriental|BA=Bono, Bono East, Ahafo|VR=Volta, Oti|NR=El Norte, Savannah, North East|UE=Upper East|UW=Upper West"))
@@ -296,8 +296,8 @@ T("KH", *CAR, "via", BCAR, "Salen de Phnom Penh. Las de dos y tres cifras empiez
 7: Kompung Cham, Kratié, Stung Treng · El Mekong
 """)
 T("LA", *CAR, "via", BCAR, "La 13 cruza todo el país; las demás van a una frontera.", """
-13: Champasak, Savannakhet, Khammouan, Bolikhamxai, Vientián, Luang Prabang, Oudomxay, Louang Namtha · De punta a punta
-1: Phongsali, Louang Namtha, Oudomxay, Houaphan, Xiangkhoang · El norte
+13: Champasak, Savannakhet, Khammouan, Bolikhamxai, Vientián, Luang Prabang, Oudomxay, Louang Namtha, Salavan · De punta a punta
+1: Phongsali, Louang Namtha, Oudomxay, Houaphan, Xiangkhoang, Luang Prabang · El norte
 3: Louang Namtha, Bokeo · Hacia Tailandia
 4: Sainyabuli, Luang Prabang
 6: Houaphan · Xam Neua
