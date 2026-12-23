@@ -32,7 +32,13 @@ async function pueblosDe(slug) {
 const SIN_CALLE = new Set("AF AQ BF BI BY CD CF CG CI CM CN CU DJ DZ EG ER ET GA GN GQ GW GY HN HT IQ IR KP LR LY MG ML MM MR MW MZ NE NI PG PK SA SD SO SS SY TD TG TJ TM TZ UZ VE YE ZM ZW".split(" "));
 function hayCalle(slug) {
   const k = codigo(slug), [n, negros] = (S.calle || {})[k] || [0, 0];
-  return negros >= 4 ? negros / n <= .5 : !SIN_CALLE.has(k);
+  return negros >= 5 ? negros / n <= .6 : !SIN_CALLE.has(k);
+}
+// Donde Google fue solo a las ciudades (en Rusia, los pueblos salen en negro): ciudades, y más ejemplos de la guía sin estrenar
+const A_TROZOS = new Set("RU KZ MN BO IN NA NP VN".split(" "));
+function calleFloja(slug) {
+  const k = codigo(slug), [n, negros] = (S.calle || {})[k] || [0, 0];
+  return n >= 6 ? negros >= 3 && negros / n > .3 : A_TROZOS.has(k) || negros >= 3;
 }
 // Lo que se ve mejor en el campo y lo que se ve mejor en una ciudad
 const DE_CAMPO = ["bolardos", "guardarrailes", "lineas", "naturaleza", "postes"], DE_CIUDAD = ["idioma", "matriculas", "senales"];
@@ -45,8 +51,8 @@ async function sitioNuevo(slug, { cat = "", vale = null } = {}) {
   let libres = l.filter(([a, o]) => !yaVisto({ a, o }));
   // Gastados todos, vuelven a entrar los que hace más que no salen
   if (!libres.length) { const orden = new Map([...vistos()].map((k, i) => [k, i])); libres = [...l].sort((x, y) => orden.get(claveSitio(x[0], x[1])) - orden.get(claveSitio(y[0], y[1]))).slice(0, Math.max(1, Math.floor(l.length / 3))); }
-  const gusta = DE_CAMPO.includes(cat) ? (x) => x[2] === 0 : DE_CIUDAD.includes(cat) ? (x) => x[2] > 0 : null;
-  const mejores = gusta ? libres.filter(gusta) : [], de = mejores.length && Math.random() < .85 ? mejores : libres;
+  const floja = calleFloja(slug), gusta = floja ? (x) => x[2] === 2 : DE_CAMPO.includes(cat) ? (x) => x[2] === 0 : DE_CIUDAD.includes(cat) ? (x) => x[2] > 0 : null;
+  const mejores = gusta ? libres.filter(gusta) : [], de = mejores.length && Math.random() < (floja ? 1 : .85) ? mejores : libres;
   const [a, o] = de[Math.floor(Math.random() * de.length)];
   return { a, o, h: Math.floor(Math.random() * 360), c: 1, link: a + "," + o, k: codigo(slug) };
 }
@@ -82,7 +88,7 @@ async function ejemploNuevo(tip) {
 // El sitio de una pregunta de país
 async function sitioPara(tip, cat) {
   const c = cat || tip.cats[0] || "", ejemplo = () => Promise.race([ejemploNuevo(tip), sleep(4000).then(() => null)]);
-  const antes = !hayCalle(tip.slug) || NO_SIEMPRE.includes(c) || Math.random() < .15;
+  const antes = !hayCalle(tip.slug) || NO_SIEMPRE.includes(c) || Math.random() < (calleFloja(tip.slug) ? .6 : .15);
   return (antes && (await ejemplo())) || (hayCalle(tip.slug) && (await sitioNuevo(tip.slug, { cat: c }))) || (!antes && (await ejemplo())) || pickLocation(tip, lastLink[tip.key]);
 }
 // El de una pregunta de mapa: en una de las regiones donde la guía dice que se ve la pista
