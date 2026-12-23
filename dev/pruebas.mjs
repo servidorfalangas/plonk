@@ -460,6 +460,28 @@ console.log("Sitios que no se repiten");
   ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; ")); await p.ctx.close();
 }
 
+console.log("Tus ubicaciones");
+{
+  const p = await abrir("android", { mapa: true }); await inicio(p);
+  const sitio = (i, a, o) => ({ heading: 90.4, pitch: -3, zoom: 0, panoId: "PANORAMICA_" + String(i).padStart(6, "0"), countryCode: null, lat: a, lng: o });
+  const crudo = [...Array.from({ length: 30 }, (_, i) => sitio(i, 40 + i / 100, -4)), ...Array.from({ length: 30 }, (_, i) => sitio(100 + i, 47 + i / 100, 2.5)), sitio(900, 0, -30), { lat: 1 }];
+  await p.evaluate(() => go("settings")); await p.waitForSelector("#mioimp"); await p.selectOption("#miotipo", "bolardos");
+  await p.setInputFiles("#miofile", { name: "locations.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(crudo)) });
+  await p.waitForSelector("[data-quitar]"); ok(await p.evaluate(() => MIOS.bolardos.length === 60 && MIOS.bolardos.filter((x) => x[0] === "ES").length === 30 && MIOS.bolardos.filter((x) => x[0] === "FR").length === 30), "carga el archivo de GeoGuessr y sabe de qué país es cada sitio (los del mar, fuera)");
+  await foto(p, "31-tus-ubicaciones"); ok((await desborda(p)) <= 0, "Ajustes no se desplaza de lado");
+  await p.setInputFiles("#miofile", { name: "x.json", mimeType: "application/json", buffer: Buffer.from('{"v":1}') }); await p.waitForTimeout(300); ok(await p.evaluate(() => MIOS.bolardos.length === 60), "un archivo que no es de ubicaciones no rompe nada");
+  const listo = { plonk: "sitios", tipo: "bolardos", sitios: [["CZ", "PANORAMICA_CZ0001", 49.8, 15.4, 10, 0, 0], ["SK", "PANORAMICA_SK0001", 48.7, 19.5, 10, 0, 0], ["ES", "PANORAMICA_000000", 40, -4, 90, -3, 0], ["<b>", "PANORAMICA_MAL001", 1, 1, 0, 0, 0]] };
+  await p.evaluate((t) => leeMios(t), JSON.stringify(listo)); await p.reload(); await inicio(p); ok(await p.evaluate(() => MIOS.bolardos.length === 62), "el ya preparado se suma sin repetir y sigue ahí al volver a abrir");
+  await p.evaluate(() => { S.settings.level = "medio"; window.salen = []; const e = estrena; estrena = (r) => { salen.push(r); e(r); }; return startPractice("bolardos", "medio"); });
+  const contesta = async (la, lo) => { await p.waitForSelector("#abre", { timeout: 30000 }); await p.click("#abre"); await p.waitForTimeout(250); await p.evaluate(([a, o]) => mapaJ.fire("click", { latlng: L.latLng(a, o) }), [la, lo]); await p.click("#aqui"); await p.waitForSelector("#next:enabled"); };
+  await p.waitForSelector("#abre"); ok((await p.getAttribute(".sv iframe", "src")).includes("PANORAMICA_") && (await p.textContent(".preg")).includes("bolardos") && (await p.$(".cambia")), "pregunta en tus sitios, en su panorámica exacta"); await foto(p, "32-mis-bolardos");
+  for (let i = 0; i < 12; i++) { await contesta(10, 10); if (!i) { ok(await p.evaluate(() => !!document.querySelector(".sheet-body .clue img") && /según la guía/.test(document.querySelector(".sheet-body").textContent)), "al contestar enseña cómo son en ese país"); await foto(p, "33-mis-bolardos-mal"); } await p.click("#next"); }
+  ok(await p.evaluate(() => salen.length >= 12 && salen.slice(0, 12).every((r) => r.mio) && new Set(salen.map((r) => r.p || r.link)).size === salen.length), "sigue con los tuyos, sin repetir");
+  await p.evaluate(() => endSession(true)); await p.waitForTimeout(400);
+  await p.evaluate(() => { clearSnapshot(); MIOS = { bolardos: Array.from({ length: 40 }, (_, i) => ["CZ", "PANORAMICA_CZ1" + String(i).padStart(3, "0"), 49.2 + i / 50, 15.6, 10, 0, 0]) }; return startPractice("bolardos", "medio"); }); await contesta(48.7, 19.5); ok((await p.textContent(".verdict")).includes("los tiene iguales"), "Chequia y Eslovaquia los tienen iguales: valen las dos");
+  ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; ")); await p.ctx.close();
+}
+
 console.log("Insignia de Netlify");
 {
   const p = await abrir("android"); await inicio(p);
