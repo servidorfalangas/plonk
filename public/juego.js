@@ -427,10 +427,10 @@ function preguntaPais(item, tip, loc, hint) {
     media: loc ? svHTML(loc) : `<div class="clue loading-img">${imgHTML(tip.img)}</div>`, hud: hudSesion(), alSalir: quitSession,
     pregunta: `${loc ? "¿En qué país estás?" : "¿De qué país es esta pista?"}${hint}`, boton: "Es este país", listo: vigilaMedia(item, tip, loc),
     alMarcar: (p, caja, m) => {
-      const ok = enPais(k, p) || juntoA(k, p, 60), otro = ok ? null : paisDe(p);
+      const g = loc && loc.mio && gemeloDe(tip.slug, loc.mio), suyo = enPais(k, p) || juntoA(k, p, 60), delGemelo = !suyo && g && enPais(codigo(g), p), ok = suyo || delGemelo, otro = ok ? null : paisDe(p);
       const l = limites(tip.slug), sitio = loc && (loc.a || loc.o) ? [loc.a, loc.o] : l ? [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2] : p;
       pinta(m, k, "#1fae78"); if (otro) pinta(m, codigo(otro), "#ff4d5e");
-      answer(item, tip, loc, ok ? tip.slug : otro, { correct: ok, title: `${ok ? "✓" : "✗ Era"} ${flag(tip.slug)} ${esc(countryName(tip.slug))}`, sub: ok ? "¡Bien!" : otro ? `Marcaste ${esc(countryName(otro))}` : "Marcaste fuera de los países de la guía" });
+      answer(item, tip, loc, ok ? tip.slug : otro, { correct: ok, title: `${ok ? "✓" : "✗ Era"} ${flag(tip.slug)} ${esc(countryName(tip.slug))}`, sub: delGemelo ? `Te vale: ${esc(countryName(g))} los tiene iguales` : ok ? "¡Bien!" : otro ? `Marcaste ${esc(countryName(otro))}` : "Marcaste fuera de los países de la guía" });
       ensenaSitio(m, ok ? null : p, sitio, "#back .sheet");
     },
   });

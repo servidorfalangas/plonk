@@ -67,8 +67,8 @@ function enNegro(r) {
   save();
 }
 function botonNegro(caja, r, otro) {
-  if (!r || !r.c) return;
-  const b = document.createElement("button"); b.className = "chip cambia"; b.textContent = r.via ? "¿No se ve? Otro sitio" : "¿En negro? Otro sitio";
+  if (!r || !(r.c || r.mio)) return;
+  const b = document.createElement("button"); b.className = "chip cambia"; b.textContent = r.via || r.mio ? "¿No se ve? Otro sitio" : "¿En negro? Otro sitio";
   b.onclick = (e) => { e.stopPropagation(); if (b.dataset.used) return; b.dataset.used = 1; if (otro() !== false) enNegro(r); };
   caja.append(b);
 }
@@ -101,6 +101,8 @@ const conPrisa = (p, ms, si) => Promise.race([p.catch(() => si), sleep(ms).then(
 const ordenVisto = (r) => { let n = 0; const k = claveSitio(r.a, r.o); for (const x of vistos()) { if (x === k) return n; n++; } return -1; };
 // El sitio de una pregunta: siempre uno donde se ve la pista. Antes los que no han salido nunca; si no quedan, el que hace más que no sale
 async function sitioPista(tip) {
+  // Los que has cargado tú van delante: están elegidos a mano para que se vea
+  const c = catMia(tip); if (c) { const l = sitiosMios(tip.slug, c), sin = l.filter((r) => !yaVisto(r)); if (sin.length) return sin[Math.floor(Math.random() * sin.length)]; if (tip.mio) return l.sort((x, y) => ordenVisto(x) - ordenVisto(y))[0] || null; }
   const malos = S.sinCalle || {}, bueno = (r) => r && !malos[r.link];
   const via = (await conPrisa(Promise.all(enlacesVia(tip).map((l) => sitiosVia(tip, l).catch(() => []))), 4500, [])).flat().filter(bueno), nuevos = via.filter((r) => !yaVisto(r));
   // El primer enlace es el de la foto de la guía: solo si no hay otra cosa
@@ -111,7 +113,7 @@ async function sitioPista(tip) {
   return [...via, ...ejemplos, f].filter(Boolean).sort((x, y) => ordenVisto(x) - ordenVisto(y))[0] || null;
 }
 // ¿Le queda algún sitio por estrenar? Sin preguntar a nadie: solo con lo que ya se sabe
-const porEstrenar = (tip) => !!viaDe(tip) || tip.links.some((l) => RES[l] !== false && !(RES[l] && yaVisto(RES[l])));
+const porEstrenar = (tip) => quedanMios(tip) || !!viaDe(tip) || tip.links.some((l) => RES[l] !== false && !(RES[l] && yaVisto(RES[l])));
 // Primero las pistas con sitios sin estrenar, en el orden en que venían
 const antesNuevas = (l) => { const si = l.filter(porEstrenar); return [...si, ...l.filter((t) => !si.includes(t))]; };
 

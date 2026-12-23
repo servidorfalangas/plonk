@@ -368,6 +368,7 @@ function allTips(slug, extraSteps) {
 }
 function findTip(key) {
   const [slug, id] = key.split("/");
+  if (id && id.startsWith("mio:")) return pistaMia(slug, id);
   const d = DATA[slug];
   if (!d) return null;
   for (const s of d.steps) { const t = s.tips.find((x) => x.id === id); if (t) return withMeta(t, slug); }
@@ -449,7 +450,7 @@ async function pickLocation(tip, avoid, mustDiffer) {
 function svHTML(r) {
   if (r.c) return `<div class="sv"><iframe src="https://www.google.com/maps/embed?pb=!4v0!6m6!1m5!2m2!1d${+r.a}!2d${+r.o}!3f${+r.h || 0}!4f${+r.t || 0}!5f${r.z == null ? 0.4 : (+r.z).toFixed(2)}" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe></div>`;
   if (!/^[\w-]{10,}$/.test(String(r.p))) return "";
-  const zoom = Math.max(0, Math.min(2.5, Math.log2(90 / (r.f || 75)) - 0.3));
+  const zoom = r.z != null ? +r.z : Math.max(0, Math.min(2.5, Math.log2(90 / (r.f || 75)) - 0.3));
   const pb = `!4v0!6m8!1m7!1s${r.p}!2m2!1d${r.a || 0}!2d${r.o || 0}!3f${(+r.h || 0).toFixed(2)}!4f${(+r.t || 0).toFixed(2)}!5f${zoom.toFixed(2)}`;
   return `<div class="sv"><iframe src="https://www.google.com/maps/embed?pb=${pb}" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe></div>`;
 }
@@ -916,11 +917,14 @@ async function startPracticeInner(catId, level) {
   // Gastados los sitios de las generales, entran las de zona del mismo tipo: el objeto está ahí igual y así no se repite
   const conTipo = (l) => l.filter((t) => t.links.length && (catId === "mezcla" || catId === "ubicacion" || (t.cats || []).includes(catId)));
   const pool = loaded.flatMap((s) => { if (catId === "ubicacion") return conTipo(allTips(s, true)); const l = conTipo(allTips(s)); return catId === "mezcla" || l.some(porEstrenar) ? l : [...conTipo(allTips(s, true)).filter((t) => !t.main && porEstrenar(t)), ...l]; });
-  if (!pool.length) { toast("No hay pistas de este tipo en este nivel"); return go("practice"); }
+  // Si has cargado ubicaciones de este tipo, se pregunta primero en ellas
+  const mias = MIOS[catId] ? shuffle(paisesMios(catId).filter((s) => loaded.includes(s))).map((s) => pistaMia(s, "mio:" + catId)).filter(quedanMios) : [];
+  if (!pool.length && !mias.length) { toast("No hay pistas de este tipo en este nivel"); return go("practice"); }
   // Reparte entre países para que no salga siempre el mismo
   const byCountry = {};
   for (const t of catId === "ubicacion" ? shuffle(pool) : antesNuevas(shuffle(pool))) (byCountry[t.slug] = byCountry[t.slug] || []).push(t);
   const picked = [];
+  for (let n = 0; mias.length && picked.length < 32; n++) { const antes = picked.length; for (const t of shuffle([...mias])) if (picked.length < 32 && sitiosMios(t.slug, catId).filter((r) => !yaVisto(r)).length > n) picked.push(t); if (picked.length === antes) break; }
   const lists = shuffle(Object.values(byCountry));
   for (let i = 0; picked.length < 32 && lists.some((l) => l.length); i++) {
     const l = lists[i % lists.length];
@@ -1129,6 +1133,7 @@ function prefetchSessionLocations() {
     if (!t) continue;
     translateTip(t).catch(() => {});
     if (session.catId === "ubicacion") pueblosDe(t.slug); else for (const l of enlacesVia(t)) sitiosVia(t, l).catch(() => {});
+    if (quedanMios(t)) continue;
     if (q.simple) { for (const k of [q.key]) { const x = k && findTip(k); if (x && x.img && /^\/images\/[\w\-./%() ]+$/.test(x.img)) new Image().src = imgURL(x.img); } continue; }
     if (q.q === "mapa" || q.learn) { t.links.slice(0, 4).forEach((l) => resolveLink(l)); continue; }
     if (session.catId !== "ubicacion") t.links.slice(0, 4).forEach((l) => resolveLink(l));
@@ -1327,8 +1332,8 @@ const hintOf = (tip) => CATS.find((c) => c.re && c.id === tip.cats[0]);
 const hintHTML = (item, tip, loc) => { const h = session.mode === "practice" && (CATS.find((c) => c.id === session.catId && c.re) || (item.q && hintOf(tip))); return h && !(loc && loc.c && !loc.via) ? `<span class="hint">Fíjate en ${h.icon} ${esc(h.name.toLowerCase())}</span>` : ""; };
 function showCard(item, tip, loc) {
   cierraFinal();
-  const isIt = item.q === "esono";
-  const opts = isIt ? [] : item.among ? shuffle([tip.slug, ...shuffle(item.among.filter((x) => x !== tip.slug)).slice(0, 3)]) : options(tip.slug, session.pool || null);
+  const isIt = item.q === "esono", igual = loc && loc.mio && gemeloDe(tip.slug, loc.mio); // el que tiene la pista igual no sale de opción: no habría forma de saberlo
+  const opts = isIt ? [] : item.among ? shuffle([tip.slug, ...shuffle(item.among.filter((x) => x !== tip.slug)).slice(0, 3)]) : options(tip.slug, (session.pool || COUNTRIES.map((c) => c.slug)).filter((s) => s !== igual));
   const ask = isIt ? `${flag(item.target)} ¿Esto es ${esc(countryName(item.target))}?` : item.among && item.among.length === 2 ? (loc ? "¿En cuál de los dos estás?" : "¿De cuál de los dos es?") : loc ? "¿En qué país estás?" : "¿De qué país es esta pista?";
   app.innerHTML = `<div class="cardscreen">${topbar()}
     <div class="kind">${ask}${hintHTML(item, tip, loc)}</div>
@@ -1433,10 +1438,9 @@ function answer(item, tip, isLoc, chosen, where) {
       <button class="whybtn" id="why">${closed ? "Ver por qué ▾" : "Ocultar explicación ▴"}</button>
       <div class="sheet-body">
         ${correct || !chosen ? "" : `<button class="btn ghost small cmpbtn" data-cmp="${tip.slug}>${esc(chosen)}">${ic("dif")} ${esc(countryName(tip.slug))} o ${esc(countryName(chosen))}: ver las diferencias</button>`}
-        ${tip.img && isLoc ? `<p class="small muted seek">${isLoc.c && !isLoc.via ? `Una pista de ${esc(countryName(tip.slug))}. Búscala en la calle; no siempre sale:` : "Esto es lo que había que ver:"}</p><div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
-        ${catsHTML(tip)}
-        ${tipTextHTML(tip)}
-        <button class="linkbtn muted" id="hide">No volver a mostrar esta tarjeta</button>
+        ${isLoc && isLoc.mio ? guiaMia(tip.slug, isLoc.mio) : ""}${isLoc && isLoc.mio ? "" : tip.img && isLoc ? `<p class="small muted seek">${isLoc.c && !isLoc.via ? `Una pista de ${esc(countryName(tip.slug))}. Búscala en la calle; no siempre sale:` : "Esto es lo que había que ver:"}</p><div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
+        ${isLoc && isLoc.mio ? "" : catsHTML(tip) + tipTextHTML(tip)}
+        <button class="linkbtn muted" id="hide" ${tip.mio ? "hidden" : ""}>No volver a mostrar esta tarjeta</button>
       </div>
     </div>`;
   $("#hide").onclick = () => {
@@ -1745,6 +1749,7 @@ async function renderSettings() {
     ${cached < COUNTRIES.length ? `<button class="btn ghost small" id="dl">Descargar todos ahora</button><div style="height:12px"></div>` : ""}
     <p class="small muted">Fotos de todo tu repaso guardadas: ${photos}/${tips.length}.</p>
     ${photos < tips.length ? `<button class="btn ghost small" id="pack">Guardar las fotos que faltan (${tips.length - photos})</button>` : ""}
+    ${miosHTML()}
     <h2>Copia de seguridad</h2>
     <p class="small muted">El progreso se guarda solo en este móvil. Exporta una copia de vez en cuando por si borras los datos del navegador.</p>
     <div class="row">
@@ -1762,7 +1767,7 @@ async function renderSettings() {
       <button class="btn ghost small" id="reset" style="color:var(--bad)">Borrar progreso</button>
     </div>
     <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google Street View. Traducción automática.</p>`;
-  bindInstall();
+  bindInstall(); ataMios();
   $("#npd").onchange = (e) => { S.settings.newPerDay = +e.target.value; save(); toast("Guardado"); };
   $("#orig").onchange = (e) => { S.settings.original = e.target.checked; save(); toast("Guardado"); };
   $("#tiempo").onchange = (e) => { S.settings.tiempo = +e.target.value; save(); toast("Guardado"); };
@@ -2085,6 +2090,7 @@ async function boot() {
   try {
     loadingScreen("Cargando…");
     await loadCountries();
+    await cargaMios();
     await initUnlocked();
     hist("replaceState", nav);
     await show("home");
