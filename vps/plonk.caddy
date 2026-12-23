@@ -20,8 +20,7 @@ DOMINIO {
 		path /pimg/*
 	}
 	handle @fotos {
-		uri strip_prefix /pimg
-		rewrite * /images/resize/600/80{uri}
+		uri path_regexp ^/pimg/ /images/resize/600/80/
 		reverse_proxy https://www.plonkit.net {
 			header_up Host www.plonkit.net
 			header_up -Cookie
