@@ -11,9 +11,9 @@ sale = {}
 for p, l in por.items():
     l.sort(reverse=True); las = [x[1] for x in l]; los = [x[2] for x in l]; paso = max(max(las) - min(las), max(los) - min(los)) / 16 or 1
     veces, out = collections.Counter(), []
-    for pob, la, lo, n in l:   # las tres mayores de cada cuadro, para que salga el país entero
+    for pob, la, lo, n in l:   # las seis mayores de cada cuadro, para que salga el país entero
         c = (int(la / paso), int(lo / paso))
-        if veces[c] < 3 and len(out) < 150: veces[c] += 1; out.append([round(la, 5), round(lo, 5), n])
+        if veces[c] < 6 and len(out) < 400: veces[c] += 1; out.append([round(la, 5), round(lo, 5), n])
     sale[p] = out
 json.dump(sale, open(M + "/ciudades.json", "w"), ensure_ascii=False, separators=(",", ":"))
 print({p: len(v) for p, v in sale.items()}, os.path.getsize(M + "/ciudades.json"))

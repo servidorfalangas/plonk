@@ -35,3 +35,6 @@ Solo se pregunta algo que no se sepa de antemano:
 
 ## Aspecto (v15)
 Inspirado en Plonk It (Poppins, verde azulado, gris piedra, fotos sin marco) sin copiar su logotipo ni sus dibujos. Letra: Poppins (OFL). Banderas: flag-icons (MIT). `mapas/mundo.json` se hace con `dev/mundo.mjs` (Natural Earth). A partir de 900 px de ancho, el menú va arriba y las guías a dos columnas.
+
+## De dónde salen los sitios (v30)
+`public/sitios.js`. Las preguntas salen en pueblos y ciudades de todo el país (`public/mapas/pueblos`, con `dev/pueblos.py`), abiertos por coordenadas en el visor de Street View. Los que ya han salido se guardan en el móvil (`plonk_vistos_v1`) y no se repiten hasta gastarlos todos. Los enlaces de la guía se usan solo si no han salido nunca: sobre todo en bolardos, guardarraíles y países con poca calle fotografiada. Las fotos de la guía solo enseñan y explican; no se preguntan, salvo sin conexión.

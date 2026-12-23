@@ -1128,11 +1128,10 @@ function prefetchSessionLocations() {
     const t = findTip(q.key.replace(/\|[pl]$/, ""));
     if (!t) continue;
     translateTip(t).catch(() => {});
-    if (q.q === "foto" || q.simple) { for (const k of [q.key, q.other]) { const x = k && findTip(k); if (x && x.img && /^\/images\/[\w\-./%() ]+$/.test(x.img)) new Image().src = imgURL(x.img); } continue; }
+    pueblosDe(t.slug);
+    if (q.simple) { for (const k of [q.key]) { const x = k && findTip(k); if (x && x.img && /^\/images\/[\w\-./%() ]+$/.test(x.img)) new Image().src = imgURL(x.img); } continue; }
     if (q.q === "mapa" || q.learn) { t.links.slice(0, 4).forEach((l) => resolveLink(l)); continue; }
-    if (t.links.length && !t.links.some((l) => RES[l])) {
-      (async () => { for (const l of shuffle([...t.links])) { if (await resolveLink(l)) break; } })();
-    }
+    if (t.links.length && (!hayCalle(t.slug) || NO_SIEMPRE.includes(session.catId) || NO_SIEMPRE.includes(t.cats[0]))) ejemploNuevo(t).catch(() => {});
   }
 }
 
@@ -1228,7 +1227,7 @@ async function nextItem() {
     if (!spots.length) { session.queue = session.queue.filter((q) => q.key !== item.key); session.current = null; return nextItem(); }
     return showIntro(item);
   }
-  if (item.q === "foto") { const t = findTip(item.key); if (!t || !t.img) return nextItem(); if (!session.inRetry) { session.shown++; session.counted = true; } return preguntaFoto(item, t); }
+  if (item.q === "foto") Object.assign(item, { q: "pais", among: [item.key, item.other].map((k) => k.split("/")[0]) }); // de sesiones a medias: antes eran dos fotos de la guía
   if (item.type === "intro") {
     const t = !navigator.onLine && findTip(item.key);
     if (t && t.img && !(await imgCached(t.img))) return nextItem(); // sin conexión y sin la foto: otro día
@@ -1252,13 +1251,15 @@ async function nextItem() {
     if (!session.inRetry) { session.shown++; session.counted = true; }
     if (!(await mapaListo())) { session.current = null; return nextItem(); }
     if (session !== s) return;
-    return preguntaZona(item, tip, m, spots, hintHTML(item, tip));
+    const sitio = await sitioZona(tip, m, spots);
+    if (session !== s) return;
+    return preguntaZona(item, tip, m, spots, hintHTML(item, tip, sitio.r), sitio);
   }
   let loc = null;
-  if (tip.links.length && navigator.onLine) {
-    const pick = pickLocation(tip, lastLink[tip.key], item.retry);
-    // Con mala cobertura no se espera más de 4 s si la pista tiene foto: se pregunta con ella
-    loc = await (tip.img && !item.locOnly ? Promise.race([pick, sleep(4000).then(() => null)]) : pick);
+  if (navigator.onLine) {
+    const pick = sitioPara(tip, CATS.some((c) => c.re && c.id === session.catId) ? session.catId : "").catch(() => null);
+    // Con mala cobertura no se espera eternamente si la pista tiene foto: se pregunta con ella
+    loc = await (tip.img && !item.locOnly ? Promise.race([pick, sleep(9000).then(() => null)]) : pick);
   }
   if (!session) return;
   const noPhoto = !loc && !(tip.img && (navigator.onLine || (await imgCached(tip.img))));
@@ -1271,11 +1272,11 @@ async function nextItem() {
     }
     return nextItem();
   }
-  if (loc) lastLink[tip.key] = loc.link;
+  if (loc) { lastLink[tip.key] = loc.link; estrena(loc); }
   const s = session, map = item.q !== "esono" && !item.among && conMapa() && BY_SLUG[tip.slug] && (await mapaListo()) && GEO[codigo(tip.slug)];
   if (session !== s) return;
   if (!session.inRetry) { session.shown++; session.counted = true; }
-  if (map) preguntaPais(item, tip, loc, hintHTML(item, tip)); else showCard(item, tip, loc);
+  if (map) preguntaPais(item, tip, loc, hintHTML(item, tip, loc)); else showCard(item, tip, loc);
 }
 
 function topbar() {
@@ -1299,7 +1300,7 @@ function showIntro(item) {
     ${tip.img ? `<div class="clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
     <div class="intro-head"><span class="flag">${flag(tip.slug)}</span><b>${esc(countryName(tip.slug))}</b></div>
     ${catsHTML(tip)}
-    ${tip.links.length && !item.learn ? `<p class="small muted">Te lo preguntaré en ${tip.links.length > 1 ? tip.links.length + " ubicaciones reales distintas" : "una ubicación real"} de Street View.</p>` : ""}
+    ${tip.links.length && !item.learn ? `<p class="small muted">Te lo preguntaré en sitios de Street View que no hayas visto.</p>` : ""}
     ${tipTextHTML(tip)}
     <div class="spacer"></div>
     <div class="actionbar"><button class="btn" id="ok">Entendido</button></div>`;
@@ -1322,14 +1323,15 @@ function showIntro(item) {
 }
 
 const hintOf = (tip) => CATS.find((c) => c.re && c.id === tip.cats[0]);
-const hintHTML = (item, tip) => { const h = session.mode === "practice" && (CATS.find((c) => c.id === session.catId && c.re) || (item.q && hintOf(tip))); return h ? `<span class="hint">Fíjate en ${h.icon} ${esc(h.name.toLowerCase())}</span>` : ""; };
+// En un sitio cualquiera puede no haber bolardos a la vista: ahí no se pide fijarse en ellos
+const hintHTML = (item, tip, loc) => { const h = session.mode === "practice" && (CATS.find((c) => c.id === session.catId && c.re) || (item.q && hintOf(tip))); return h && !(loc && loc.c && NO_SIEMPRE.includes(h.id)) ? `<span class="hint">Fíjate en ${h.icon} ${esc(h.name.toLowerCase())}</span>` : ""; };
 function showCard(item, tip, loc) {
   cierraFinal();
   const isIt = item.q === "esono";
   const opts = isIt ? [] : item.among ? shuffle([tip.slug, ...shuffle(item.among.filter((x) => x !== tip.slug)).slice(0, 3)]) : options(tip.slug, session.pool || null);
   const ask = isIt ? `${flag(item.target)} ¿Esto es ${esc(countryName(item.target))}?` : item.among && item.among.length === 2 ? (loc ? "¿En cuál de los dos estás?" : "¿De cuál de los dos es?") : loc ? "¿En qué país estás?" : "¿De qué país es esta pista?";
   app.innerHTML = `<div class="cardscreen">${topbar()}
-    <div class="kind">${ask}${hintHTML(item, tip)}</div>
+    <div class="kind">${ask}${hintHTML(item, tip, loc)}</div>
     <div class="media">${loc ? svHTML(loc) : `<div class="clue loading-img">${imgHTML(tip.img)}</div>`}</div>
     <div class="opts">${isIt ? [["si", "✓", "Sí"], ["no", "✕", "No, es otro"]].map(([v, i, n]) => `<button class="opt" data-s="${v}" ${loc ? "" : "disabled"}><span class="f">${i}</span><span class="n">${n}</span></button>`).join("") : opts.map((s) => `<button class="opt" data-s="${s}" ${loc ? "" : "disabled"}><span class="f">${flag(s)}</span><span class="n">${esc(countryName(s))}</span></button>`).join("")}</div>
     </div><div id="back"></div>`;
@@ -1342,12 +1344,12 @@ function showCard(item, tip, loc) {
     if (answered || !media.isConnected) return;
     const b = document.createElement("button");
     b.className = "rescue";
-    b.textContent = loc && tip.img ? "¿No carga? Ver la foto de la pista" : "¿No carga? Saltar esta tarjeta";
-    b.onclick = () => { if (answered || !session) return; if (loc && tip.img) showCard(item, tip, null); else skipCard(item, 10 * 60000); };
+    b.textContent = "¿No carga? Saltar esta tarjeta";
+    b.onclick = () => { if (answered || !session) return; skipCard(item, 10 * 60000); };
     media.appendChild(b);
   }, 7000);
   const loaded = () => { clearTimeout(slow); media.querySelector(".rescue")?.remove(); };
-  if (loc) media.querySelector("iframe")?.addEventListener("load", loaded);
+  if (loc) { media.querySelector("iframe")?.addEventListener("load", loaded); botonNegro(media, loc, () => (answered || !session ? false : (clearTimeout(slow), otroSitio(item)))); }
   else {
     // No dejar responder hasta ver la foto
     const img = app.querySelector(".clue img");
@@ -1364,9 +1366,16 @@ function showCard(item, tip, loc) {
       });
     }
   }
-  app.querySelectorAll(".opt").forEach((b) => (b.onclick = () => { if (answered) return; answered = true; loaded(); answer(item, tip, !!loc, b.dataset.s); }));
+  app.querySelectorAll(".opt").forEach((b) => (b.onclick = () => { if (answered) return; answered = true; loaded(); answer(item, tip, loc, b.dataset.s); }));
 }
 
+// La misma pregunta en otro sitio
+function otroSitio(item) {
+  if (!session) return false;
+  if (session.counted) session.shown--;
+  session.current = null; session.queue.unshift(item);
+  setTimeout(nextItem, 0); // primero se apunta que ese sitio está en negro
+}
 // Pasa a la siguiente sin contar esta como respondida
 function skipCard(item, wait) {
   if (!session) return;
@@ -1424,7 +1433,7 @@ function answer(item, tip, isLoc, chosen, where) {
       <button class="whybtn" id="why">${closed ? "Ver por qué ▾" : "Ocultar explicación ▴"}</button>
       <div class="sheet-body">
         ${correct || !chosen ? "" : `<button class="btn ghost small cmpbtn" data-cmp="${tip.slug}>${esc(chosen)}">${ic("dif")} ${esc(countryName(tip.slug))} o ${esc(countryName(chosen))}: ver las diferencias</button>`}
-        ${tip.img && isLoc ? `<p class="small muted seek">Esto es lo que había que ver:</p><div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
+        ${tip.img && isLoc ? `<p class="small muted seek">${isLoc.c ? `Una pista de ${esc(countryName(tip.slug))}. Búscala en la calle; no siempre sale:` : "Esto es lo que había que ver:"}</p><div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
         ${catsHTML(tip)}
         ${tipTextHTML(tip)}
         <button class="linkbtn muted" id="hide">No volver a mostrar esta tarjeta</button>
