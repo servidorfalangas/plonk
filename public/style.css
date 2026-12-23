@@ -622,6 +622,7 @@ body.explica .fotos.cardscreen:not(.mapcard) .opts { display: grid; grid-templat
 .panelj .verdict { font-size: 1.25rem; margin-bottom: 4px; } .panelj .grande { font-size: 1.05rem; margin-bottom: 10px; } .chip.quieto { display: inline-flex; align-items: center; gap: 6px; }
 /* Entrar y salir del mapa: tocar la calle lo cierra */
 .fuera { display: none; position: absolute; inset: 0; z-index: 1099; border: 0; background: rgba(16,22,58,.25); } .juego.abierto:not(.visto) .fuera { display: block; }
+.cardscreen .media > .cambia { flex: none; left: 10px; bottom: 10px; } body.answered .cambia { display: none; }
 .cambia { position: absolute; z-index: 1000; left: 10px; bottom: calc(34px + var(--ins) + var(--safe-b)); background: #10163a; color: #f6f4ec; } .abierto .cambia, .visto .cambia { display: none; }
 @media (min-width: 900px) { .raton .fuera { display: none !important; } .raton #cierra { display: none !important; } .raton .mapa { transition: width .16s ease-out, height .16s ease-out; animation: none !important; } .temas { grid-template-columns: repeat(3, 1fr); max-width: 760px; margin-left: auto; margin-right: auto; }
   .detema .calle { bottom: 0; right: 0; } .detema .letrero { left: 24px; top: 50%; transform: translateY(-50%); max-width: 34vw; } .detema.abierto .mapa { height: calc(100vh - 60px); top: auto; } }

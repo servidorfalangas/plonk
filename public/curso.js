@@ -75,7 +75,7 @@ async function empezarLeccion(slug, id) {
 }
 function colaLeccion(slug, l, todas, otros) {
   const zona = (t) => !t.main, usadas = new Set();
-  // Una foto de otro país con el mismo tipo de pista
+  // Otro país con el mismo tipo de pista
   const pareja = (t) => {
     const cand = shuffle(otros.flatMap((x) => allTips(x).filter((o) => o.img && o.cats.some((c) => t.cats.includes(c)) && !usadas.has(o.key))));
     if (cand[0]) usadas.add(cand[0].key);
@@ -84,7 +84,7 @@ function colaLeccion(slug, l, todas, otros) {
   const pregunta = (t, vuelta) => {
     if (zona(t)) return { type: "practice", key: t.key, q: "mapa" };
     const o = pareja(t);
-    if (vuelta === 1 && o && t.img) return { type: "practice", key: t.key, q: "foto", other: o.key };
+    if (vuelta === 1 && o) return { type: "practice", key: (Math.random() < .5 ? t : o).key, q: "pais", among: [slug, o.slug] };
     // La segunda vez, a veces se enseña la del otro país: así no vale contestar siempre que sí
     return o && Math.random() < .5 ? { type: "practice", key: o.key, q: "esono", target: slug } : { type: "practice", key: t.key, q: "esono", target: slug };
   };
@@ -97,27 +97,6 @@ function colaLeccion(slug, l, todas, otros) {
   const antes = todas.slice(0, todas.indexOf(l)).filter((x) => hechasDe(slug)[x.id] != null && (x.nivel > 1) === (l.nivel > 1)).flatMap((x) => x.tips);
   cola.push(...shuffle([...l.tips, ...shuffle(antes).slice(0, 2)]).map((t) => pregunta(t, 2)));
   return cola;
-}
-
-// Dos fotos del mismo tipo de pista: ¿cuál es de aquí?
-function preguntaFoto(item, tip) {
-  const otra = findTip(item.other);
-  if (!otra) return showCard({ ...item, q: "esono", target: tip.slug }, tip, null);
-  const h = CATS.find((c) => tip.cats.includes(c.id) && otra.cats.includes(c.id));
-  app.innerHTML = `<div class="cardscreen fotos">${topbar()}
-    <div class="kind">${flag(tip.slug)} ¿Cuál es de ${esc(countryName(tip.slug))}?${h ? `<span class="hint">Fíjate en ${h.icon} ${esc(h.name.toLowerCase())}</span>` : ""}</div>
-    <div class="opts">${shuffle([tip, otra]).map((t) => `<button class="opt foto loading-img" data-s="${t.slug}" disabled>${imgHTML(t.img)}<span class="n">${flag(t.slug)} ${esc(countryName(t.slug))}</span></button>`).join("")}</div></div><div id="back"></div>`;
-  document.body.classList.add("fija");
-  bindQuit();
-  let hecho = false; const bs = [...app.querySelectorAll(".opt")], quedan = new Set(bs);
-  const lista = (b) => { b.classList.remove("loading-img"); quedan.delete(b); if (!quedan.size) bs.forEach((x) => (x.disabled = false)); };
-  for (const b of bs) {
-    const i = b.querySelector("img"); let errores = 0;
-    if (!i || (i.complete && i.naturalWidth)) { lista(b); continue; }
-    i.addEventListener("load", () => lista(b));
-    i.addEventListener("error", () => { if (++errores < 2 || hecho || !session || !i.isConnected) return; hecho = true; toast("No se pudo cargar una foto: se salta"); skipCard(item, 0); });
-    }
-  bs.forEach((b) => (b.onclick = () => { if (hecho) return; hecho = true; answer(item, tip, false, b.dataset.s); }));
 }
 
 function finLeccion(s) {

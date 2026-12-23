@@ -350,7 +350,7 @@ async function empezarCalle(slug, tema) {
     const [ok, z0] = await Promise.all([mapaListo(), countryMap(slug), cargaCodigos(), cargaLaminas(), cargaPropios(slug)]), pr = propio(slug, tema), z = conZona(z0, pr);
     // Para los teléfonos, ciudades: hay más tiendas y más carteles
     const malos = S.sinCalle || {}, ciu = pr?.s ? pr.s.filter(([a, o]) => !malos[a + "," + o]) : tema.id === "codigos" || ["tel", "postal", "placa"].includes(pr?.estilo) || tema.id === "st:codigos-zona" ? ((await cargaCiudades())[paisMapa(slug)] || []).filter(([a, o]) => !malos[a + "," + o]) : [];
-    const todos = ciu.length >= 8 ? ciu : await pueblosDe(slug), con = pr && !pr.r && !pr.s ? new Set(pr.c.flatMap(([, r]) => r)) : null;
+    const todos = ciu.length >= 8 ? ciu : (await pueblosDe(slug)).map(([a, o]) => [a, o]), con = pr && !pr.r && !pr.s ? new Set(pr.c.flatMap(([, r]) => r)) : null;
     // Si en esa región no hay ninguna fila de la chuleta, no hay nada que deducir: fuera
     const sitios = con ? todos.filter((x) => con.has(regionAt(z, ...toMap(z, x[0], x[1])))) : todos;
     if (currentTab !== tab) return;
@@ -360,7 +360,7 @@ async function empezarCalle(slug, tema) {
     if (!nav.s) hist("pushState", { s: 1, tab: currentTab, d: nav.d + 1, prev: nav.tab, pp: nav.prev, arg: nav.arg });
     starting = false;
     const LZ = LAMINAS?.[paisMapa(slug)]?.zonas || {}, conZonas = !pr && tema.id !== "codigos" && tema.id !== "regiones" && recortes(slug, tema.id.slice(3)).length;
-    preguntaCalle({ slug, tema, z, pr, regs: regiones(z), sitios: shuffle([...sitios]), cerca: Math.min(25, kmBetween([Math.min(...sitios.map((x) => x[0])), Math.min(...sitios.map((x) => x[1]))], [Math.max(...sitios.map((x) => x[0])), Math.max(...sitios.map((x) => x[1]))]) / 40), hechas: 0, bien: 0, zonas: conZonas ? LZ : {} });
+    preguntaCalle({ slug, tema, z, pr, regs: regiones(z), sitios: shuffle([...sitios]).sort((a, b) => yaVisto({ a: b[0], o: b[1] }) - yaVisto({ a: a[0], o: a[1] })), cerca: Math.min(25, kmBetween([Math.min(...sitios.map((x) => x[0])), Math.min(...sitios.map((x) => x[1]))], [Math.max(...sitios.map((x) => x[0])), Math.max(...sitios.map((x) => x[1]))]) / 40), hechas: 0, bien: 0, zonas: conZonas ? LZ : {} });
   } finally { starting = false; }
 }
 // Las regiones que cuentan como la misma: la zona entera si la pista va por zonas, o las que comparten prefijo
@@ -378,14 +378,13 @@ function preguntaCalle(t) {
   let x, i = -1;
   while (t.sitios.length && i < 0) { x = t.sitios.pop(); i = regionAt(t.z, ...toMap(t.z, x[0], x[1])); if (i >= 0 && !t.z.r[i][0]) i = -1; }
   if (i < 0) return finCalle(t);
+  const lugar = { a: x[0], o: x[1], h: Math.floor(Math.random() * 360), c: 1, link: x[0] + "," + x[1], k: codigo(t.slug) }; estrena(lugar);
   const s = session, id = t.tema.id.replace(/^st:/, "");
   pantallaMapa({
-    media: svHTML({ a: x[0], o: x[1], h: Math.floor(Math.random() * 360), c: 1 }), slug: t.slug, alSalir: () => salTema(),
+    media: svHTML(lugar), slug: t.slug, alSalir: () => salTema(),
     hud: `<div class="dato"><span>Sitio</span><b>${t.hechas + 1}/${EN_CALLE}</b></div><div class="dato ancho"><span>Busca</span><b>${esc(t.pr?.busca || BUSCA[id] || t.tema.nombre.toLowerCase())}</b></div>`,
     listo: (caja, hecho) => {
-      const b = document.createElement("button"); b.className = "chip cambia"; b.textContent = "Otro sitio";
-      b.onclick = () => { if (hecho() || session !== s) return; preguntaCalle(t); };
-      caja.append(b);
+      botonNegro(caja, lugar, () => { if (hecho() || session !== s) return false; setTimeout(() => preguntaCalle(t), 0); });
     },
     conMapa: (m, caja) => { preparaMapa(m, t); ponVistas(caja, m, t.slug); }, aros: enTema(t),
     alMarcar: (p, caja, m) => {

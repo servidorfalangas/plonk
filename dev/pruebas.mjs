@@ -249,9 +249,8 @@ console.log("Mala cobertura");
   await p.ctx.unroute(/api\/resolve/); await p.ctx.route(/api\/resolve/, (r) => r.fulfill({ json: { dead: true } }));
   await p.ctx.route(/plonkit\.net/, (r) => r.abort()); srv.sinFotos = true;
   await p.evaluate(() => { RES = {}; localStorage.removeItem(RES_KEY); return caches.delete("plonk-img"); }); await p.reload(); await inicio(p); await p.click("#start");
-  for (let i = 0; i < 40 && !(await p.$("h1")); i++) { const b = await p.$("#ok:enabled"); if (b) await b.click().catch(() => {}); await p.waitForTimeout(250); }
-  const antes = 5; // las pistas que ya se habían visto
-  ok(await p.evaluate((n) => Object.keys(S.cards).length >= n && !session && Object.values(S.cards).every((c) => !c.reps), antes), "si las fotos fallan, las tarjetas quedan para luego"); srv.sinFotos = false;
+await p.waitForSelector("#ok, .opt"); await hastaTarjeta(p);
+  ok(await p.evaluate(() => !!document.querySelector(".media iframe") && !document.querySelector(".media .clue")), "aunque fallen las fotos y los enlaces de la guía, pregunta en un sitio nuevo de Street View"); srv.sinFotos = false;
   ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
   await p.ctx.close();
 }
@@ -341,13 +340,13 @@ console.log("Cursos");
   const c = await p.evaluate(() => { const l = cursoDe("russia"), t = l.flatMap((x) => x.tips); return { n: l.length, max: Math.max(...l.map((x) => x.tips.length)), unicas: new Set(t.map((x) => x.key)).size === t.length, niveles: l.map((x) => x.nivel).join(""), graf: t.some((x) => x.graf), main: l.filter((x) => x.nivel === 1).every((x) => x.tips.every((y) => y.main)), ids: new Set(l.map((x) => x.id)).size === l.length, nombres: l.map((x) => x.nombre) }; });
   ok(c.n > 5 && c.max <= 4 && c.unicas && c.ids && !c.graf && c.main && /^1+2+3+$/.test(c.niveles), "lecciones cortas, sin repetir pistas y de fácil a difícil", `${c.n}: ${c.nombres.slice(0, 4).join(", ")}…`);
   await p.click(".toca button"); await p.waitForSelector("#ok"); ok((await p.textContent(".kind")).includes("Así se reconoce"), "primero enseña la pista"); await foto(p, "21-aprende");
-  const vistas = new Set();
+  const vistas = new Set(); let conFoto = 0;
   const paso = async (bien) => { // contesta lo que salga; devuelve false al terminar
     await p.waitForSelector("#ok:enabled, .opt:enabled, #abre, #vc", { timeout: 30000 });
     if (await p.$("#vc")) return false;
     if (await p.$("#ok")) { await p.click("#ok"); await p.waitForTimeout(60); return true; }
-    const q = await p.evaluate(() => session.current.q); if (!vistas.has(q)) { vistas.add(q); await foto(p, "22-" + q); }
-    if (q === "mapa") { await p.click("#abre"); await p.waitForTimeout(250); await p.evaluate((b) => { const r = RES[lastLink[session.current.key]]; mapaJ.fire("click", { latlng: b ? L.latLng(r.a, r.o) : L.latLng(-50, -140) }); }, bien); await p.click("#aqui"); }
+    const q = await p.evaluate(() => session.current.q); conFoto += await p.evaluate(() => document.querySelectorAll(".media .clue, .opt.foto").length); if (!vistas.has(q)) { vistas.add(q); await foto(p, "22-" + q); }
+    if (q === "mapa") { await p.click("#abre"); await p.waitForTimeout(250); await p.evaluate((b) => { const k = lastLink[session.current.key], r = RES[k] || { a: +k.split(",")[0], o: +k.split(",")[1] }; mapaJ.fire("click", { latlng: b ? L.latLng(r.a, r.o) : L.latLng(-50, -140) }); }, bien); await p.click("#aqui"); }
     else { const s = await p.evaluate((b) => { const it = session.current, v = it.q === "esono" ? (it.key.startsWith(it.target + "/") ? "si" : "no") : it.key.split("/")[0]; const o = [...document.querySelectorAll(".opt")].map((x) => x.dataset.s); return b ? v : o.find((x) => x !== v); }, bien); await p.click(`.opt[data-s="${s}"]`); }
     await p.waitForSelector("#next:enabled"); if (!bien) await foto(p, "23-mal-" + q); await p.click("#next"); return true;
   };
@@ -355,7 +354,7 @@ console.log("Cursos");
   while (await paso(true)); await foto(p, "24-hecha");
   const f = await p.evaluate(() => { const h = Object.values(S.curso.russia.h); return { n: h.length, pct: h[0], cartas: Object.keys(S.cards).filter((k) => k.startsWith("russia/")).length, due: dueCards().length }; });
   ok(f.n === 1 && f.pct < 100 && f.cartas > 0 && f.due === 0, "al terminar: lección hecha, y lo aprendido vuelve mañana en el repaso", JSON.stringify(f));
-  ok(vistas.has("foto") && vistas.has("esono"), "pregunta con dos fotos y con «¿esto es Rusia?»", [...vistas].join(", "));
+  ok(vistas.has("pais") && conFoto === 0, "pregunta siempre en Street View, nunca con la foto de la guía", [...vistas].join(", "));
   await p.click("#sigl"); await p.waitForSelector("#ok, .opt, #abre"); ok(await p.evaluate(() => session.leccion.id === cursoDe("russia")[1].id), "«Siguiente» lleva a la segunda lección"); await p.click("#quit"); await p.waitForTimeout(300);
   await p.evaluate(() => { const l = cursoDe("russia").find((x) => x.nivel === 2); return empezarLeccion("russia", l.id); }); while (await paso(true)); ok(vistas.has("mapa"), "las regiones se preguntan en el mapa");
   await p.click("#home"); await inicio(p); ok((await p.textContent(".curso-p")).includes("Lección"), "Inicio enseña por dónde vas", (await p.textContent(".curso-p")).trim()); await foto(p, "25-inicio-con-curso");
@@ -427,11 +426,31 @@ console.log("Jugar");
   ok((await desborda(p)) <= 0, "el resultado no se desplaza de lado"); await p.click("#home"); await inicio(p); ok(!(await p.$("#sigue")), "ya no queda partida a medias");
   await p.evaluate(() => jugar({ slug: "japan" })); await marca(.5); ok(await p.evaluate(() => juego.rondas[0].key.startsWith("japan/")), "jugar un país: solo sitios de ese país"); await p.click("#quit"); await inicio(p);
   await p.click("#jracha"); await p.waitForSelector("#abre", { timeout: 60000 });
-  const pon = async (bien) => { await p.waitForSelector("#abre"); await p.click("#abre"); await p.waitForTimeout(300); await p.evaluate((b) => { const s = session.current.key.split("/")[0]; const r = RES[lastLink[session.current.key]]; mapaJ.fire("click", { latlng: b ? L.latLng(r.a, r.o) : L.latLng(-50, -140) }); }, bien); await p.click("#aqui"); await p.waitForSelector("#next:enabled"); };
+  const pon = async (bien) => { await p.waitForSelector("#abre"); await p.click("#abre"); await p.waitForTimeout(300); await p.evaluate((b) => { const s = session.current.key.split("/")[0]; const k = lastLink[session.current.key], r = RES[k] || { a: +k.split(",")[0], o: +k.split(",")[1] }; mapaJ.fire("click", { latlng: b ? L.latLng(r.a, r.o) : L.latLng(-50, -140) }); }, bien); await p.click("#aqui"); await p.waitForSelector("#next:enabled"); };
   await pon(true); ok((await p.textContent(".verdict")).includes("✓"), "tocar el país bueno en el mapa: acierto"); await p.click("#next"); await pon(true); await p.click("#next"); await pon(false); await p.click("#next"); await p.waitForSelector("#otra");
   ok(await p.evaluate(() => record("racha:facil")) === 2, "la racha acaba al primer fallo y guarda el récord");
   ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; "));
   await p.ctx.close();
+}
+
+console.log("Sitios que no se repiten");
+{
+  const p = await abrir("android", { mapa: true }); await inicio(p);
+  await p.evaluate(() => { window.salen = []; const e = estrena; estrena = (r) => { salen.push(claveSitio(r.a, r.o)); e(r); }; });
+  const contesta = async () => { // cualquier pregunta, da igual acertar
+    await p.waitForSelector("#ok:enabled, .opt:enabled, #abre, #again, #otra", { timeout: 30000 }); if (await p.$("#again, #otra")) return false;
+    if (await p.$("#ok")) { await p.click("#ok"); await p.waitForTimeout(50); return true; }
+    if (await p.$("#abre")) { await p.click("#abre"); await p.waitForTimeout(250); await p.evaluate(() => mapaJ.fire("click", { latlng: L.latLng(10, 10) })); await p.click("#aqui"); } else await p.click(".opt:enabled");
+    await p.waitForSelector("#next:enabled"); await p.click("#next"); await p.waitForTimeout(40); return true;
+  };
+  const cierra = async () => { await p.evaluate(() => endSession(true)); await p.waitForTimeout(400); };
+  for (const [que, fn, n] of [["un país", () => startCountryPractice(["spain"]), 18], ["el mismo país otra vez", () => startCountryPractice(["spain"]), 18], ["postes", () => startPractice("postes", "facil"), 14], ["bolardos", () => startPractice("bolardos", "facil"), 14], ["varios países", () => startCountryPractice(["spain", "france", "japan"]), 14]]) {
+    const antes = await p.evaluate(() => salen.length); await p.evaluate(fn); let k = 0; while (k < n && (await contesta())) k++;
+    const r = await p.evaluate((a) => ({ n: salen.length - a, rep: salen.length - new Set(salen).size }), antes); ok(r.n >= 8 && !r.rep, `${que}: ningún sitio repetido`, `${r.n} sitios`); await cierra();
+  }
+  const g = await p.evaluate(async () => { const l = []; for (let i = 0; i < 900; i++) { const r = await sitioNuevo("spain", { cat: "postes" }); estrena(r); l.push(r.link); } return new Set(l).size; }); ok(g > 850, "900 sitios seguidos en España sin repetir", g);
+  await p.evaluate(() => startPractice("ubicacion", "facil")); await p.waitForSelector("#abre"); await p.waitForSelector(".cambia"); const a = await p.evaluate(() => lastLink[session.current.key]); await foto(p, "30-negro"); await p.click(".cambia"); await p.waitForFunction((x) => session.current && lastLink[session.current.key] !== x && document.querySelector("#abre"), a); ok(await p.evaluate((x) => S.sinCalle[x] === 1 && session.shown === 1, a), "en la práctica, un sitio en negro se cambia y no cuenta");
+  ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; ")); await p.ctx.close();
 }
 
 console.log("Insignia de Netlify");

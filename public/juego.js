@@ -158,36 +158,26 @@ async function buscaSitio() {
   const g = juego, usados = new Set(g.rondas.map((r) => r.link)), paises = g.rondas.map((r) => r.key.split("/")[0]);
   const orden = shuffle([...g.pool]).sort((a, b) => paises.includes(a) - paises.includes(b));
   let intentos = 0;
-  // Dentro de un país, la mitad de las rondas son pueblos cualesquiera; en el mundo, una de cada cuatro
-  if (Math.random() < (g.slug ? .5 : .25)) { const p = await unPueblo(orden[0], usados); if (juego !== g) return null; if (p) return p; }
+  // Casi siempre, un sitio cualquiera del país que no haya salido nunca. De vez en cuando, uno de la guía que tampoco
+  if (Math.random() < .85) for (const x of orden.slice(0, 6)) { if (!hayCalle(x)) continue; const p = await unPueblo(x); if (juego !== g) return null; if (p) return p; }
   for (let vuelta = 0; vuelta < (g.slug ? 1 : 2); vuelta++) for (const x of orden) {
     const pistas = shuffle(DATA[x].steps.flatMap((s) => s.tips).filter((t) => t.links.length && !t.graf && !S.hidden[x + "/" + t.id]));
     for (const t of pistas.slice(0, g.slug ? 40 : 2)) {
-      const l = shuffle(t.links.filter((u) => !usados.has(u) && RES[u] !== false))[0];
+      const l = shuffle(t.links.filter((u) => !usados.has(u) && RES[u] !== false && !(RES[u] && yaVisto(RES[u]))))[0];
       if (!l) continue;
       const r = await resolveLink(l);
       if (juego !== g) return null;
       // La guía también enlaza ejemplos de otros países («esto se parece a…»): no valen
       if (r && (r.a || r.o) && GEO && GEO[codigo(x)] && !enPais(codigo(x), [r.a, r.o]) && !juntoA(codigo(x), [r.a, r.o], 60)) continue;
-      if (r && (r.a || r.o)) return { key: x + "/" + t.id, link: l, r };
-      if (++intentos > 24) return unPueblo(orden[0], usados);
+      if (r && (r.a || r.o) && !yaVisto(r)) return { key: x + "/" + t.id, link: l, r };
+      if (++intentos > 24) return unPueblo(orden[0]);
     }
   }
-  return unPueblo(orden[0], usados);
+  return unPueblo(orden[0]);
 }
-// Pueblos repartidos por el país: Street View se abre por coordenadas. Así no salen siempre los mismos sitios de la guía
-const PUEBLOS = {};
-async function pueblosDe(slug) {
-  const k = codigo(slug); if (BY_SLUG[slug]?.code.length !== 2) return [];
-  if (!PUEBLOS[k]) { PUEBLOS[k] = []; try { const r = await pide(`/mapas/pueblos/${k}.json`, 8000); if (r.ok) PUEBLOS[k] = await r.json(); } catch {} }
-  const malos = S.sinCalle || {};
-  return PUEBLOS[k].filter(([a, o]) => !malos[a + "," + o]);
-}
-async function unPueblo(slug, usados) {
-  const l = (await pueblosDe(slug)).filter(([a, o]) => !usados.has(a + "," + o));
-  if (!l.length) return null;
-  const [a, o] = l[Math.floor(Math.random() * l.length)];
-  return { key: slug + "/pueblo", link: a + "," + o, r: { a, o, h: Math.floor(Math.random() * 360), c: 1 } };
+async function unPueblo(slug) {
+  const r = await sitioNuevo(slug);
+  return r && { key: slug + "/pueblo", link: r.link, r };
 }
 let sitioListo = null;
 const preparaSitio = () => (sitioListo = buscaSitio().catch(() => null));
@@ -205,6 +195,7 @@ async function siguienteRonda() {
     if (!s) { toast("No se encontró ningún sitio que funcione. Prueba en un rato"); return salJuego(); }
     ronda = s; g.rondas.push(ronda);
   }
+  if (!abierta) estrena(ronda.r);
   guardaJuego();
   if (g.rondas.length < RONDAS) preparaSitio();
   pintaRonda(ronda, g.rondas.indexOf(ronda) + 1);
@@ -282,10 +273,7 @@ function pintaRonda(ronda, n) {
   const g = juego;
   // Un pueblo puede no tener calle fotografiada: se cambia por otro sin contar la ronda
   const cambia = (caja, hecho) => {
-    if (!ronda.r.c) return;
-    const b = document.createElement("button"); b.className = "chip cambia"; b.textContent = "¿En negro? Otro sitio";
-    b.onclick = () => { if (hecho() || juego !== g) return; (S.sinCalle = S.sinCalle || {})[ronda.link] = 1; save(); g.rondas.pop(); siguienteRonda(); };
-    caja.append(b);
+    botonNegro(caja, ronda.r, () => { if (hecho() || juego !== g) return false; g.rondas.pop(); setTimeout(siguienteRonda, 0); });
   };
   pantallaMapa({ listo: cambia,
     media: svHTML(ronda.r), slug: g.slug, tiempo: g.tiempo, alSalir: salJuego,
@@ -439,7 +427,7 @@ function preguntaPais(item, tip, loc, hint) {
       const ok = enPais(k, p) || juntoA(k, p, 60), otro = ok ? null : paisDe(p);
       const l = limites(tip.slug), sitio = loc && (loc.a || loc.o) ? [loc.a, loc.o] : l ? [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2] : p;
       pinta(m, k, "#1fae78"); if (otro) pinta(m, codigo(otro), "#ff4d5e");
-      answer(item, tip, !!loc, ok ? tip.slug : otro, { correct: ok, title: `${ok ? "✓" : "✗ Era"} ${flag(tip.slug)} ${esc(countryName(tip.slug))}`, sub: ok ? "¡Bien!" : otro ? `Marcaste ${esc(countryName(otro))}` : "Marcaste fuera de los países de la guía" });
+      answer(item, tip, loc, ok ? tip.slug : otro, { correct: ok, title: `${ok ? "✓" : "✗ Era"} ${flag(tip.slug)} ${esc(countryName(tip.slug))}`, sub: ok ? "¡Bien!" : otro ? `Marcaste ${esc(countryName(otro))}` : "Marcaste fuera de los países de la guía" });
       ensenaSitio(m, ok ? null : p, sitio, "#back .sheet");
     },
   });
@@ -460,12 +448,11 @@ function regiones(m) {
   });
 }
 // «¿En qué parte de Japón estás?». Se enseña Street View y no la foto de la guía, que suele llevar un mapita con la solución
-function preguntaZona(item, tip, zona, spots, hint) {
-  const libres = spots.filter((s) => s.link !== lastLink[tip.key]), sitio = shuffle(libres.length ? libres : [...spots])[0];
-  lastLink[tip.key] = sitio.link;
+function preguntaZona(item, tip, zona, spots, hint, sitio) {
+  lastLink[tip.key] = sitio.link; estrena(sitio.r);
   const regs = regiones(zona), escala = kmBetween(fromMap(zona, 0, 0), fromMap(zona, zona.w, zona.h));
   const m = pantallaMapa({
-    media: svHTML(sitio.r), slug: tip.slug, hud: hudSesion(), alSalir: quitSession, listo: vigilaMedia(item, tip, sitio),
+    media: svHTML(sitio.r), slug: tip.slug, hud: hudSesion(), alSalir: quitSession, listo: vigilaMedia(item, tip, sitio.r),
     pregunta: `¿En qué parte de ${esc(countryName(tip.slug))} estás?${hint}`,
     alMarcar: (p, caja, m) => {
       const mia = regionAt(zona, ...toMap(zona, ...p)), lim = mapMargin(zona);
@@ -474,7 +461,7 @@ function preguntaZona(item, tip, zona, spots, hint) {
       // También vale otro sitio donde la guía dice que se ve la misma pista
       const da = vale(sitio) ? sitio : spots.find(vale), mejor = da || sitio, km = kmBetween(p, [mejor.lat, mejor.lng]), reg = regionAt(zona, mejor.x, mejor.y);
       if (reg >= 0) L.polygon(regs[reg].aros, { interactive: false, color: "#1fae78", weight: 2, fillColor: "#1fae78", fillOpacity: .28 }).addTo(m);
-      answer(item, tip, true, null, { correct: !!da, title: da ? "✓ ¡Bien!" : "✗ No era ahí", sub: `${reg >= 0 && regs[reg].nombre ? esc(regs[reg].nombre) + ", a" : "A"} ${kmTexto(km)}. ${miles(puntos(km, escala))} puntos` });
+      answer(item, tip, sitio.r, null, { correct: !!da, title: da ? "✓ ¡Bien!" : "✗ No era ahí", sub: `${reg >= 0 && regs[reg].nombre ? esc(regs[reg].nombre) + ", a" : "A"} ${kmTexto(km)}. ${miles(puntos(km, escala))} puntos` });
       ensenaSitio(m, p, [mejor.lat, mejor.lng], "#back .sheet", spots.filter((s) => s !== mejor).map((s) => [s.lat, s.lng]));
     },
   });
@@ -487,12 +474,12 @@ function vigilaMedia(item, tip, loc) {
     const lento = setTimeout(() => {
       if (hecho() || !media.isConnected) return;
       const b = document.createElement("button");
-      b.className = "rescue"; b.textContent = loc && tip.img && item.q !== "mapa" ? "¿No carga? Ver la foto de la pista" : "¿No carga? Saltar esta tarjeta";
-      b.onclick = () => { if (hecho() || !session) return; if (loc && tip.img && item.q !== "mapa") showCard(item, tip, null); else skipCard(item, item.q === "mapa" ? 0 : 10 * 60000); };
+      b.className = "rescue"; b.textContent = "¿No carga? Saltar esta tarjeta";
+      b.onclick = () => { if (hecho() || !session) return; skipCard(item, item.q === "mapa" ? 0 : 10 * 60000); };
       media.appendChild(b);
     }, 7000);
     const visto = () => { clearTimeout(lento); media.querySelector(".rescue")?.remove(); delete aqui.dataset.espera; caja.querySelector(".clue")?.classList.remove("loading-img"); };
-    if (loc) return media.querySelector("iframe")?.addEventListener("load", visto);
+    if (loc) { botonNegro(caja, loc, () => (hecho() || !session ? false : (clearTimeout(lento), otroSitio(item)))); return media.querySelector("iframe")?.addEventListener("load", visto); }
     const img = media.querySelector("img"); let errores = 0;
     if (!img || (img.complete && img.naturalWidth)) return visto();
     aqui.dataset.espera = 1; img.addEventListener("load", visto);
