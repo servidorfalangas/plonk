@@ -410,7 +410,10 @@
 "Samar Oriental": "Eastern Samar",
 "Manila": "NCR, City of Manila, First",
 "Samar del Norte": "Northern Samar",
-"Leyte del Sur": "Southern Leyte"
+"Leyte del Sur": "Southern Leyte",
+"Metro Manila sur": "NCR, Fourth",
+"Metro Manila este": "NCR, Second",
+"Metro Manila norte": "NCR, Third"
 },
 "PK": {
 "Punjab": "Punyab",

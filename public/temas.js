@@ -68,6 +68,35 @@ async function temasDe(slug) {
 const temasHTML = (slug, l) => (l.length ? `<h2 class="center">Mapas por tema</h2><div class="temas">${l.map((t) => { const b = record(`tema:${slug}:${t.id}`); return `<button class="carta" data-tema="${t.id}">${ic(t.icon)}<b>${esc(t.nombre)}</b><span>${esc(t.desc)}${b ? `<br>Lo mejor: ${b} %` : ""}</span></button>`; }).join("")}</div>` : "");
 function ataTemas(slug, l) { app.querySelectorAll("[data-tema]").forEach((b) => (b.onclick = () => abreTema(slug, l.find((t) => t.id === b.dataset.tema)))); }
 
+/* ---------------- Todos los mapas, por clase ---------------- */
+const CLASES = [["carreteras", "carretera", "Números de carretera", "El número de una señal te dice la zona"], ["telefonos", "telefono", "Prefijos de teléfono", "Los de los carteles y las furgonetas"], ["matriculas", "matriculas", "Matrículas y siglas", "Letras y números que dicen la provincia"], ["postales", "sobre", "Códigos postales", "Las primeras cifras son la zona"], ["pueblos", "arquitectura", "Nombres de pueblos", "Cómo acaban o empiezan en cada zona"], ["escrito", "idioma", "Ciudades en su alfabeto", "Reconocer las grandes en una señal"], ["paisajes", "naturaleza", "Paisajes", "Las zonas de cada país a simple vista"]];
+let PORCLASE = null;
+async function cargaClases() { if (!PORCLASE) try { const r = await pide("/mapas/clases.json", 8000); if (r.ok) PORCLASE = await r.json(); } catch {} return PORCLASE || {}; }
+// Los mapas de una clase, de los países que tienen guía: [slug, id del tema, cuántas cosas, cuántas te sabes]
+function mapasDe(clase) {
+  const l = []; for (const c of COUNTRIES) for (const [id, n] of (PORCLASE?.[clase] || {})[paisMapa(c.slug)] || []) l.push([c.slug, id, n, Object.values(S.temas?.[c.slug + ":" + id] || {}).filter((x) => x >= 2).length]);
+  return l;
+}
+const clasesHTML = () => `<h3>Mapas por tema</h3><div class="modes">${CLASES.map(([id, icon, nombre]) => { const l = mapasDe(id); return l.length ? `<button class="mode" data-clase="${id}"><span>${ic(icon)}</span><i>${esc(nombre)}<small>${new Set(l.map(([s]) => s)).size} países</small></i></button>` : ""; }).join("")}</div>`;
+async function ponClases(sitio) { await cargaClases(); if (!sitio.isConnected || !PORCLASE) return; sitio.innerHTML = clasesHTML(); sitio.querySelectorAll("[data-clase]").forEach((b) => (b.onclick = () => go("mapas", b.dataset.clase))); }
+async function renderMapas(clase) {
+  const [id, , nombre, que] = CLASES.find(([x]) => x === clase) || CLASES[0]; await cargaClases(); if (currentTab !== "mapas") return;
+  // Arriba los que tienes a medias; luego, los países que más salen
+  const orden = unlockOrder(), l = mapasDe(id).sort((a, b) => (b[3] > 0) - (a[3] > 0) || orden.indexOf(a[0]) - orden.indexOf(b[0]));
+  const veces = {}; l.forEach(([s]) => (veces[s] = (veces[s] || 0) + 1));
+  const NOMBRE = { "p:interestatales": "Autopistas interestatales", "p:delante": "¿Hay matrícula delante?", "p:siglas": "Siglas", "p:departamentos": "Departamentos" };
+  app.innerHTML = `<div class="topbar"><button class="x" id="b" aria-label="Volver">←</button><b>${esc(nombre)}</b></div><p class="small muted">${esc(que)}. Al tocar un país ves su mapa entero; luego, a practicar.</p>
+    <input id="q" class="search" type="search" placeholder="Buscar país…" autocomplete="off">
+    <div class="clist">${l.map(([s, t, n, sabes], i) => `<button class="citem" data-i="${i}" data-name="${esc(countryName(s))}"><span class="flag">${flag(s)}</span><span class="info"><b>${esc(countryName(s))}</b>${veces[s] > 1 && NOMBRE[t] ? `<span class="small muted">${NOMBRE[t]}</span>` : ""}${sabes ? `<div class="progress" style="margin-top:6px"><i style="width:${Math.min(100, (sabes / n) * 100)}%"></i></div>` : ""}</span><span class="small muted cuantas">${sabes ? `${sabes} de ${n}` : n}</span></button>`).join("")}</div>${l.length ? "" : `<p class="muted">Ahora no se pueden cargar. Prueba con internet.</p>`}`;
+  $("#b").onclick = goBack;
+  const norm = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  $("#q").oninput = (e) => { const q = norm(e.target.value.trim()); app.querySelectorAll(".citem").forEach((el) => (el.style.display = !q || norm(el.dataset.name).includes(q) ? "" : "none")); };
+  app.querySelectorAll("[data-i]").forEach((b) => (b.onclick = async () => {
+    if (b.disabled) return; b.disabled = true; const [s, t] = l[+b.dataset.i];
+    try { await loadCountry(s).catch(() => {}); const tema = (await temasDe(s)).find((x) => x.id === t); if (currentTab !== "mapas" || !b.isConnected) return; tema ? abreTema(s, tema) : toast("No se pudo cargar. Prueba en un rato"); } finally { b.disabled = false; }
+  }));
+}
+
 /* ---------------- La chuleta ---------------- */
 const MODOS = { calle: "En Street View", numeros: "Con números", tabla: "¿De dónde es?", nombres: "Con los nombres", piezas: "Distinguirlas", pistas: "Pista a pista" };
 // Un trozo de una lámina, ampliado
@@ -186,7 +215,7 @@ async function empezarTema(slug, tema, modo = tema.modos[0]) {
 function salTema(atras) {
   cierraFinal(); session = null;
   document.body.classList.remove("in-session", "answered", "explica", "fija");
-  if (atras === true) show(nav.tab, nav.arg, true); else go(nav.prev || "home", nav.prev === "country" ? nav.arg : undefined);
+  if (atras === true) show(nav.tab, nav.arg, true); else go(nav.prev || "home", nav.prev === "country" || nav.prev === "mapas" ? nav.arg : undefined);
 }
 function preguntaTema(t) {
   const x = t.cola.shift();
@@ -232,7 +261,7 @@ function finTema(t) {
     <div class="progress grande"><i style="width:${(visto / todo) * 100}%"></i></div><p class="small muted center">Te sabes ${visto} de ${todo}</p>
     ${t.fallos.length ? `<h2>Para repasar</h2><div class="chips wrap" style="margin-bottom:18px">${t.fallos.map((x) => `<span class="chip quieto"><b>${esc(x.pone)}</b> ${t.tema.id === "codigos" || (t.pr && !t.pr.r) ? esc(x.r.map((r) => t.regs[r].nombre).slice(0, 2).join(", ")) : ""}</span>`).join("")}</div>` : ""}
     <button class="btn" id="otra">Otra ronda</button><div style="height:12px"></div><div class="row"><button class="btn ghost" id="chu">Ver la chuleta</button><button class="btn ghost" id="home">Salir</button></div></div>`;
-  $("#otra").onclick = () => empezarTema(t.slug, t.tema, t.modo); $("#chu").onclick = () => abreTema(t.slug, t.tema); $("#home").onclick = () => go("country", t.slug);
+  $("#otra").onclick = () => empezarTema(t.slug, t.tema, t.modo); $("#chu").onclick = () => abreTema(t.slug, t.tema); $("#home").onclick = () => (nav.tab === "mapas" ? go("mapas", nav.arg) : go("country", t.slug));
 }
 // Las pistas de zona de un tema, en Street View: cada una sale en varios de sus sitios
 async function empezarPistasZona(slug, tema) {
@@ -325,5 +354,5 @@ function finCalle(t) {
   cierraFinal(); session = null; document.body.classList.remove("in-session"); document.body.dataset.tab = "final"; suena("fin");
   app.innerHTML = `<div class="final"><div class="marcador"><span>${flag(t.slug)} ${esc(t.tema.nombre)}, en la calle</span><b>${t.bien}/${t.hechas}</b><span>zonas acertadas</span>${nuevo && antes ? "<em>¡Tu mejor ronda!</em>" : ""}</div>
     <button class="btn" id="otra">Otra ronda</button><div style="height:12px"></div><div class="row"><button class="btn ghost" id="chu">Ver la chuleta</button><button class="btn ghost" id="home">Salir</button></div></div>`;
-  $("#otra").onclick = () => empezarCalle(t.slug, t.tema); $("#chu").onclick = () => abreTema(t.slug, t.tema); $("#home").onclick = () => go("country", t.slug);
+  $("#otra").onclick = () => empezarCalle(t.slug, t.tema); $("#chu").onclick = () => abreTema(t.slug, t.tema); $("#home").onclick = () => (nav.tab === "mapas" ? go("mapas", nav.arg) : go("country", t.slug));
 }

@@ -1471,7 +1471,7 @@ function go(tab, arg) {
   scrollPos[nav.tab] = window.scrollY;
   if (tab === "home" && nav.d > 0) { const n = nav.d; nav = { tab: "home", d: 0 }; skipPop++; history.go(-n); }
   else if (tab === nav.prev && (!arg || arg === nav.arg)) { nav = { tab, d: nav.d - 1, prev: nav.pp }; skipPop++; history.back(); return show(tab, arg, true); }
-  else if (nav.d === 0 && tab !== "home" || (tab === "country" || tab === "pick") && nav.tab !== tab && !nav.s)
+  else if (nav.d === 0 && tab !== "home" || (tab === "country" || tab === "pick" || tab === "mapas") && nav.tab !== tab && !nav.s)
     hist("pushState", { tab, arg, d: nav.d + 1, prev: nav.tab, pp: nav.prev });
   else hist("replaceState", { tab, arg, d: nav.d, prev: nav.prev, pp: nav.pp });
   return show(tab, arg);
@@ -1482,9 +1482,9 @@ async function show(tab, arg, back) {
   document.body.dataset.tab = tab;
   if (trObserver) { trObserver.disconnect(); trObserver = null; }
   document.body.classList.remove("fija");
-  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab || (tab === "country" && b.dataset.tab === "countries") || (tab === "pick" && b.dataset.tab === "practice")));
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab || (tab === "country" && b.dataset.tab === "countries") || ((tab === "pick" || tab === "mapas") && b.dataset.tab === "practice")));
   window.scrollTo(0, 0);
-  const screens = { home: renderHome, practice: renderPractice, countries: renderCountries, country: renderCountry, settings: renderSettings, pick: renderPick };
+  const screens = { home: renderHome, practice: renderPractice, countries: renderCountries, country: renderCountry, settings: renderSettings, pick: renderPick, mapas: renderMapas };
   await screens[tab](arg);
   // Al volver a una lista larga, se queda por donde ibas
   if (back && currentTab === tab && !session) window.scrollTo(0, scrollPos[tab] || 0);
@@ -1547,9 +1547,10 @@ function renderPractice() {
     <button class="mode wide" id="pickc"><span>${ic("mundo")}</span>Elegir uno o varios países</button>
     ${(S.settings.recent || []).length ? `<div class="chips recent">${S.settings.recent.filter((x) => BY_SLUG[x]).map((x) => `<button class="chip" data-rc="${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>` : ""}
     ${pairs.length ? `<h3>Los que más confundes</h3><div class="chips wrap">${pairs.map(([a, b, n]) => pairBtn(a, b, ` <span class="muted">· ${n} fallos</span>`)).join("")}</div>` : ""}
+    <div id="clases">${PORCLASE ? clasesHTML() : ""}</div>
     <h3>Por tipo de pista</h3>
     <div class="modes">${CATS.map((c) => `<button class="mode" data-c="${c.id}"><span>${c.icon}</span>${esc(c.name)}</button>`).join("")}</div>`;
-  $("#pickc").onclick = () => go("pick");
+  $("#pickc").onclick = () => go("pick"); ponClases($("#clases"));
   if ($("#cont")) $("#cont").onclick = () => resumeSnapshot("practice");
   if ($("#repeat")) $("#repeat").onclick = () => { clearSnapshot("practice"); lp.countries ? startCountryPractice(lp.countries) : startPractice(lp.catId, lp.level); };
   app.querySelectorAll("[data-rc]").forEach((b) => (b.onclick = () => startCountryPractice([b.dataset.rc])));

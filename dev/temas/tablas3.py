@@ -326,3 +326,50 @@ T("IE", *TEL, "tel", BTEL, "La primera cifra dice la zona: 1 Dublín, 2 Cork, 4 
 094: Mayo
 096: Mayo · Ballina
 """)
+
+# ---- Filipinas y Omán, sacadas de la Wikipedia (prefijos de matrícula de la LTO, red de carreteras) el 23-12-2026 ----
+T("PH", "matriculas2", "matriculas", "Primera letra de la matrícula", "placa", "la primera letra de una matrícula", "La primera letra es la región donde se matriculó. En las motos y los triciclos puede ir en otro sitio, pero significa lo mismo.", """
+A: Ilocos Norte, Ilocos Sur, La Union, Pangasinan · Solo en motos. En los coches, la I
+B: Cagayan, Isabela, Nueva Vizcaya, Quirino, Batanes
+C: Bulacan, Pampanga, Tarlac, Nueva Ecija, Bataan, Zambales, Aurora · También la R y la W
+D: Cavite, Laguna, Batangas, Rizal, Quezon
+E: Albay, Camarines Norte, Camarines Sur, Sorsogon, Catanduanes, Masbate
+F: Iloilo, Capiz, Aklan, Antique, Guimaras, Negros Occidental
+G: Cebu, Bohol, Negros Oriental, Siquijor
+H: Leyte, Leyte del Sur, Samar, Samar Oriental, Samar del Norte, Biliran
+J: Zamboanga del Norte, Zamboanga del Sur, Zamboanga Sibugay, Basilan, Sulu, Tawi-Tawi, Isabela (Basilan)
+K: Misamis Oriental, Misamis Occidental, Bukidnon, Camiguin, Lanao del Norte
+L: Davao del Norte, Davao del Sur, Davao Oriental, Davao Occidental, Davao de Oro
+M: Cotabato, Cotabato del Sur, Sultan Kudarat, Sarangani
+N: Manila, Metro Manila este, Metro Manila norte, Metro Manila sur
+V: Occidental Mindoro, Oriental Mindoro, Marinduque, Romblon, Palawan
+Y: Benguet, Ifugao, Kalinga, Mountain, Abra, Apayao
+Z: Agusan del Norte, Agusan del Sur, Surigao del Norte, Surigao del Sur, Islas Dinagat
+""")
+T("PH", *CAR, "via", BCAR, "Salen en un escudo negro y blanco. Las de una o dos cifras son las principales, y van por islas.", """
+1: Ilocos Norte, Cagayan, Isabela, Nueva Vizcaya, Nueva Ecija, Bulacan, Laguna, Quezon, Camarines Sur, Albay, Sorsogon, Samar del Norte, Samar, Leyte, Leyte del Sur, Surigao del Norte, Agusan del Norte, Agusan del Sur, Davao del Norte, Davao del Sur, Cotabato del Sur, Sultan Kudarat, Maguindanao, Zamboanga del Sur · Cruza el país entero
+2: Ilocos Norte, Ilocos Sur, La Union, Pangasinan, Tarlac, Pampanga, Bulacan · El oeste de Luzón
+3: Nueva Ecija, Pampanga, Bataan, Zambales
+4: Batangas
+5: Capiz, Iloilo · Panay
+6: Negros Occidental, Negros Oriental
+7: Negros Occidental, Negros Oriental · La costa oeste de Negros
+8: Cebu
+9: Agusan del Norte, Misamis Oriental, Lanao del Norte, Zamboanga del Sur · El norte de Mindanao
+10: Davao del Sur, Cotabato, Bukidnon, Misamis Oriental · Cruza Mindanao
+55: La Union, Pangasinan, Tarlac
+70: Leyte
+73: Surigao del Sur, Agusan del Sur
+74: Davao del Norte, Davao Oriental
+75: Davao del Sur, Cotabato, Maguindanao
+""")
+T("OM", *CAR, "via", BCAR, "Desde 2019 llevan una N, pero en las fotos de Street View muchas señales llevan todavía los números viejos (la 1, la 15, la 21, la 31).", """
+N1: Mascate, Batinah Sur, Batinah Norte · Autopista de la costa
+N2: Mascate, Dakhiliyah, Ad Dhahirah, Buraimi · Por dentro, detrás de los montes
+N3: Dakhiliyah, Wusta, Dhofar · El desierto, de Nizwa a Salalah
+N4: Dakhiliyah, Sharqiyah Norte, Sharqiyah Sur · Hacia Sur
+N5: Mascate, Batinah Sur, Batinah Norte · La carretera de siempre por la costa
+N6: Batinah Norte, Buraimi
+N8: Dhofar · Hacia Yemen
+N10: Ad Dhahirah · Hacia Arabia Saudí
+""")

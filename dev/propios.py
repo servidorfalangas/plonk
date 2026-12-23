@@ -177,6 +177,18 @@ def aMano(p, m):
         d = {k: v for k, v in t.items() if k not in ("c", "zonas")}; d["desc"] = f"{len(c)} para saberte la zona"; d["c"] = c; out.append(d)
     return out
 
+# Qué países tienen cada clase de mapa: { clase: { XX: [id del tema, cuántas cosas] } }
+CLASE = dict(carreteras="carreteras", interestatales="carreteras", matriculas2="matriculas", siglas="matriculas", departamentos="matriculas", delante="matriculas", codigos2="telefonos", postal="postales", paisajes="paisajes", finales="pueblos", escrito="escrito")
+def indice():
+    d = {c: {} for c in dict.fromkeys(["carreteras", "telefonos", "matriculas", "postales", "pueblos", "escrito", "paisajes"])}
+    for f in sorted(glob.glob(f"{M}/propios/??.json")):
+        for t in json.load(open(f)):
+            c = CLASE.get(t["id"])
+            if c: d[c].setdefault(f[-7:-5], []).append(["p:" + t["id"], len(t["c"])])
+    for p, x in json.load(open(f"{M}/codigos.json")).items():
+        d["telefonos"].setdefault(p, [["codigos", len(x["c"])]])
+    json.dump(d, open(f"{M}/clases.json", "w"), ensure_ascii=False, separators=(",", ":")); print({c: len(x) for c, x in d.items()})
+
 if __name__ == "__main__":
     cargaCiudades(); cargaMano(); tot = 0; que = collections.Counter()
     for f in sorted(os.listdir(M)):
@@ -190,4 +202,5 @@ if __name__ == "__main__":
         for t in l: que[t["id"]] += 1
         print(p, len(m.r), "|", " · ".join(f"{t['id']} {len(t['c'])}" for t in l))
     print(dict(que), tot, "bytes")
+    indice()
     if SIN: print("Escritos que GeoNames no tiene igual:", *SIN, sep="\n  ")
