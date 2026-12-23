@@ -6,7 +6,7 @@ const clas=t=>{const b=CATS.filter(c=>c.tags.some(x=>(t.tags||[]).includes(x))).
 const sv=(a,o,h,t,z,p)=>p?`!4v0!6m8!1m7!1s${p}!2m2!1d${a}!2d${o}!3f${h}!4f${t}!5f${z}`:`!4v0!6m6!1m5!2m2!1d${a}!2d${o}!3f${h}!4f${t}!5f${z}`;
 const pon=(n,src,e)=>{const d=document.createElement("div");d.innerHTML=`<div class="s ${e?"e":""}"><b>${n}</b><iframe src="https://www.google.com/maps/embed?pb=${src}"></iframe></div>`;g.append(d)};
 async function filas(){const F=[];for(const s of Q.get("p").split(",")){const r=await fetch("/api/c/"+s);if(!r.ok){log("sin "+s);continue}const d=await r.json(),main=d.steps.find(x=>/^identif/i.test(x.title))||d.steps[0];
- for(const st of d.steps){if(Q.has("m")&&st!==main)continue;for(const t of st.tips){const c=clas(t)[0];if(t.imageLink&&QUIERO.includes(c)&&!/map|infographic|topo/i.test((t.img||"").split("/").pop()))F.push({s,id:t.id,c,u:t.imageLink})}}}return F}
+ for(const st of d.steps){if(Q.has("m")&&st!==main)continue;for(const t of st.tips){const cc=clas(t),c=QUIERO.find(q=>cc.includes(q)),u=(t.links||[])[0];if(u&&c&&!/map|infographic|topo/i.test((t.img||"").split("/").pop()))F.push({s,id:t.id,c,u})}}}return F}
 (async()=>{const F=await filas();if(Q.has("ids")){l.textContent=F.length+" "+F.map((f,i)=>i+":"+f.s+"/"+f.id+":"+f.c[0]).join(" ");return}
  const N=+Q.get("n")||6;for(let i=+Q.get("i")||0;i<F.length;i+=N){l.textContent="";g.innerHTML="";const E=await Promise.all(F.slice(i,i+N).map(async(f,k)=>{try{const r=await(await fetch("/api/resolve?u="+encodeURIComponent(f.u))).json();if(!r.pano)return null;return{...f,n:i+k,r,L:await sitiosPorVia({a:r.lat,o:r.lng,h:r.heading||0,cat:f.c})}}catch{return null}}));
  log("de "+i+" a "+(i+N-1)+" / "+F.length+" · "+E.filter(Boolean).map(e=>e.n+" "+e.s+" "+e.c).join(" · "));
