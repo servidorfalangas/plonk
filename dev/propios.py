@@ -148,6 +148,18 @@ def finales(p, m):
                 nota="Está contado con todos los pueblos del país. Son la mayoría, no todos: siempre hay alguno suelto en otra parte.",
                 c=[[e, reg, ", ".join(q[0]["name"] for q in ej[:3]), round(parte * 100)] for e, reg, ej, parte, n in sale], s=s)
 
+# ---- paisajes ----
+from paisajes import KG, zonas
+from paisajes_nombres import PAIS, nombre
+COLOR = dict(selva="#12753f", sabana="#a9b83a", semi="#d8b24a", estepa="#dcc98a", desierto="#e58a4b", desfrio="#c9a08c", humedo="#4fae4e", verde="#2f9e77", medi="#c08a2e", monzon="#86b86a", altas="#5b8f8a", contcal="#d4a017", cont="#5f8fc9", taiga="#2f5f7a", tundra="#a8b4c4", hielo="#e6f1fa")
+def paisajes(p, m):
+    if KG is None: return None
+    z = zonas(m, .02 if p in PAIS else .04, p)
+    if len(z) < 2: return None
+    n = [nombre(p, g) for g, *_ in z]
+    return dict(id="paisajes", icon="naturaleza", nombre="Paisajes", desc=f"{len(z)} zonas que se distinguen a simple vista", estilo="paisaje", busca="el paisaje: plantas, tierra y relieve",
+                nota="Los límites van por el clima, así que son aproximados: cerca de la raya se mezclan los dos paisajes.", c=[[a, [i], b] for i, (a, b) in enumerate(n)], r=[[a, d] for (a, _), (_, d, *_) in zip(n, z)], col=[COLOR[g] for g, *_ in z], lab=[q[3] for q in z])
+
 # ---- lo escrito a mano ----
 MANO = collections.defaultdict(list)
 def cargaMano():
@@ -169,7 +181,7 @@ if __name__ == "__main__":
     for f in sorted(os.listdir(M)):
         p = f[:-5]
         if not re.fullmatch("[A-Z]{2}", p) or (sys.argv[1:] and p not in sys.argv[1:]): continue
-        m = Mapa(p); l = [t for t in [*aMano(p, m), escrito(p, m), finales(p, m)] if t]; r = f"{M}/propios/{p}.json"
+        m = Mapa(p); l = [t for t in [paisajes(p, m), *aMano(p, m), escrito(p, m), finales(p, m)] if t]; r = f"{M}/propios/{p}.json"
         if not l:
             if os.path.exists(r): os.remove(r)
             continue

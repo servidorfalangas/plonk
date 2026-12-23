@@ -733,3 +733,38 @@ T("NZ", *TEL, "tel", BTEL, "Son cinco.", """
 07: Waikato, Bay of Plenty
 09: Auckland, Northland
 """)
+T("BO", *CAR, "via", BCAR, "En Bolivia la carretera dice mucho: hay pocas y cada una tiene su paisaje. Las señales llevan solo el número en un escudo.", """
+1: La Paz, Oruro, Potosí, Tarija · Todo el Altiplano de norte a sur
+2: La Paz · Al lago Titicaca y Copacabana
+3: La Paz, Del Beni · Baja de los Yungas a Trinidad
+4: Oruro, Cochabamba, Santa Cruz · Cruza el país de Chile a Brasil
+5: Cochabamba, Chuquisaca, Potosí · Sucre, Potosí y Uyuni
+6: Chuquisaca, Santa Cruz, Tarija · De Sucre al Chaco
+7: Cochabamba, Santa Cruz · La vieja, por Samaipata
+8: Del Beni · Rurrenabaque, Riberalta y Guayaramerín
+9: Santa Cruz, Tarija, Del Beni · Todo el oriente de norte a sur
+10: Santa Cruz · Las misiones de Chiquitos
+11: Tarija · De Tarija a Villamontes
+12: Oruro · A la frontera de Pisiga
+13: Pando, Del Beni · Cobija
+14: Potosí · Tupiza y Villazón
+16: La Paz, Pando · Apolo e Ixiamas
+""")
+T("PY", *CAR, "via", BCAR, "Desde 2019 se escriben PY01, PY02… Estas son las que más ayudan.", """
+PY01: Central, Paraguarí, Misiones, Itapúa · Asunción a Encarnación
+PY02: Central, Cordillera, Caaguazú, Alto Paraná · Asunción a Ciudad del Este
+PY05: Presidente Hayes, Concepción, Amambay · Cruza el norte
+PY06: Itapúa, Alto Paraná · Encarnación a Ciudad del Este
+PY09: Presidente Hayes, Boquerón · La del Chaco
+PY20: Misiones, Ñeembucú
+PY22: San Pedro, Concepción
+""")
+T("IE", *CAR, "via", BCAR, "Las regionales (R) llevan tres cifras y la primera dice la zona. Las N son nacionales.", """
+R1xx: Dublín, Meath, Louth, Cavan, Monaghan, Westmeath, Kildare · El este, encima de Dublín
+R2xx: Donegal, Sligo, Leitrim, Monaghan, Cavan · El noroeste
+R3xx: Mayo, Galway, Roscommon, Longford · El oeste
+R4xx: Kildare, Laois, Offaly, Clare, Galway, Limerick · El centro y Clare
+R5xx: Kerry, Limerick, Cork, Tipperary · El suroeste
+R6xx: Cork, Waterford, Tipperary · El sur
+R7xx: Kilkenny, Wexford, Wicklow, Carlow · El sudeste
+""")
