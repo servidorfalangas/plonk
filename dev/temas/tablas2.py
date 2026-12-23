@@ -162,7 +162,7 @@ T("AR", *CAR, "via", BCAR, "Son las rutas nacionales, en un escudo negro y blanc
 """)
 T("BR", *CAR, "via", BCAR, "Son las federales. La primera cifra dice cómo van: 0 salen de Brasilia, 1 de norte a sur, 2 de este a oeste (y bajan de norte a sur) y 3 en diagonal.", """
 BR-101: Rio Grande do Norte, Paraiba, Pernambuco, Alagoas, Sergipe, Bahia, Espirito Santo, Rio de Janeiro, Santa Catarina, Rio Grande do Sul, Sao Paulo, Parana · La costa entera
-BR-116: Ceara, Pernambuco, Bahia, Minas Gerais, Rio de Janeiro, Sao Paulo, Parana, Santa Catarina, Rio Grande do Sul · Paralela a la costa, por dentro
+BR-116: Ceara, Paraiba, Pernambuco, Bahia, Minas Gerais, Rio de Janeiro, Sao Paulo, Parana, Santa Catarina, Rio Grande do Sul · Paralela a la costa, por dentro
 BR-153: Para, Tocantins, Goias, Minas Gerais, Sao Paulo, Parana, Santa Catarina, Rio Grande do Sul · El centro
 BR-163: Para, Mato Grosso, Mato Grosso do Sul, Parana, Santa Catarina, Rio Grande do Sul · La de la soja
 BR-174: Roraima, Amazonas, Mato Grosso · Manaos a Venezuela
@@ -179,7 +179,7 @@ BR-277: Parana
 BR-282: Santa Catarina
 BR-290: Rio Grande do Sul
 BR-319: Amazonas, Rondonia
-BR-364: Goias, Mato Grosso, Rondonia, Acre · Hacia el Acre
+BR-364: Sao Paulo, Minas Gerais, Goias, Mato Grosso, Rondonia, Acre · De São Paulo al Acre
 """)
 T("GT", *CAR, "via", BCAR, "Las CA son las centroamericanas, y casi todo el tráfico va por ellas. Las RD llevan tres letras del departamento.", """
 CA-1: Huehuetenango, Totonicapán, Sololá, Chimaltenango, Sacatepéquez, Guatemala, Santa Rosa, Jutiapa, San Marcos, Quetzaltenango · La Interamericana, por el altiplano
@@ -270,7 +270,8 @@ RN 4: Antananarivo, Betsiboka, Boeny · Hacia Mahajanga
 RN 5: Toamasina · La costa al norte de Toamasina
 RN 5a: Sava, Diana · La vainilla
 RN 6: Boeny, Sofia, Diana · Hacia Antsiranana
-RN 7: Antananarivo, Amoron'i Mania, Haute Matsiatra, Ihorombe · La del sur
+RN 1: Antananarivo · Hacia el oeste
+RN 7: Antananarivo, Amoron'i Mania, Haute Matsiatra, Ihorombe · La del sur, hasta Toliara
 RN 12: Vatovavy-Fitovinany, Atsimo-Atsinanana · La costa sudeste
 RN 13: Ihorombe, Androy, Anosy · El sur seco
 RN 25: Haute Matsiatra, Vatovavy-Fitovinany · Por Ranomafana
@@ -286,7 +287,7 @@ T("UG", *TEL, "tel", BTEL, "Los fijos llevan delante el de la zona.", """
 """)
 T("KE", *CAR, "via", BCAR, "Las A son las principales. Muchas señales llevan todavía los números viejos.", """
 A1: Migori, Kisii, Homa Bay, Kisumu, Vihiga, Kakamega, Trans Nzoia, Pokot Occidental, Turkana · Todo el oeste
-A2: Kiambu, Murang'a, Kirinyaga, Nyeri, Laikipia, Isiolo, Marsabit · Hacia Etiopía
+A2: Kajiado, Nairobi, Kiambu, Murang'a, Kirinyaga, Nyeri, Laikipia, Isiolo, Marsabit · Hacia Etiopía
 A3: Kiambu, Machakos, Kitui, Garissa, Tana River · Hacia Somalia
 A104: Kajiado, Nairobi, Kiambu, Nakuru, Uasin Gishu, Bungoma, Busia, Baringo · De Tanzania a Uganda
 A109: Mombasa, Kwale, Taita Taveta, Makueni, Machakos, Nairobi · Mombasa a Nairobi

@@ -11,7 +11,7 @@ def T(p, id, icon, nombre, estilo, busca, nota, txt, zonas=None):
     TEMAS[p].append(dict(id=id, icon=icon, nombre=nombre, estilo=estilo, busca=busca, nota=nota, c=filas(txt), zonas=zonas or {}))
 def codigos(txt): return "\n".join(f"{x.split('=')[0].strip()}: {x.split('=')[1].strip()}" for x in txt.split("|"))
 CAR = ("carreteras", "senales", "Números de carretera"); BCAR = "el número de la carretera en una señal"
-POS = ("postal", "senales", "Códigos postales"); BPOS = "un código postal en un cartel o una furgoneta"
+POS = ("postal", "sobre", "Códigos postales"); BPOS = "un código postal en un cartel o una furgoneta"
 TEL = ("codigos2", "telefono", "Prefijos de teléfono"); BTEL = "un teléfono en un cartel"
 MAT = ("matriculas2", "matriculas", "Letras de las matrículas"); BMAT = "las letras de una matrícula o de un camión"
 
@@ -545,7 +545,7 @@ T("UY", *CAR, "via", BCAR, "Las principales salen de Montevideo en abanico.", ""
 2: Colonia, Soriano, Río Negro · Hacia Fray Bentos
 3: San José, Flores, Río Negro, Paysandú, Salto, Artigas · La del litoral
 5: Montevideo, Canelones, Florida, Durazno, Tacuarembó, Rivera · Recta al norte
-7: Canelones, Florida, Cerro Largo, Lavalleja, Treinta y Tres
+7: Canelones, Florida, Lavalleja, Durazno, Treinta y Tres, Cerro Largo · Tala, Fraile Muerto y Melo
 8: Canelones, Lavalleja, Treinta y Tres, Cerro Largo · Minas y Melo
 9: Maldonado, Rocha, Canelones · Hacia Chuy
 10: Maldonado, Rocha · Pegada a la playa
