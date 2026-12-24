@@ -512,7 +512,8 @@ function preguntaZona(item, tip, zona, spots, hint, sitio) {
       const da = vale(sitio) ? sitio : spots.find(vale), mejor = da || sitio, km = kmBetween(p, [mejor.lat, mejor.lng]), reg = regionAt(zona, mejor.x, mejor.y);
       if (reg >= 0) L.polygon(regs[reg].aros, { interactive: false, color: "#1fae78", weight: 2, fillColor: "#1fae78", fillOpacity: .28 }).addTo(m);
       if (!item.retry && !session.inRetry) { session.pts = (session.pts || 0) + puntos(km, escala); session.npts = (session.npts || 0) + 1; }
-      answer(item, tip, sitio.r, null, { correct: !!da, title: da ? "✓ ¡Bien!" : "✗ No era ahí", sub: `${reg >= 0 && regs[reg].nombre ? esc(regs[reg].nombre) + ", a" : "A"} ${kmTexto(km)}. ${miles(puntos(km, escala))} puntos` });
+      const otra = da ? null : conCualTeLias(tip, zona, p, lim); if (otra) { apuntaLio(tip.key, otra.key); session.lio = [tip.key, otra.key]; }
+      answer(item, tip, sitio.r, null, { contraste: otra ? contrasteHTML(tip, otra, zona) : "", correct: !!da, title: da ? "✓ ¡Bien!" : "✗ No era ahí", sub: `${reg >= 0 && regs[reg].nombre ? esc(regs[reg].nombre) + ", a" : "A"} ${kmTexto(km)}. ${miles(puntos(km, escala))} puntos` });
       ensenaSitio(m, p, [mejor.lat, mejor.lng], "#back .sheet", spots.filter((s) => s !== mejor && kmBetween([s.lat, s.lng], [mejor.lat, mejor.lng]) > escala / 60).slice(0, 12).map((s) => [s.lat, s.lng]));
     },
   });

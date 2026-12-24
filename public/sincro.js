@@ -35,7 +35,7 @@ function combina(b, l, r, via = []) {
   }
   if (typeof l === "number" && typeof r === "number") {
     if (["records", "curso"].includes(de)) return Math.max(l, r);
-    if (["lmv", "calle", "confusion", "temas"].includes(de)) return typeof b === "number" ? l + r - b : Math.max(l, r); // lo de uno más lo del otro
+    if (["lmv", "calle", "confusion", "temas", "lios"].includes(de)) return typeof b === "number" ? l + r - b : Math.max(l, r); // lo de uno más lo del otro
   }
   return b === undefined ? r : l;
 }

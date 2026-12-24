@@ -788,3 +788,6 @@ h3 { font-size: 1.05rem; font-weight: 700; color: var(--text); margin: 28px 0 10
 .ruta .prueba .punto { border-radius: 14px; } .ruta .floja .punto { background: var(--line); }
 .final .center { text-align: center; } .final .progress.grande { max-width: none; width: 100%; }
 @media (min-width: 900px) { body.in-session .donde { max-width: 760px; width: 100%; margin-left: auto; margin-right: auto; } }
+.contraste { margin: 4px 0 18px; } .contraste > p { margin: 0 0 10px; font-weight: 700; } .contraste .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .contraste .dos .clue { height: 130px; min-height: 0; margin: 0 0 8px; } .contraste .dos img { width: 100%; height: 100%; object-fit: cover; } .contraste b { display: block; line-height: 1.3; }
+.final .basta { margin: 4px 0 14px; }
+.sheet .contraste .small-clue { float: none; width: auto; }

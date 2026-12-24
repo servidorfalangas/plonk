@@ -884,7 +884,7 @@ function dueCards() {
   const now = Date.now();
   return Object.entries(S.cards)
     .filter(([k, c]) => c.due <= now && S.unlocked.includes(k.split("/")[0]) && DATA[k.split("/")[0]] && !S.hidden[k.replace(/\|[plz]$/, "")] && !findTip(k.replace(/\|[plz]$/, ""))?.graf)
-    .sort((a, b) => a[1].due - b[1].due)
+    .sort((a, b) => (now - a[1].due) / Math.max(1, a[1].ivl) - (now - b[1].due) / Math.max(1, b[1].ivl)) // antes las que aún puedes salvar: con unos días sin entrar, no da tiempo a todas
     .map(([k]) => k);
 }
 function newTipsAvailable(limit) {
@@ -912,6 +912,7 @@ async function startDaily() {
   try { await startDailyInner(); } finally { starting = false; }
 }
 // Las de una región se preguntan en su mapa
+const TANDA = 20; // con mucho atrasado, de veinte en veinte
 const tarjeta = (key) => ({ type: "card", key, ...(key.endsWith("|z") ? { q: "mapa" } : {}) });
 async function startDailyInner() {
   rollDay();
@@ -925,7 +926,7 @@ async function startDailyInner() {
     const still = first.filter((s) => !DATA[s]);
     if (still.length) await loadMany(still, (i, n) => loadingScreen(`Descargando pistas… ${i}/${n}`));
   }
-  const due = dueCards().slice(0, 80);
+  const todas = dueCards(), due = juntaLios(todas.slice(0, todas.length > TANDA + 5 ? TANDA : 80));
   const fresh = newTipsAvailable(newLeftToday());
   const queue = [];
   let di = 0;
@@ -996,13 +997,13 @@ async function startPracticeInner(catId, level) {
   // En fácil se aprende: pocos países por ronda, cada uno se enseña antes si es nuevo y sale dos veces, en dos calles distintas
   if (level === "facil" && !["mezcla", "ubicacion"].includes(catId) && queue.every((q) => q.q === "pais")) {
     const orden = unlockOrder(), peso = (t) => { const i = orden.indexOf(t.slug); return Math.random() ** (1 / (i < 25 ? 4 : i < 70 ? 2 : 1)); }, vistos1 = new Set(), una = [];
-    const falladas = (session0.fallos || []).filter((k) => findTip(k)?.cats.includes(catId)); session0.fallos = [];
+    const falladas = (session0.fallos || []).filter((k) => { const t = findTip(k); return t && t.cats.includes(catId) && porEstrenar(t); }); session0.fallos = [];
     const l = [...falladas.map(findTip), ...suyas.filter(porEstrenar).map((t) => [t, peso(t) + (t.lm ? .15 : 0)]).sort((a, b) => b[1] - a[1]).map(([t]) => t)];
     for (const t of l) if (una.length < 10 && !vistos1.has(t.slug)) { vistos1.add(t.slug); una.push(t); }
     if (una.length >= 6) {
       const pre = (t) => ({ type: "practice", key: t.key, q: "pais", locOnly: true }); queue = [];
       for (let i = 0; i < una.length; i += 3) { const g = una.slice(i, i + 3); if (!S.settings.sinFichas) for (const t of g) if (!S.learned[t.key]) queue.push({ type: "intro", learn: true, simple: true, salta: true, key: t.key }); queue.push(...shuffle(g.map(pre))); }
-      queue.push(...shuffle(una.filter((t) => (t.lm ? t.lm.k - ((S.lmv || {})[t.key] || 0) : t.links.filter((l) => RES[l] !== false && !(RES[l] && yaVisto(RES[l]))).length) > 1).map(pre))); goal = queue.filter((q) => q.type !== "intro").length;
+      queue.push(...shuffle(una.filter((t) => (t.lm ? t.lm.k - ((S.lmv || {})[t.key] || 0) : t.links.filter((l) => RES[l] !== false && !(RES[l] && yaVisto(RES[l]))).length) > 1).map((t) => ({ ...pre(t), segunda: true })))); goal = queue.filter((q) => q.type !== "intro").length;
       queue.push(...picked.filter((t) => !vistos1.has(t.slug)).slice(0, 8).map(pre)); // de reserva, por si alguna calle no carga
     }
   }
@@ -1255,7 +1256,9 @@ function endSession(paused, popped) {
       ${pairs.length ? `<div class="panel"><div class="small muted" style="margin-bottom:8px">Te has liado con estos. Tócalos para ver en qué se diferencian:</div><div class="chips wrap">${pairs.join("")}</div></div>` : ""}
       ${paused ? `<button class="btn" id="cont">Continuar</button><div style="height:10px"></div>` : ""}
       ${s.mode === "practice" && !paused ? `<div class="row"><button class="btn" id="again">Otra ronda</button><button class="btn ghost" id="mode">Cambiar modo</button></div><div style="height:10px"></div>` : ""}
+      ${s.mode === "daily" && !paused && dueCards().length ? `<button class="btn" id="mas20">Otra tanda (quedan ${dueCards().length})</button><div style="height:10px"></div>` : ""}
       <button class="btn ghost" id="home">${s.mode === "daily" ? "Volver al inicio" : "Volver"}</button>`;
+    if ($("#mas20")) $("#mas20").onclick = () => startDaily();
     if ($("#cont")) $("#cont").onclick = () => resumeSnapshot(s.mode);
     if ($("#again")) $("#again").onclick = () => (s.tema ? empezarTema(s.tema.slug, s.tema.tema) : s.countries ? startCountryPractice(s.countries) : startPractice(s.catId, s.level));
     if ($("#mode")) $("#mode").onclick = () => go("practice");
@@ -1360,6 +1363,7 @@ async function nextItem() {
     }
     return nextItem();
   }
+  if (item.segunda && loc && yaVisto(loc)) { session.current = null; return nextItem(); } // no le quedaba otra calle: mejor otro país que la misma
   loc = haciaElCoche(tip, loc);
   if (loc) { lastLink[tip.key] = loc.link; estrena(loc); }
   const s = session, map = item.q !== "esono" && !item.among && conMapa() && BY_SLUG[tip.slug] && (await mapaListo()) && GEO[codigo(tip.slug)];
@@ -1385,7 +1389,7 @@ function showIntro(item, m, spots) {
   const tip = findTip(item.key);
   if (!tip) return nextItem();
   app.innerHTML = `${topbar()}
-    <div class="kind">${item.simple ? `Así se reconoce ${esc(countryName(tip.slug))}` : item.learn ? `Esto solo se ve en una parte de ${esc(countryName(tip.slug))}` : "Pista nueva"}</div>
+    <div class="kind">${item.otraVez ? "Otra vez, con calma: esta se te resiste" : item.simple ? `Así se reconoce ${esc(countryName(tip.slug))}` : item.learn ? `Esto solo se ve en una parte de ${esc(countryName(tip.slug))}` : "Pista nueva"}</div>
     ${tip.lm ? fotosLM(tip, "clue", 0, 1) : tip.img ? `<div class="clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
     <div class="intro-head"><span class="flag">${flag(tip.slug)}</span><b>${esc(countryName(tip.slug))}</b></div>
     ${catsHTML(tip)}
@@ -1507,10 +1511,19 @@ function answer(item, tip, isLoc, chosen, where) {
   if (session.leccion && tip.slug === session.leccion.slug && !item.retry && !session.inRetry) { session.res = session.res || {}; session.res[tip.key] = session.res[tip.key] !== false && correct; }
   // Si una se atraganta, no se insiste sin fin: a la tercera se deja para mañana
   if (!correct && again && (item.veces = (item.veces || 0) + 1) >= 3) { Object.assign(S.cards[item.key], { s: "review", step: 2, ivl: 1, due: Date.now() + DAY - 3 * 3600000 }); again = false; }
+  // Lo que se pregunta en una lección y ya tocaba repasar cuenta como repasado
+  const suya = S.cards[tip.key + (tip.main && item.q !== "mapa" ? "|p" : "|z")];
+  if ((item.repasa || item.sinPista) && !item.retry && !session.inRetry && item.type === "practice" && suya && suya.due <= Date.now()) { grade(tip.key + (tip.main && item.q !== "mapa" ? "|p" : "|z"), correct); if (!correct) Object.assign(suya, { s: "review", step: 2, ivl: 1, due: Date.now() + DAY - 3 * 3600000 }); }
   if (again) requeue(item, correct ? 4 : 3);
-  if (!correct && item.type === "practice" && session.mode === "practice" && !item.retry && !session.inRetry && (porEstrenar(tip) || !navigator.onLine)) session.retryQueue.push({ ...item, retry: true });
-  // En el repaso de fallos, lo que se vuelve a fallar sale una vez más
-  if (!correct && session.inRetry && session.mode === "practice" && !item.otra) session.queue.push({ ...item, otra: true });
+  // Si te has liado con otra que ya conoces, sale enseguida: verlas seguidas es lo que enseña a distinguirlas
+  const [esta, otra] = session.lio || []; session.lio = null; const visto = (session.lios = session.lios || []);
+  if (otra && ["daily", "practice"].includes(session.mode) && !session.inRetry && S.learned[otra] && !visto.includes(otra) && visto.length < 4 && !session.queue.slice(0, 3).some((q) => q.key.startsWith(otra))) {
+    visto.push(otra, esta); const i = session.queue.findIndex((q) => q.key.replace(/\|z$/, "") === otra && q.type !== "intro"), q = i >= 0 ? session.queue.splice(i, 1)[0] : { type: "practice", key: otra, q: "mapa" };
+    session.queue.splice(1, 0, q); if (i < 0) { session.total++; if (session.goal) session.goal++; }
+  }
+  if (!correct && item.type === "practice" && session.mode === "practice" && !item.retry && !session.inRetry && (porEstrenar(tip) || !navigator.onLine) && !session.retryQueue.some((q) => q.key === item.key)) session.retryQueue.push({ ...item, retry: true });
+  // Lo que se vuelve a fallar en el repaso de fallos se explica otra vez antes de preguntarlo por última vez
+  if (!correct && session.inRetry && session.mode === "practice" && !item.otra) { if (session.leccion && tip.slug === session.leccion.slug) session.queue.push({ type: "intro", learn: true, simple: item.q !== "mapa", otraVez: true, key: tip.key }); session.queue.push({ ...item, otra: true }); }
   if (!correct && session.mode === "practice" && !item.retry && session0.fallos.length < 5 && !session0.fallos.includes(tip.key)) session0.fallos.push(tip.key);
   save();
   saveSnapshot();
@@ -1530,7 +1543,7 @@ function answer(item, tip, isLoc, chosen, where) {
       <button class="whybtn" id="why">${closed ? "Ver por qué ▾" : "Ocultar explicación ▴"}</button>
       <div class="sheet-body">
         ${correct || !chosen ? "" : `<button class="btn ghost small cmpbtn" data-cmp="${tip.slug}>${esc(chosen)}>${esc(tip.cats[0] || "")}">${ic("dif")} ${esc(countryName(tip.slug))} o ${esc(countryName(chosen))}: ver las diferencias</button>`}
-        ${varianteHTML(tip, isLoc)}${isLoc && delCoche(tip) ? `<p class="small muted">Google tapa con suelo el centro de su coche: en la calle solo asoman la antena y los bordes. En la foto se ve mejor.</p>` : ""}
+        ${where?.contraste || ""}${varianteHTML(tip, isLoc)}${isLoc && delCoche(tip) ? `<p class="small muted">Google tapa con suelo el centro de su coche: en la calle solo asoman la antena y los bordes. En la foto se ve mejor.</p>` : ""}
         ${tip.lm ? explicaLM(tip) : tip.img && isLoc ? `<p class="small muted seek">${isLoc.c && !isLoc.via ? `Una pista de ${esc(countryName(tip.slug))}. Búscala en la calle; no siempre sale:` : varianteDe(tip, isLoc.link) ? "La foto de la guía, que puede ser de otra de las variantes:" : "La pista de este sitio:"}</p><div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
         ${tip.lm ? "" : catsHTML(tip) + tipTextHTML(tip)}
         <button class="linkbtn muted" id="hide">No volver a mostrar esta tarjeta</button>
@@ -1619,7 +1632,7 @@ async function renderHome() {
         <p class="rec">${esc(descNivel(level))}. ${rec ? `Tu récord: <b>${miles(rec)}</b>` : "Máximo: 25.000 puntos"}</p></div></section>
     <div class="lista tres">
       ${prac ? filaHTML('id="cont"', "libro", "Seguir practicando", esc(snapshotLabel(prac).replace(/^Continuar /, ""))) : ""}
-      ${n || daily ? filaHTML('id="start"', "libro", daily ? "Seguir el repaso" : "Repaso de hoy", daily ? esc(snapshotLabel(daily)) : `${n} ${n === 1 ? "pista" : "pistas"} de las que ya has visto`) : ""}
+      ${n || daily ? filaHTML('id="start"', "libro", daily ? "Seguir el repaso" : "Repaso de hoy", daily ? esc(snapshotLabel(daily)) : (n > TANDA + 5 ? `${n} pistas, de ${TANDA} en ${TANDA}` : `${n} ${n === 1 ? "pista" : "pistas"} de las que ya has visto`)) : ""}
       ${filaHTML('id="jpais"', "mapa", "Jugar en un país", "Las cinco rondas en el que elijas")}
       ${filaHTML('id="jracha"', "racha", "Racha de países", "Uno detrás de otro hasta que falles", record("racha:" + clave) || "")}
     </div>

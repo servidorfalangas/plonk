@@ -155,13 +155,14 @@ function colaLeccion(slug, l, todas, otros) {
   };
   // Se empieza por lo que peor te sabes de lecciones anteriores: acordarse cuesta, y es lo que hace que se quede
   const antes = todas.slice(0, todas.indexOf(l)).filter((x) => !x.prueba && hecha(slug, x) && (x.nivel > 1) === (l.nivel > 1)).flatMap((x) => x.tips).filter((t) => zona(t) || seVeEnCalle(t)).map((t) => [t, fuerza(t)]).sort((a, b) => a[1] - b[1]).map(([t]) => t);
-  const cola = antes.slice(0, 2).map((t) => ({ ...pregunta(t, 2), key: t.key, repasa: true }));
+  const toca = (t) => (S.cards[t.key + (t.main ? "|p" : "|z")]?.due || 1e15) <= Date.now(), previas = S.lecHoy?.d === today() && S.lecHoy.n >= 2 ? 4 : 2; antes.sort((a, b) => toca(b) - toca(a));
+  const cola = antes.slice(0, previas).map((t) => ({ ...pregunta(t, 2), key: t.key, repasa: true }));
   for (let i = 0; i < l.tips.length; i += 2) {
     const par = l.tips.slice(i, i + 2);
     for (const t of par) cola.push({ type: "intro", learn: true, simple: !zona(t), key: t.key });
     for (const t of shuffle([...par])) cola.push(pregunta(t, 1));
   }
-  cola.push(...shuffle([...l.tips, ...antes.slice(2, 4)]).map((t) => pregunta(t, 2)));
+  cola.push(...shuffle([...l.tips, ...antes.slice(previas, previas + 2)]).map((t) => pregunta(t, 2)));
   return cola;
 }
 // La prueba: calles sin pista de en qué fijarse. En «¿es o no es?», mitad y mitad; en las regiones, en el mapa. Primero lo que peor te sabes
@@ -177,7 +178,7 @@ function alRepaso(t, bien) {
   if (!S.cards[k] && (!t.main || t.links.length || t.img)) S.cards[k] = { ...newCard(), s: "review", step: 2, ivl: 1, ease: bien ? 2.5 : 2.2, due: Date.now() + DAY - 3 * 3600000 };
 }
 
-const RECAP_MAX = 8;
+const RECAP_MAX = 8, MUCHAS = 4; // a partir de cuatro lecciones en un día, casi todo lo nuevo se olvida
 function recapHTML(l, res) {
   const l1 = l.tips.filter((t) => !l.prueba || res[t.key] != null).sort((a, b) => (res[a.key] !== false) - (res[b.key] !== false)).slice(0, RECAP_MAX);
   return l1.length ? `<div class="recap">${l1.map((t) => `<button class="${res[t.key] === false ? "mal" : "bien"}" data-abre>${t.img ? `<span class="mini">${imgHTML(t.img)}</span>` : ""}<span class="tiptext" data-tr="${esc(t.key)}">${textHTML(t.text)}</span><i aria-label="${res[t.key] === false ? "Fallada" : "Acertada"}">${res[t.key] === false ? "✗" : "✓"}</i></button>`).join("")}</div>` : "";
@@ -190,30 +191,57 @@ function finLeccion(s) {
   // Lo que se falla en una prueba vuelve mañana, aunque no tocara
   else for (const t of l0.tips) { const c = S.cards[t.key + (t.main ? "|p" : "|z")]; if (res[t.key] === false && c) { c.due = Math.min(c.due, Date.now() + DAY - 3 * 3600000); c.ivl = 1; } else if (res[t.key] === false) alRepaso(t, false); }
   if (!S.unlocked.includes(slug)) S.unlocked.push(slug);
-  save(); apuntaDia();
+  if (S.lecHoy?.d !== today()) S.lecHoy = { d: today(), n: 0 }; if (!l0.prueba) S.lecHoy.n++;
+  save(); apuntaDia(); const basta = !l0.prueba && S.lecHoy.n >= MUCHAS;
   const c = estadoCurso(slug), malas = Object.values(res).filter((x) => x === false).length, floja = l0.prueba && pct < 70; document.body.dataset.tab = "final"; suena("fin");
   app.innerHTML = `<div class="final"><div class="marcador"><span>${flag(slug)} ${esc(countryName(slug))}</span><h1>${floja ? "Aún no" : l0.prueba ? "¡Prueba superada!" : c.sigue ? "¡Lección hecha!" : "¡Curso terminado!"}</h1><b>${s.firstRight}/${n}</b><span>${l0.prueba ? "sin ayuda" : "a la primera"}</span></div>
     <div class="progress grande"><i style="width:${(c.n / Math.max(1, c.total)) * 100}%"></i></div><p class="small muted center">${c.n} de ${c.total} lecciones${malas ? `. Lo que has fallado vuelve mañana en el repaso` : ""}</p>
     ${floja ? `<button class="btn" id="otra">Repetir la prueba, con otras calles</button><div style="height:10px"></div>` : ""}
-    ${c.sigue ? `<button class="btn ${floja ? "ghost" : ""}" id="sigl">Siguiente: ${esc(c.sigue.prueba ? "prueba sin ayuda" : enMinuscula(c.sigue.nombre))}</button>` : `<button class="btn" id="jp">Jugar una partida en ${esc(countryName(slug))}</button>`}
+    ${basta && c.sigue ? `<p class="center basta"><b>Llevas ${S.lecHoy.n} lecciones hoy.</b> Lo nuevo se queda mejor si lo dejas aquí y mañana empiezas por el repaso.</p><button class="btn" id="basta">Dejarlo por hoy</button><div style="height:10px"></div>` : ""}
+    ${c.sigue ? `<button class="btn ${floja || basta ? "ghost" : ""}" id="sigl">Siguiente: ${esc(c.sigue.prueba ? "prueba sin ayuda" : enMinuscula(c.sigue.nombre))}</button>` : `<button class="btn" id="jp">Jugar una partida en ${esc(countryName(slug))}</button>`}
     <div style="height:12px"></div><div class="row"><button class="btn ghost" id="vc">Ver el curso</button><button class="btn ghost" id="home">Salir</button></div>
     ${l0.tips.length ? `<h2>${l0.prueba ? "Lo que ha salido" : "Lo que has aprendido"}</h2>${recapHTML(l0, res)}` : ""}</div>`;
   if ($("#sigl")) $("#sigl").onclick = () => empezarLeccion(slug, c.sigue.id);
+  if ($("#basta")) $("#basta").onclick = () => go("home");
   if ($("#otra")) $("#otra").onclick = () => empezarLeccion(slug, id);
   if ($("#jp")) $("#jp").onclick = () => jugar({ slug });
   app.querySelectorAll("[data-abre]").forEach((b) => (b.onclick = () => b.classList.toggle("abierta"))); fillTranslations(app, true);
   $("#vc").onclick = () => go("country", slug); $("#home").onclick = () => go("home");
 }
 
-// Dónde se ve una pista de región: sus sitios y las zonas donde caen, y las que nombra el texto
-function dondeHTML(tip, m, spots) {
+// Dónde se ve una pista de región: las zonas donde caen sus sitios y las que nombra el texto
+function zonasDe(tip, m, spots) {
   const n = new Map(), todos = spots.slice(0, 40).map((s) => [s, regionAt(m, s.x, s.y)]), txt = ` ${normName(textoDe(tip)).replace(/[^a-z0-9]+/g, " ")} `; for (const [, i] of todos) if (i >= 0) n.set(i, (n.get(i) || 0) + 1);
   const total = [...n.values()].reduce((a, b) => a + b, 0), dichas = m.r.flatMap(([nombre], i) => { const x = normName(nombre).replace(/[^a-z0-9]+/g, " ").trim(); return x.length > 3 && txt.includes(` ${x} `) ? [i] : []; });
   // Si el texto dice la zona («solo en Ceará»), manda él: otra solo cuenta si tiene muchos de los sitios
   const top = [...n].sort((a, b) => b[1] - a[1]).filter(([i, k]) => dichas.includes(i) || (k / total >= (dichas.some((d) => n.has(d)) ? .25 : .08) && (k > 1 || total < 6))).map(([i]) => i); top.push(...dichas.filter((i) => !top.includes(i)));
   const pts = todos.filter(([, i]) => i < 0 || !top.length || top.includes(i)).map(([s]) => s); // un sitio suelto lejos de los demás solo despista
-  const nombres = top.map((i) => m.r[i][0]).filter(Boolean).slice(0, 4), lista = nombres.length > 1 ? nombres.slice(0, -1).join(", ") + (/^h?i(?!e)/i.test(nombres.at(-1)) ? " e " : " y ") + nombres.at(-1) : nombres[0] || "", R = Math.max(m.w, m.h) / 90;
+  const nombres = top.map((i) => m.r[i][0]).filter(Boolean).slice(0, 4), lista = nombres.length > 1 ? nombres.slice(0, -1).join(", ") + (/^h?i(?!e)/i.test(nombres.at(-1)) ? " e " : " y ") + nombres.at(-1) : nombres[0] || "";
+  return { top, pts, lista };
+}
+function dondeHTML(tip, m, spots) {
+  const { top, pts, lista } = zonasDe(tip, m, spots), R = Math.max(m.w, m.h) / 90;
   return `<div class="donde"><svg viewBox="0 0 ${m.w} ${m.h}" role="img" aria-label="Dónde se ve${lista ? ": " + esc(lista) : ""}">${m.r.map(([, d], i) => `<path d="${d}"${top.includes(i) ? ' class="si"' : ""}/>`).join("")}${pts.map((s) => `<circle cx="${s.x.toFixed(1)}" cy="${s.y.toFixed(1)}" r="${R.toFixed(1)}"/>`).join("")}</svg><p><span class="small muted">Dónde se ve</span><b>${esc(lista)}</b></p></div>`;
+}
+// Los sitios que ya se saben de una pista, sin esperar a nada
+const sitiosYa = (t, m) => (t.lm ? zonasLM(t, m) : t.links.flatMap((l) => { const r = RES[l]; if (!r || (!r.a && !r.o)) return []; const [x, y] = toMap(m, r.a, r.o); return [{ lat: r.a, lng: r.o, x, y }]; }));
+// Has marcado justo donde se ve otra del mismo tipo: te has liado con ella. Mejor una que ya te hayan enseñado
+function conCualTeLias(tip, m, p, lim) {
+  const c = cursoDe(tip.slug).filter((l) => !l.prueba).flatMap((l) => l.tips).filter((t) => !t.main && t.key !== tip.key && t.img && t.cats[0] === tip.cats[0]);
+  const cerca = c.map((t) => [t, Math.min(...sitiosYa(t, m).map((s) => kmBetween(p, [s.lat, s.lng])), 1e9)]).filter(([, km]) => km <= lim).sort((a, b) => !!S.learned[b[0].key] - !!S.learned[a[0].key] || a[1] - b[1]);
+  return cerca[0]?.[0] || null;
+}
+function contrasteHTML(tip, otra, m) {
+  const lado = (t, que) => `<div><div class="clue small-clue" data-zoom>${imgHTML(t.img)}</div><span class="small muted">${que}</span><b>${esc(zonasDe(t, m, sitiosYa(t, m)).lista)}</b></div>`;
+  return `<div class="contraste"><p>${S.learned[otra.key] ? "Te has liado con otra que se parece" : "Donde has marcado se ve otra que se parece"}. Compáralas:</p><div class="dos">${lado(tip, "La de esta calle")}${lado(otra, "La de donde marcaste")}</div></div>`;
+}
+const parDe = (a, b) => [a, b].sort().join(">");
+function apuntaLio(a, b) { const l = (S.lios = S.lios || {}), k = parDe(a, b); l[k] = (l[k] || 0) + 1; }
+// En el repaso, las que confundes van seguidas: así se ve la diferencia
+function juntaLios(claves) {
+  const out = [], quedan = [...claves];
+  while (quedan.length) { const k = quedan.shift(); out.push(k); if (!k.endsWith("|z")) continue; const i = quedan.findIndex((x) => x.endsWith("|z") && (S.lios || {})[parDe(k.slice(0, -2), x.slice(0, -2))]); if (i >= 0) out.push(...quedan.splice(i, 1)); }
+  return out;
 }
 
 // La tarjeta de Inicio: por dónde vas en el último curso
