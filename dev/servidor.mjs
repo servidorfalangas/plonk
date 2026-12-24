@@ -5,6 +5,7 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { progreso } from "../netlify/lib/progreso.mjs";
 
 const PUBLIC = fileURLToPath(new URL("../public", import.meta.url));
 const TIPOS = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -63,6 +64,10 @@ const foto = (ruta) => {
 export function crearServidor({ retraso = 0 } = {}) {
   const compartida = new Map();
   const cuenta = {};
+  // El progreso compartido, con la misma función que en Netlify pero guardado en memoria
+  const caja = new Map(); let nrev = 0;
+  const almacen = { lee: async (k) => caja.get(k) || null, borra: async (k) => caja.delete(k), lista: async (p) => [...caja.keys()].filter((k) => k.startsWith(p)),
+    pon: async (k, datos, { rev, nuevo }) => { const h = caja.get(k); if (nuevo ? h : h?.rev !== rev) return null; const n = `"r${++nrev}"`; caja.set(k, { datos, rev: n }); return n; } };
   const srv = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://x");
     const ruta = decodeURIComponent(url.pathname);
@@ -85,6 +90,11 @@ export function crearServidor({ retraso = 0 } = {}) {
       }
       return compartida.has(slug) ? envia(200, "application/json", compartida.get(slug)) : envia(404, "application/json", "{}");
     }
+    if (ruta === "/api/progreso" || ruta === "/api/enlace") {
+      const trozos = []; for await (const ch of req) trozos.push(ch);
+      const r = await progreso(new Request("http://" + req.headers.host + req.url, { method: req.method, headers: req.headers, ...(req.method === "GET" ? {} : { body: Buffer.concat(trozos) }) }), almacen);
+      res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
+    }
     if (ruta === "/api/resolve") {
       const m = (url.searchParams.get("u") || "").match(/!1s([\w-]+)!/);
       return envia(200, "application/json", JSON.stringify(m ? { pano: m[1], ...(([a, o], n) => ({ lat: +(a + (n % 30) * 0.002).toFixed(5), lng: +(o + Math.floor(n / 30) * 0.002).toFixed(5) }))(SITIOS[m[1].replace(/^PANO_|_\d+_abcdef$/g, "").replace(/_/g, "-")] || [0, 0], +(m[1].match(/_(\d+)_abcdef$/) || [])[1] || 0), heading: 0, pitch: 0, fov: 75 } : { dead: true }));
@@ -95,7 +105,7 @@ export function crearServidor({ retraso = 0 } = {}) {
       envia(200, TIPOS[extname(f)] || "application/octet-stream", await readFile(f));
     } catch { envia(404, "text/plain", "no está"); }
   });
-  srv.retraso = retraso; srv.cuenta = cuenta;
+  srv.retraso = retraso; srv.cuenta = cuenta; srv.caja = caja;
   return srv;
 }
 

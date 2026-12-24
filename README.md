@@ -39,6 +39,9 @@ Colores de carretera: gris asfalto, blanco de pintura y un solo amarillo para la
 ## Puntos y niveles (v37)
 Puntos: `5000 · e^(−10 · km / 14916,862)`, la fórmula de GeoGuessr (en un país, con la diagonal de ese país). Niveles (`dificultad` en `metas.js`): 1, lo más común de cada tipo en cada país; 2, lo menos común; 3, lo raro o de una región. Van por separado salvo que se marque «Incluir los anteriores».
 
+## El mismo progreso en varios aparatos (v38)
+Ajustes → PC y móvil. `public/sincro.js` combina a tres bandas (lo de aquí, lo del otro y lo último en común) y `netlify/functions/progreso.mjs` lo guarda en Netlify Blobs. Cada persona tiene una clave de 128 bits que solo está en sus aparatos; se pasa con un código de seis caracteres que dura diez minutos y se gasta al usarlo.
+
 ## De dónde salen los sitios (v35)
 Si se pregunta por una pista, el sitio es uno donde **se ve**; si no, vale cualquiera. Todo en `public/sitios.js` y `public/vias.js`.
 - **Los ejemplos exactos de la guía.** El primero es el de la foto que se enseña, así que solo sale si no hay otra cosa.

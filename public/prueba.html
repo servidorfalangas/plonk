@@ -1,0 +1,8 @@
+<!DOCTYPE html><meta charset="utf-8"><pre id="o" style="font:20px monospace"></pre><script type="module">
+const o = (...x) => (document.querySelector("#o").textContent += x.join(" ") + "\n"), c = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join("");
+const q = (m, p, h = {}, body) => fetch(p, { method: m, cache: "no-store", headers: { "x-clave": c, ...h }, body }), D = (x) => new Uint8Array(70000).fill(x);
+try { o("vacío 404:", (await q("GET", "/api/progreso")).status); let t = Date.now(), r = await q("PUT", "/api/progreso", {}, D(1)); const rev = r.headers.get("x-rev"); o("nuevo 204:", r.status, rev, Date.now() - t + "ms");
+r = await q("GET", "/api/progreso"); const b = new Uint8Array(await r.arrayBuffer()); o("lee 200:", r.status, r.headers.get("x-rev") === rev, b.length, b[9]); o("igual 204:", (await q("GET", "/api/progreso", { "x-rev": rev })).status);
+r = await q("PUT", "/api/progreso", { "x-rev": rev }, D(3)); const r2 = r.headers.get("x-rev"); o("encima 204:", r.status, r2 !== rev); r = await q("GET", "/api/progreso"); o("al momento:", r.headers.get("x-rev") === r2, new Uint8Array(await r.arrayBuffer())[9]); o("vieja 412:", (await q("PUT", "/api/progreso", { "x-rev": rev }, D(4))).status);
+r = await q("POST", "/api/enlace", {}, "{}"); const { codigo } = await r.json(); o("código:", codigo.length); r = await fetch("/api/enlace", { method: "POST", body: JSON.stringify({ codigo }) }); o("gasta 200:", r.status, (await r.json()).clave === c); o("otra vez 404:", (await fetch("/api/enlace", { method: "POST", body: JSON.stringify({ codigo }) })).status); o("FIN"); } catch (e) { o("ERROR", e.message); }
+</script>

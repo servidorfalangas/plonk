@@ -502,6 +502,33 @@ console.log("Tus mapas");
   ok(!p.errores.length, "sin errores de JavaScript", p.errores.join("; ")); await p.ctx.close();
 }
 
+console.log("Mismo progreso en dos aparatos");
+{
+  const est = (x) => ({ v: 1, curso: {}, unlocked: ["spain"], ...x });
+  const a = await abrir("android", { estado: est({ records: { "mundo:facil": 9000 }, lmv: { "spain/lm:1": 2 }, confusion: { spain: { italy: 2 } }, dias: { "2026-01-01": 1 }, settings: { theme: "dark", level: "medio" } }) }), b = await abrir("iphone", { estado: est({ records: { "mundo:facil": 12000, "racha:facil": 4 }, dias: { "2026-01-02": 1 }, settings: { theme: "light", level: "facil" } }) });
+  await inicio(a); await inicio(b); await a.evaluate(() => apuntaVisto({ a: 1, o: 1 })); await b.evaluate(() => apuntaVisto({ a: 2, o: 2 }));
+  await a.evaluate(() => go("settings")); await a.click("#sincrea"); const cod = (await a.textContent(".codigo b")).trim(); ok(/^[A-Z2-9]{3} [A-Z2-9]{3}$/.test(cod), "da un código corto"); await foto(a, "35-codigo"); ok((await desborda(a)) <= 0, "sin desplazarse de lado");
+  await b.evaluate(() => go("settings")); await b.fill("#sincod", "AAAAAA"); await b.click("#sinune button"); await b.waitForFunction(() => /no vale/.test(document.body.textContent)); ok(await b.evaluate(() => SIN === null), "un código inventado no vale");
+  await b.fill("#sincod", cod.toLowerCase()); await b.click("#sinune button"); await b.waitForSelector("#sinfuera"); await foto(b, "36-unido");
+  ok(await b.evaluate(() => record("mundo:facil") === 12000 && record("racha:facil") === 4 && S.lmv["spain/lm:1"] === 2 && Object.keys(S.dias).length === 2 && yaVisto({ a: 1, o: 1 }) && yaVisto({ a: 2, o: 2 }) && S.settings.theme === "light"), "al unirse se junta lo de los dos, y el tema es de cada uno");
+  const gastado = await b.evaluate((c) => pideEnlace({ codigo: c }).then((r) => r.status), cod.replace(" ", "")); ok(gastado === 404, "el código vale una sola vez");
+  await a.evaluate(() => sincroniza()); ok(await a.evaluate(() => record("mundo:facil") === 12000 && yaVisto({ a: 2, o: 2 }) && S.settings.theme === "dark"), "y el otro lo recibe");
+  // Los dos juegan a la vez sin conexión
+  await a.ctx.setOffline(true); await b.ctx.setOffline(true);
+  await a.evaluate(() => { S.lmv["spain/lm:1"] += 3; S.confusion.spain.italy++; S.records["mundo:facil"] = 15000; S.hidden["spain/id-1"] = 1; S.cards["spain/id-0|p"] = { ...newCard(), reps: 1 }; apuntaVisto({ a: 3, o: 3 }); save(); });
+  await b.evaluate(() => { S.lmv["spain/lm:1"] += 1; S.confusion.spain.italy += 2; delete S.dias["2026-01-01"]; S.cards["spain/id-0|p"] = { ...newCard(), reps: 4 }; save(); });
+  ok(!(await a.evaluate(() => sincroniza())), "sin conexión no pasa nada"); await a.ctx.setOffline(false); await b.ctx.setOffline(false);
+  await Promise.all([a.evaluate(() => sincroniza()), b.evaluate(() => sincroniza())]); for (const x of [a, b, a, b]) await x.evaluate(async () => { while (sinVa) await sinVa; await sincroniza(); });
+  const fin = (x) => x.evaluate(() => JSON.stringify([S.lmv["spain/lm:1"], S.confusion.spain.italy, record("mundo:facil"), S.hidden["spain/id-1"], S.cards["spain/id-0|p"].reps, Object.keys(S.dias).length, yaVisto({ a: 3, o: 3 })])); const fa = await fin(a), fb = await fin(b);
+  ok(fa === fb && fa === "[6,5,15000,1,4,1,true]", "se suma lo de los dos sin pisarse", fa + " " + fb);
+  await a.evaluate(() => go("home")); await a.waitForSelector("#jugar"); const n = srv.cuenta["/api/progreso"]; await a.evaluate(() => { S.records["racha:facil"] = 9; save(); save(); save(); }); await a.waitForTimeout(5500); ok(srv.cuenta["/api/progreso"] - n === 2, "guarda solo a los pocos segundos, y una vez", srv.cuenta["/api/progreso"] - n);
+  await b.evaluate(() => { go("home"); session = { mode: "x" }; }); await b.evaluate(() => sincroniza()); ok(await b.evaluate(() => record("racha:facil") === 4), "a media partida no se toca nada"); await b.evaluate(() => { session = null; return sincroniza(); }); ok(await b.evaluate(() => record("racha:facil") === 9), "y al acabar llega");
+  await b.reload(); await inicio(b); await b.waitForFunction(() => SIN && Date.now() - SIN.t < 4000); ok(await b.evaluate(() => record("racha:facil") === 9 && !/_b/.test(JSON.stringify(fotoS()))), "sigue unido al volver a abrir");
+  await a.evaluate(() => { localStorage.removeItem("plonk_state_v1"); }); await a.reload(); await inicio(a); await a.waitForFunction(() => record("racha:facil") === 9, null, { timeout: 9000 }).catch(() => {}); ok(await a.evaluate(() => record("racha:facil") === 9) && await b.evaluate(async () => { await sincroniza(); return record("racha:facil") === 9; }), "si un aparato pierde sus datos, los recupera en vez de borrar los del otro");
+  await a.evaluate(() => go("settings")); await a.click("#sinfuera"); ok(await a.evaluate(() => SIN === null && record("racha:facil") === 9), "se puede dejar de compartir sin perder nada");
+  ok([...srv.caja.keys()].every((k) => k.startsWith("p/")) && !a.errores.length && !b.errores.length, "sin errores", [...a.errores, ...b.errores].join("; ")); await a.ctx.close(); await b.ctx.close();
+}
+
 console.log("Insignia de Netlify");
 {
   const p = await abrir("android"); await inicio(p);

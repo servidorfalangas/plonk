@@ -765,3 +765,7 @@ h3 { font-size: 1.05rem; font-weight: 700; color: var(--text); margin: 28px 0 10
 .hero .incluye { color: #d9dcde; }
 /* El mapa se redibuja mientras hace zoom: lo que va encima se escala desde la esquina */
 .leaflet-overlay-pane svg, .leaflet-overlay-pane canvas, .leaflet-base-pane canvas { transform-origin: 0 0; }
+
+/* Unir el PC y el móvil */
+.uneme { display: flex; gap: 8px; margin-top: 12px; max-width: 420px; } .uneme input { flex: 1; min-width: 0; min-height: 46px; padding: 0 14px; font: inherit; font-size: 1.05rem; font-weight: 650; letter-spacing: .04em; color: var(--text); background: var(--card2); border: 1px solid var(--line); border-radius: 8px; } .uneme input::placeholder { font-weight: 400; letter-spacing: 0; color: var(--muted); } .uneme .btn { width: auto; flex: none; }
+.codigo { background: var(--card2); border-radius: 10px; padding: 18px 20px; margin: 0 0 12px; max-width: 420px; } .codigo b { display: block; font-size: 2.3rem; line-height: 1.1; letter-spacing: .08em; user-select: all; } .codigo span { display: block; margin-top: 6px; color: var(--muted); }

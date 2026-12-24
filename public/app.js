@@ -95,6 +95,7 @@ let S = loadState();
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
   catch (e) { toast("No se pudo guardar el progreso (almacenamiento lleno)"); }
+  apuntaCambio();
 }
 function rollDay() {
   if (S.day !== today()) { S.day = today(); S.newToday = 0; save(); }
@@ -1766,6 +1767,8 @@ async function renderSettings() {
         <select id="fsz">${[["n", "Normal"], ["l", "Grande"]].map(([v, n]) => `<option value="${v}" ${(S.settings.fsz || "n") === v ? "selected" : ""}>${n}</option>`).join("")}</select>
       </label>
     </div>
+    <h2>PC y móvil</h2>
+    <div id="sinc">${sinHTML()}</div>
     <h2>Datos sin conexión</h2>
     <p class="small muted">Países descargados: ${cached}/${COUNTRIES.length}. Se descargan solos poco a poco mientras usas la app.<br>Fotos de las próximas tarjetas listas sin conexión: ${ready.n}/${ready.total}. Las panorámicas de Street View sí necesitan internet; sin él se pregunta con la foto.</p>
     ${cached < COUNTRIES.length ? `<button class="btn ghost small" id="dl">Descargar todos ahora</button><div style="height:12px"></div>` : ""}
@@ -1773,7 +1776,7 @@ async function renderSettings() {
     ${photos < tips.length ? `<button class="btn ghost small" id="pack">Guardar las fotos que faltan (${tips.length - photos})</button>` : ""}
     ${metasHTML()}
     <h2>Copia de seguridad</h2>
-    <p class="small muted">El progreso se guarda solo en este móvil. Exporta una copia de vez en cuando por si borras los datos del navegador.</p>
+    <p class="small muted">${SIN ? "Tu progreso ya se guarda también fuera de aquí. Aun así, puedes exportar una copia." : "El progreso se guarda solo en este aparato. Exporta una copia de vez en cuando por si borras los datos del navegador."}</p>
     <div class="row">
       <button class="btn ghost small" id="exp">Exportar</button>
       <button class="btn ghost small" id="imp">Importar</button>
@@ -1789,7 +1792,7 @@ async function renderSettings() {
       <button class="btn ghost small" id="reset" style="color:var(--bad)">Borrar progreso</button>
     </div>
     <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google Street View. Traducción automática.</p>`;
-  bindInstall(); ataMetas("settings");
+  bindInstall(); ataMetas("settings"); ataSin();
   $("#npd").onchange = (e) => { S.settings.newPerDay = +e.target.value; save(); toast("Guardado"); };
   $("#orig").onchange = (e) => { S.settings.original = e.target.checked; save(); toast("Guardado"); };
   $("#tiempo").onchange = (e) => { S.settings.tiempo = +e.target.value; save(); toast("Guardado"); };
@@ -1817,7 +1820,7 @@ async function renderSettings() {
   };
   $("#exp").onclick = async () => {
     const name = `plonk-progreso-${today()}.json`;
-    const blob = new Blob([JSON.stringify(S)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ ...S, _b: undefined })], { type: "application/json" });
     // En la app de iPhone no hay descargas normales: se usa el menú Compartir (Guardar en Archivos)
     if (IOS && navigator.canShare) {
       const file = new File([blob], name, { type: "application/json" });
@@ -1840,7 +1843,7 @@ async function renderSettings() {
       const s = JSON.parse(await f.text());
       if (s.v !== 1 || !s.cards) throw new Error();
       if (!confirm("¿Sustituir tu progreso actual por el de la copia?")) return;
-      localStorage.setItem(STORE_KEY, JSON.stringify(s));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ ...s, _b: S._b }));
       S = loadState(); save();
       clearSnapshot(); applyLook();
       await initUnlocked();
@@ -1859,8 +1862,8 @@ async function renderSettings() {
     go("settings");
   };
   $("#reset").onclick = async () => {
-    if (!confirm("¿Seguro? Se borrará todo tu progreso de este móvil.")) return;
-    S = defaultState(); save();
+    if (!confirm(SIN ? "¿Seguro? Se borrará todo tu progreso, también en los aparatos unidos." : "¿Seguro? Se borrará todo tu progreso de este aparato.")) return;
+    S = Object.assign(defaultState(), { _b: S._b }); save();
     clearSnapshot(); applyLook();
     await initUnlocked();
     toast("Progreso borrado");
@@ -2125,6 +2128,7 @@ async function boot() {
     const go2 = new URLSearchParams(location.search).get("ir"); // accesos directos del icono
     if (go2 === "repaso") startDaily(); else if (go2 === "practicar") go("practice"); else if (go2 === "jugar") jugar();
     if (go2) hist("replaceState", nav), history.replaceState(nav, "", "/");
+    sincroniza();
     setTimeout(prefetchAll, 4000);
     setTimeout(prepareOffline, 6000);
   } catch (e) {
