@@ -18,6 +18,7 @@ const ICONOS = {
   arquitectura: '<path d="M4 11 12 4.5 20 11M6 9.5V20h12V9.5M10 20v-5.5h4V20"/>',
   coche: '<path d="M4 16v-3.5l2-5h9l3 5 2.5 1V16H4z"/><circle cx="8" cy="16.5" r="1.800"/><circle cx="16.5" cy="16.5" r="1.800"/><path d="M10.5 7.5V4M9 3.5h3"/>',
   guardarrailes: '<path d="M3 9h18M3 13h18M3 9v4M21 9v4M7 13v6M17 13v6"/>',
+  prueba: '<path d="M5 21V4M5 4h13l-3 4.5 3 4.5H5"/>',
   dif: '<path d="M8 4 4 8l4 4M4 8h16M16 12l4 4-4 4M20 16H4"/>',
   mundo: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/>',
   racha: '<path d="M12 21c-4 0-6.5-2.700-6.5-6.300 0-3 2-4.700 3.200-6.700.5 1.200 1 1.900 2 2.300C10.5 7 11.5 4.5 14 3c0 3.200 4.5 5.700 4.5 11 0 4.200-2.5 7-6.5 7z"/>',
@@ -352,11 +353,12 @@ function pistaHTML(key, r) {
   return t && t.lm ? explicaLM(t) : t ? `${varianteHTML(t, r)}<p class="small muted seek">La pista de este sitio:</p>${t.img ? `<div class="clue small-clue" data-zoom>${imgHTML(t.img)}</div>` : ""}${catsHTML(t)}${tipTextHTML(t)}` : "";
 }
 function pintaResultado(ronda, n, m) {
-  const slug = ronda.key.split("/")[0];
+  const slug = ronda.key.split("/")[0], suyo = ronda.g && GEO && !juego?.slug ? paisDe(ronda.g) : null, otro = suyo && suyo !== slug && family(suyo) !== family(slug) ? suyo : null;
   $("#back").innerHTML = `<div class="panelj"><div class="cab"><div class="pts"><b id="pts">0</b><span>de 5.000 puntos</span></div>
       <div class="donde"><b>${flag(slug)} ${esc(countryName(slug))}</b><span>${ronda.g ? `${frase(ronda.pts)}${/[!]$/.test(frase(ronda.pts)) ? "" : "."} A ${kmTexto(ronda.km)}` : "Se acabó el tiempo"}</span></div></div>
       <div class="progress"><i style="width:0"></i></div>
       <button class="btn" id="next">${n < RONDAS ? "Siguiente ronda" : "Ver el resultado"}</button>
+      ${otro ? `<button class="btn ghost small cmpbtn" data-cmp="${slug}>${otro}>${esc(findTip(ronda.key)?.cats[0] || "")}">Marcaste ${esc(countryName(otro))}: ver las diferencias</button>` : ""}
       <div class="pista">${pistaHTML(ronda.key, ronda.r)}</div></div>`;
   cuenta($("#pts"), ronda.pts);
   requestAnimationFrame(() => requestAnimationFrame(() => { const i = app.querySelector(".panelj .progress i"); if (i) i.style.width = ronda.pts / 50 + "%"; }));
@@ -470,7 +472,7 @@ function preguntaPais(item, tip, loc, hint) {
   const k = codigo(tip.slug);
   pantallaMapa({
     media: loc ? svHTML(loc) : `<div class="clue loading-img">${imgHTML(tip.img)}</div>`, hud: hudSesion(), alSalir: quitSession,
-    pregunta: `${loc ? "¿En qué país estás?" : delCoche(tip) ? "¿De qué país es este coche?" : "¿De qué país es esta pista?"}${hint}`, boton: "Es este país", listo: vigilaMedia(item, tip, loc),
+    pregunta: `${loc ? "¿En qué país estás?" : "¿De qué país es esta pista?"}${hint}`, boton: "Es este país", listo: vigilaMedia(item, tip, loc),
     alMarcar: (p, caja, m) => {
       const g = iguales(tip).find((x) => enPais(codigo(x), p)), suyo = enPais(k, p) || juntoA(k, p, 60), delGemelo = !suyo && !!g, ok = suyo || delGemelo, otro = ok ? null : paisDe(p);
       const l = limites(tip.slug), sitio = loc && (loc.a || loc.o) ? [loc.a, loc.o] : l ? [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2] : p;
@@ -497,7 +499,7 @@ function regiones(m) {
 }
 // «¿En qué parte de Japón estás?». Se enseña Street View y no la foto de la guía, que suele llevar un mapita con la solución
 function preguntaZona(item, tip, zona, spots, hint, sitio) {
-  lastLink[tip.key] = sitio.link; estrena(sitio.r);
+  sitio.r = haciaElCoche(tip, sitio.r); lastLink[tip.key] = sitio.link; estrena(sitio.r);
   const regs = regiones(zona), escala = kmBetween(fromMap(zona, 0, 0), fromMap(zona, zona.w, zona.h));
   const m = pantallaMapa({
     media: svHTML(sitio.r), slug: tip.slug, hud: hudSesion(), alSalir: quitSession, listo: vigilaMedia(item, tip, sitio.r),

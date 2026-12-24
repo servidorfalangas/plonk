@@ -823,7 +823,7 @@ const pairBtn = (a, b, extra = "") => `<button class="chip pair" data-cmp="${a}>
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-cmp]"); if (b) openCompare(...b.dataset.cmp.split(">")); });
 
 function compareGroups(a, b) {
-  const guide = (slug) => DATA[slug].steps.flatMap((st, i) => (/maps and resources/i.test(st.title) ? [] : st.tips.map((t) => ({ ...withMeta(t, slug), main: st === idStep(DATA[slug]) }))));
+  const guide = (slug) => [...DATA[slug].steps.flatMap((st, i) => (/maps and resources/i.test(st.title) ? [] : st.tips.map((t) => ({ ...withMeta(t, slug), main: st === idStep(DATA[slug]) })))), ...tipsLM(slug).filter((t) => t.img && sirvePais(t) && dificultad(t) < 3).map((t) => ({ ...t, main: dificultad(t) === 1 }))];
   const A = guide(a), B = guide(b);
   // Pistas donde la guía de uno nombra al otro: casi siempre explican la diferencia
   const names = (slug) => { const t = (BY_SLUG[slug]?.title || "").toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); return t ? new RegExp(`(?<![a-z])${t}(?![a-z])`, "i") : null; };
@@ -842,7 +842,7 @@ function compareGroups(a, b) {
   // Primero lo que se puede comparar de verdad (hay de los dos); lo que solo tiene uno va al final
   return groups.sort((x, y) => (y.id === "dif") - (x.id === "dif") || !!(y.a.length && y.b.length) - !!(x.a.length && x.b.length));
 }
-async function openCompare(a, b) {
+async function openCompare(a, b, cat) {
   if (document.querySelector(".cmp")) return;
   const box = document.createElement("div");
   box.className = "lightbox cmp";
@@ -857,7 +857,7 @@ async function openCompare(a, b) {
   body.className = "cmpwrap";
   box.querySelector(".loading").replaceWith(body);
   if (!groups.length) { body.innerHTML = `<div class="loading">No hay pistas de los dos para comparar.</div>`; return; }
-  const cell = (t, slug, first) => `<div class="cmpcell">${t ? `<div class="cmptip">${t.img ? `<div class="clue" data-zoom>${imgHTML(t.img)}</div>` : ""}<div class="cmptext">${tipTextHTML(t)}</div></div>` : first ? `<p class="small muted">La guía de ${esc(countryName(slug))} no dice nada de esto.</p>` : ""}</div>`;
+  const cell = (t, slug, first) => `<div class="cmpcell">${t ? `<div class="cmptip">${t.img ? `<div class="clue" data-zoom>${imgHTML(t.img)}</div>` : ""}<div class="cmptext">${tipTextHTML(t)}</div></div>` : first ? `<p class="small muted">No hay pistas de esto en ${esc(countryName(slug))}.</p>` : ""}</div>`;
   const draw = (id) => {
     const g = groups.find((x) => x.id === id);
     body.innerHTML = `<div class="chips cmpcats">${groups.map((x) => `<button class="chip ${x === g ? "on" : ""}" data-g="${x.id}">${x.icon} ${esc(x.name)}</button>`).join("")}</div>
@@ -872,7 +872,7 @@ async function openCompare(a, b) {
     if (!session) $("#cmpgo", body).onclick = () => { box.remove(); startCountryPractice([a, b]); };
     fillTranslations(body);
   };
-  draw(groups[0].id);
+  draw((groups.find((g) => g.id === cat) || groups[0]).id);
 }
 
 /* ---------------- Sesiones ---------------- */
@@ -883,7 +883,7 @@ let lastLink = {};
 function dueCards() {
   const now = Date.now();
   return Object.entries(S.cards)
-    .filter(([k, c]) => c.due <= now && S.unlocked.includes(k.split("/")[0]) && DATA[k.split("/")[0]] && !S.hidden[k.replace(/\|[pl]$/, "")] && !findTip(k.replace(/\|[pl]$/, ""))?.graf)
+    .filter(([k, c]) => c.due <= now && S.unlocked.includes(k.split("/")[0]) && DATA[k.split("/")[0]] && !S.hidden[k.replace(/\|[plz]$/, "")] && !findTip(k.replace(/\|[plz]$/, ""))?.graf)
     .sort((a, b) => a[1].due - b[1].due)
     .map(([k]) => k);
 }
@@ -911,6 +911,8 @@ async function startDaily() {
   starting = true;
   try { await startDailyInner(); } finally { starting = false; }
 }
+// Las de una región se preguntan en su mapa
+const tarjeta = (key) => ({ type: "card", key, ...(key.endsWith("|z") ? { q: "mapa" } : {}) });
 async function startDailyInner() {
   rollDay();
   loadingScreen("Preparando…");
@@ -928,12 +930,30 @@ async function startDailyInner() {
   const queue = [];
   let di = 0;
   for (const k of fresh) {
-    for (let n = 0; n < 3 && di < due.length; n++) queue.push({ type: "card", key: due[di++] });
+    for (let n = 0; n < 3 && di < due.length; n++) queue.push(tarjeta(due[di++]));
     queue.push({ type: "intro", key: k });
   }
-  while (di < due.length) queue.push({ type: "card", key: due[di++] });
+  while (di < due.length) queue.push(tarjeta(due[di++]));
   if (!queue.length) { toast("No hay nada pendiente ahora mismo"); return go("home"); }
-  beginSession({ mode: "daily", queue, meta: queue.length, aprendidas: 0 });
+  const meta = queue.length;
+  beginSession({ mode: "daily", queue: await mezclaRepaso(queue), meta, aprendidas: 0 });
+}
+
+// Si todo lo que toca es de uno o dos países, «¿en qué país estás?» se contesta solo: se mezclan pistas del mismo tipo de sus parecidos y se pregunta si es o no es
+async function mezclaRepaso(queue) {
+  const de = (q) => q.key.split("/")[0], cards = queue.filter((q) => q.type === "card" && !q.q), suyos = [...new Set(cards.map(de))]; if (!cards.length || suyos.length >= 4) return queue;
+  const otros = Object.fromEntries(suyos.map((s) => [s, lookalikes(s, 4)])), faltan = [...new Set(Object.values(otros).flat())]; for (const s of faltan) await loadCountryLocal(s);
+  if (navigator.onLine) await conPrisa(loadMany(faltan.filter((s) => !DATA[s])), 6000);
+  const usadas = new Set(), out = [];
+  for (const q of queue) {
+    if (q.type !== "card" || q.q) { out.push(q); continue; }
+    const slug = de(q), t = findTip(q.key.replace(/\|[plz]$/, "")); out.push({ ...q, q: "esono", target: slug }); if (!t) continue;
+    const o = shuffle(otros[slug].flatMap((x) => tipsPais(x).filter((y) => y.links.length && seVeEnCalle(y) && !iguales(y).includes(slug) && !usadas.has(y.key) && y.cats.some((c) => t.cats.includes(c)))))[0];
+    if (o) { usadas.add(o.key); out.push({ type: "practice", key: o.key, q: "esono", target: slug, locOnly: true }); }
+  }
+  // De seis en seis, para que no se adivine por el orden, sin separar una ficha nueva de lo suyo
+  for (let i = 0; i < out.length; i += 6) if (out.slice(i, i + 6).every((q) => q.type !== "intro")) out.splice(i, 6, ...shuffle(out.slice(i, i + 6)));
+  return out;
 }
 
 async function startPractice(catId, level) {
@@ -953,7 +973,7 @@ async function startPracticeInner(catId, level) {
   if (currentTab !== tab) return;
   const loaded = slugs.filter((s) => DATA[s] || tipsLM(s).length);
   // «¿Qué país es?» solo se pregunta con pistas que distinguen países. En Ubicación aleatoria vale cualquier sitio
-  const conTipo = (l) => l.filter((t) => t.links.length && (catId === "coche" ? !delCoche(t) || t.img : seVeEnCalle(t)) && (catId === "mezcla" || catId === "ubicacion" || (t.cats || []).includes(catId)));
+  const conTipo = (l) => l.filter((t) => t.links.length && (catId === "coche" || seVeEnCalle(t)) && (catId === "mezcla" || catId === "ubicacion" || (t.cats || []).includes(catId)));
   const tengo = LM && loaded.some((s) => tipsLM(s).length);
   const guia = deMapas || (tengo && catId === "ubicacion") ? [] : loaded.flatMap((s) => conTipo(allTips(s, true))), todas = [...guia, ...conTipo(loaded.flatMap((s) => tipsLM(s).filter(sirvePais)))];
   if (!todas.length) { toast(deMapas && !LM ? "Para esto hay que cargar tus mapas" : "No hay pistas de este tipo en este nivel"); return go("practice"); }
@@ -972,12 +992,26 @@ async function startPracticeInner(catId, level) {
   // Una ciudad o una carretera se busca en el mapa de su país
   const enSuMapa = new Set(); if (LM_ZONA.includes(catId)) await Promise.all([...new Set(picked.filter((t) => !t.main).map((t) => t.slug))].map(async (s) => { if (await countryMap(s)) enSuMapa.add(s); }));
   if (currentTab !== tab) return;
-  const queue = picked.map((t) => ({ type: "practice", key: t.key, q: !t.main && enSuMapa.has(t.slug) ? "mapa" : "pais", locOnly: true }));
+  let queue = picked.map((t) => ({ type: "practice", key: t.key, q: !t.main && enSuMapa.has(t.slug) ? "mapa" : "pais", locOnly: true })), goal = Math.min(20, queue.length);
+  // En fácil se aprende: pocos países por ronda, cada uno se enseña antes si es nuevo y sale dos veces, en dos calles distintas
+  if (level === "facil" && !["mezcla", "ubicacion"].includes(catId) && queue.every((q) => q.q === "pais")) {
+    const orden = unlockOrder(), peso = (t) => { const i = orden.indexOf(t.slug); return Math.random() ** (1 / (i < 25 ? 4 : i < 70 ? 2 : 1)); }, vistos1 = new Set(), una = [];
+    const falladas = (session0.fallos || []).filter((k) => findTip(k)?.cats.includes(catId)); session0.fallos = [];
+    const l = [...falladas.map(findTip), ...suyas.filter(porEstrenar).map((t) => [t, peso(t) + (t.lm ? .15 : 0)]).sort((a, b) => b[1] - a[1]).map(([t]) => t)];
+    for (const t of l) if (una.length < 10 && !vistos1.has(t.slug)) { vistos1.add(t.slug); una.push(t); }
+    if (una.length >= 6) {
+      const pre = (t) => ({ type: "practice", key: t.key, q: "pais", locOnly: true }); queue = [];
+      for (let i = 0; i < una.length; i += 3) { const g = una.slice(i, i + 3); if (!S.settings.sinFichas) for (const t of g) if (!S.learned[t.key]) queue.push({ type: "intro", learn: true, simple: true, salta: true, key: t.key }); queue.push(...shuffle(g.map(pre))); }
+      queue.push(...shuffle(una.filter((t) => (t.lm ? t.lm.k - ((S.lmv || {})[t.key] || 0) : t.links.filter((l) => RES[l] !== false && !(RES[l] && yaVisto(RES[l]))).length) > 1).map(pre))); goal = queue.filter((q) => q.type !== "intro").length;
+      queue.push(...picked.filter((t) => !vistos1.has(t.slug)).slice(0, 8).map(pre)); // de reserva, por si alguna calle no carga
+    }
+  }
   S.settings.lastPractice = { catId, level }; save();
   const cat = CATS.find((c) => c.id === catId);
-  beginSession({ mode: "practice", queue, pool: loaded, catId, level, goal: Math.min(20, queue.length), label: `${cat.name} (${LEVELS[level].name})` });
+  beginSession({ mode: "practice", queue, pool: loaded, catId, level, goal, label: `${cat.name} (${LEVELS[level].name})` });
 }
 
+const session0 = { fallos: [] }; // lo fallado en la última ronda: «Otra ronda» empieza por ahí
 // Países que más se parecen a uno: con los que te has confundido y vecinos del mismo continente
 function lookalikes(slug, n) {
   const out = [];
@@ -1025,9 +1059,11 @@ async function startCountryPractice(selected) {
     beginSession({ mode: "practice", queue, pool: all.filter((x) => DATA[x]), catId: "mezcla", countries: selected, goal: Math.min(selected.length === 1 ? 12 : 20, queue.filter((q) => q.type !== "intro").length), label: selected.map(countryName).join(", ") });
   } finally { starting = false; }
 }
+// Primero lo que más vas a ver, con algo de azar para que no salga siempre igual
+const loTipico = (l) => l.map((t) => [t, -dificultad(t) * .5 + Math.min(12, t.lm ? t.lm.k : t.links.length * 3) / 12 + Math.random()]).sort((a, b) => b[1] - a[1]).map(([t]) => t);
 function oneCountryQueue(slug, others, mapa) {
-  const where = mapa ? porTurnos(antesNuevas(shuffle(todasTips(slug, true).filter((t) => !t.main && t.links.length && seVeEnCalle(t)))), (t) => subDe(t) || "") : [];
-  const yes = antesNuevas(shuffle(todasTips(slug).filter((t) => t.links.length)));
+  const where = mapa ? porTurnos(antesNuevas(loTipico(todasTips(slug, true).filter((t) => !t.main && t.links.length && seVeEnCalle(t)))), (t) => subDe(t) || "") : [];
+  const yes = antesNuevas(loTipico(todasTips(slug).filter((t) => t.links.length && seVeEnCalle(t))));
   // Los «no» salen de los parecidos, por turnos y con los mismos tipos de pista (poste con poste, señal con señal)
   const cats = new Set(yes.flatMap((t) => t.cats));
   const lists = shuffle(others.map((x) => antesNuevas(shuffle(todasTips(x).filter((t) => t.links.length && !iguales(t).includes(slug)))).sort((a, b) => b.cats.some((c) => cats.has(c)) - a.cats.some((c) => cats.has(c)))));
@@ -1118,11 +1154,11 @@ const SESSION_KEY = "plonk_session_v1";
 const snapKey = (mode) => SESSION_KEY + (mode === "daily" ? "_d" : "");
 function saveSnapshot() {
   if (!session || ["juego", "racha", "tema"].includes(session.mode)) return;
-  const { retryQueue, mode, done, right, wrong, firstRight, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, current, counted, meta, aprendidas, fallos, leccion, tema, pts, npts } = session;
+  const { retryQueue, mode, done, right, wrong, firstRight, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, current, counted, meta, aprendidas, fallos, res, leccion, tema, pts, npts } = session;
   // La tarjeta que está en pantalla sin responder también se guarda
   const queue = current ? [current, ...session.queue] : session.queue;
   const shown = session.shown - (current && counted ? 1 : 0);
-  try { localStorage.setItem(snapKey(mode), JSON.stringify({ v: 2, t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, meta, aprendidas, fallos, leccion, tema, pts, npts })); } catch {}
+  try { localStorage.setItem(snapKey(mode), JSON.stringify({ v: 2, t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, meta, aprendidas, fallos, res, leccion, tema, pts, npts })); } catch {}
 }
 function getSnapshot(mode) {
   try {
@@ -1173,7 +1209,7 @@ function beginSession(s) {
 function prefetchSessionLocations() {
   if (!session) return;
   for (const q of session.queue.slice(0, 4)) {
-    const t = findTip(q.key.replace(/\|[pl]$/, ""));
+    const t = findTip(q.key.replace(/\|[plz]$/, ""));
     if (!t) continue;
     translateTip(t).catch(() => {});
     if (session.catId === "ubicacion") pueblosDe(t.slug); else for (const l of enlacesVia(t)) sitiosVia(t, l).catch(() => {});
@@ -1270,11 +1306,11 @@ async function nextItem() {
   prefetchSessionLocations();
   if (item.type === "intro" && item.learn && !item.simple) {
     // Si no se puede saber dónde está, ni se enseña ni se pregunta
-    const t = findTip(item.key), m = t && MAPS[BY_SLUG[t.slug]?.code], s = session;
+    const s = session, t = findTip(item.key), m = t && (await countryMap(t.slug));
     const spots = m && navigator.onLine ? await Promise.race([mapSpots(t, m), sleep(9000).then(() => [])]) : [];
     if (session !== s) return;
     if (!spots.length) { session.queue = session.queue.filter((q) => q.key !== item.key); session.current = null; return nextItem(); }
-    return showIntro(item);
+    return showIntro(item, m, spots);
   }
   if (item.q === "foto") Object.assign(item, { q: "pais", among: [item.key, item.other].map((k) => k.split("/")[0]) }); // de sesiones a medias: antes eran dos fotos de la guía
   if (item.type === "intro") {
@@ -1282,7 +1318,7 @@ async function nextItem() {
     if (t && t.img && !(await imgCached(t.img))) return nextItem(); // sin conexión y sin la foto: otro día
     return session && showIntro(item);
   }
-  const tipKey = item.key.replace(/\|[pl]$/, "");
+  const tipKey = item.key.replace(/\|[plz]$/, "");
   const tip = findTip(tipKey);
   if (!tip) {
     // Solo se borra la tarjeta si Plonkit ha quitado la pista; si el país no se ha podido cargar, se deja como está
@@ -1292,7 +1328,8 @@ async function nextItem() {
   app.innerHTML = topbar() + `<div class="loading">Cargando ubicación…</div>`;
   bindQuit();
   if (item.q === "mapa") {
-    const m = MAPS[BY_SLUG[tip.slug]?.code], s = session;
+    const s = session, m = await countryMap(tip.slug); // en el repaso puede no estar aún
+    if (session !== s) return;
     const spots = m && navigator.onLine ? await Promise.race([mapSpots(tip, m), sleep(9000).then(() => [])]) : [];
     if (session !== s) return;
     // Sin saber dónde está de verdad no se pregunta
@@ -1305,9 +1342,8 @@ async function nextItem() {
     if (!sitio) { if (session.counted) session.shown--; session.current = null; return nextItem(); }
     return preguntaZona(item, tip, m, spots, hintHTML(item, tip, sitio.r), sitio);
   }
-  // El coche ya no se ve en la calle: se pregunta con la foto en la que sale
-  let loc = null; const conFoto = delCoche(tip) && !!tip.img; if (delCoche(tip) && !conFoto) { session.current = null; return nextItem(); }
-  if (navigator.onLine && !conFoto) {
+  let loc = null;
+  if (navigator.onLine) {
     const pick = sitioPara(tip, session.catId).catch(() => null);
     // Con mala cobertura no se espera eternamente si la pista tiene foto: se pregunta con ella
     loc = await (tip.img && !item.locOnly ? Promise.race([pick, sleep(12000).then(() => null)]) : pick);
@@ -1316,7 +1352,7 @@ async function nextItem() {
   const noPhoto = !loc && !(tip.img && (navigator.onLine || (await imgCached(tip.img))));
   if (!session) return;
   // Practicando con internet, sin sitio no hay pregunta: una foto suelta no es estar en la calle
-  if (!loc && (item.locOnly || noPhoto || (item.type === "practice" && navigator.onLine && !conFoto))) {
+  if (!loc && (item.locOnly || noPhoto || (item.type === "practice" && navigator.onLine))) {
     if (item.type === "card" && S.cards[item.key]) {
       if (tip.links.length && !tip.lm && tip.links.every((l) => RES[l] === false)) S.hidden[tip.key] = 1; // ya no tiene ubicaciones
       else S.cards[item.key].due = Date.now() + 3600e3; // sin conexión: más tarde
@@ -1324,6 +1360,7 @@ async function nextItem() {
     }
     return nextItem();
   }
+  loc = haciaElCoche(tip, loc);
   if (loc) { lastLink[tip.key] = loc.link; estrena(loc); }
   const s = session, map = item.q !== "esono" && !item.among && conMapa() && BY_SLUG[tip.slug] && (await mapaListo()) && GEO[codigo(tip.slug)];
   if (session !== s) return;
@@ -1344,19 +1381,19 @@ function topbar() {
 }
 function bindQuit() { $("#quit").onclick = quitSession; }
 
-function showIntro(item) {
+function showIntro(item, m, spots) {
   const tip = findTip(item.key);
   if (!tip) return nextItem();
   app.innerHTML = `${topbar()}
-    <div class="kind">${item.simple ? `Así se reconoce ${esc(countryName(tip.slug))}` : item.learn ? `Fíjate en esto: solo se ve en una parte de ${esc(countryName(tip.slug))}` : "Pista nueva"}</div>
+    <div class="kind">${item.simple ? `Así se reconoce ${esc(countryName(tip.slug))}` : item.learn ? `Esto solo se ve en una parte de ${esc(countryName(tip.slug))}` : "Pista nueva"}</div>
     ${tip.lm ? fotosLM(tip, "clue", 0, 1) : tip.img ? `<div class="clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
     <div class="intro-head"><span class="flag">${flag(tip.slug)}</span><b>${esc(countryName(tip.slug))}</b></div>
     ${catsHTML(tip)}
     ${tip.links.length && !item.learn ? `<p class="small muted">Te lo preguntaré en Street View, en sitios donde se ve.</p>` : ""}
-    ${tipTextHTML(tip)}${tip.lm ? fotosLM(tip, "clue", 1) : ""}${autorHTML(tip)}
+    ${tipTextHTML(tip)}${m && spots ? dondeHTML(tip, m, spots) : ""}${tip.lm ? fotosLM(tip, "clue", 1) : ""}${autorHTML(tip)}
     <div class="spacer"></div>
-    <div class="actionbar"><button class="btn" id="ok">Entendido</button></div>`;
-  bindQuit();
+    <div class="actionbar"><button class="btn" id="ok">Entendido</button>${item.salta ? `<button class="linkbtn muted" id="sinf">Preguntarme sin enseñar antes</button>` : ""}</div>`;
+  bindQuit(); if ($("#sinf")) $("#sinf").onclick = () => { S.settings.sinFichas = true; save(); session.queue = session.queue.filter((q) => q.type !== "intro"); session.current = null; toast("Hecho. Se cambia en Ajustes"); nextItem(); };
   fillTranslations(app, true);
   const ok = $("#ok");
   ok.disabled = true; setTimeout(() => (ok.disabled = false), 400);
@@ -1376,12 +1413,13 @@ function showIntro(item) {
 
 const hintOf = (tip) => CATS.find((c) => (c.re || c.lm) && c.id === tip.cats[0]);
 // En un sitio cualquiera no se pide fijarse en nada: puede no estar
-const hintHTML = (item, tip, loc) => { const h = session.mode === "practice" && session.catId !== "ubicacion" && (CATS.find((c) => c.id === session.catId && (c.re || c.lm)) || (item.q && hintOf(tip))); if (session.tema && h) return `<span class="hint">Fíjate en ${ic(session.tema.tema.icon)} ${esc(session.tema.tema.nombre.toLowerCase())}</span>`; return h && !(loc && loc.c && !loc.via) ? `<span class="hint">Fíjate en ${h.icon} ${esc(h.name.toLowerCase())}</span>` : ""; };
+const PISTA_MIRAR = { matriculas: "Google las difumina: mira el color y la forma", coche: "Mira hacia abajo: solo asoman los bordes" };
+const hintHTML = (item, tip, loc) => { if (item.sinPista) return ""; if (item.repasa) return `<span class="hint">De una lección anterior</span>`; const h = ["practice", "daily"].includes(session.mode) && session.catId !== "ubicacion" && (CATS.find((c) => c.id === session.catId && (c.re || c.lm)) || (item.q && hintOf(tip))); if (session.tema && h) return `<span class="hint">Fíjate en ${ic(session.tema.tema.icon)} ${esc(session.tema.tema.nombre.toLowerCase())}</span>`; return h && !(loc && loc.c && !loc.via) ? `<span class="hint">Fíjate en ${h.icon} ${esc(h.name.toLowerCase())}${PISTA_MIRAR[h.id] ? `<br><small>${PISTA_MIRAR[h.id]}</small>` : ""}</span>` : ""; };
 function showCard(item, tip, loc) {
   cierraFinal();
   const isIt = item.q === "esono", igual = iguales(tip); // el que tiene la pista igual no sale de opción: no habría forma de saberlo
   const opts = isIt ? [] : item.among ? shuffle([tip.slug, ...shuffle(item.among.filter((x) => x !== tip.slug)).slice(0, 3)]) : options(tip.slug, (session.pool || COUNTRIES.map((c) => c.slug)).filter((s) => !igual.includes(s)));
-  const ask = isIt ? `${flag(item.target)} ¿Esto es ${esc(countryName(item.target))}?` : item.among && item.among.length === 2 ? (loc ? "¿En cuál de los dos estás?" : "¿De cuál de los dos es?") : loc ? "¿En qué país estás?" : delCoche(tip) ? "¿De qué país es este coche?" : "¿De qué país es esta pista?";
+  const ask = isIt ? `${flag(item.target)} ¿Esto es ${esc(countryName(item.target))}?` : item.among && item.among.length === 2 ? (loc ? "¿En cuál de los dos estás?" : "¿De cuál de los dos es?") : loc ? "¿En qué país estás?" : "¿De qué país es esta pista?";
   app.innerHTML = `<div class="cardscreen">${topbar()}
     <div class="kind">${ask}${hintHTML(item, tip, loc)}</div>
     <div class="media">${loc ? svHTML(loc) : `<div class="clue loading-img">${imgHTML(tip.img)}</div>`}</div>
@@ -1465,8 +1503,15 @@ function answer(item, tip, isLoc, chosen, where) {
   suena(correct ? "bien" : "mal");
   if (correct && !item.retry && !session.inRetry) session.firstRight++;
   if (!correct && chosen) { session.conf = session.conf || {}; const k = [tip.slug, chosen].sort().join(">"); session.conf[k] = (session.conf[k] || 0) + 1; }
+  // En una lección se apunta qué has acertado a la primera
+  if (session.leccion && tip.slug === session.leccion.slug && !item.retry && !session.inRetry) { session.res = session.res || {}; session.res[tip.key] = session.res[tip.key] !== false && correct; }
+  // Si una se atraganta, no se insiste sin fin: a la tercera se deja para mañana
+  if (!correct && again && (item.veces = (item.veces || 0) + 1) >= 3) { Object.assign(S.cards[item.key], { s: "review", step: 2, ivl: 1, due: Date.now() + DAY - 3 * 3600000 }); again = false; }
   if (again) requeue(item, correct ? 4 : 3);
   if (!correct && item.type === "practice" && session.mode === "practice" && !item.retry && !session.inRetry && (porEstrenar(tip) || !navigator.onLine)) session.retryQueue.push({ ...item, retry: true });
+  // En el repaso de fallos, lo que se vuelve a fallar sale una vez más
+  if (!correct && session.inRetry && session.mode === "practice" && !item.otra) session.queue.push({ ...item, otra: true });
+  if (!correct && session.mode === "practice" && !item.retry && session0.fallos.length < 5 && !session0.fallos.includes(tip.key)) session0.fallos.push(tip.key);
   save();
   saveSnapshot();
   if (navigator.vibrate) try { navigator.vibrate(correct ? 15 : [30, 40, 30]); } catch {}
@@ -1484,8 +1529,8 @@ function answer(item, tip, isLoc, chosen, where) {
       </div>
       <button class="whybtn" id="why">${closed ? "Ver por qué ▾" : "Ocultar explicación ▴"}</button>
       <div class="sheet-body">
-        ${correct || !chosen ? "" : `<button class="btn ghost small cmpbtn" data-cmp="${tip.slug}>${esc(chosen)}">${ic("dif")} ${esc(countryName(tip.slug))} o ${esc(countryName(chosen))}: ver las diferencias</button>`}
-        ${varianteHTML(tip, isLoc)}
+        ${correct || !chosen ? "" : `<button class="btn ghost small cmpbtn" data-cmp="${tip.slug}>${esc(chosen)}>${esc(tip.cats[0] || "")}">${ic("dif")} ${esc(countryName(tip.slug))} o ${esc(countryName(chosen))}: ver las diferencias</button>`}
+        ${varianteHTML(tip, isLoc)}${isLoc && delCoche(tip) ? `<p class="small muted">Google tapa con suelo el centro de su coche: en la calle solo asoman la antena y los bordes. En la foto se ve mejor.</p>` : ""}
         ${tip.lm ? explicaLM(tip) : tip.img && isLoc ? `<p class="small muted seek">${isLoc.c && !isLoc.via ? `Una pista de ${esc(countryName(tip.slug))}. Búscala en la calle; no siempre sale:` : varianteDe(tip, isLoc.link) ? "La foto de la guía, que puede ser de otra de las variantes:" : "La pista de este sitio:"}</p><div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
         ${tip.lm ? "" : catsHTML(tip) + tipTextHTML(tip)}
         <button class="linkbtn muted" id="hide">No volver a mostrar esta tarjeta</button>
@@ -1495,8 +1540,8 @@ function answer(item, tip, isLoc, chosen, where) {
     if (!confirm("¿Ocultar esta tarjeta? Puedes recuperarla en Ajustes.")) return;
     S.hidden[tip.key] = 1; save();
     const before = session.queue.length;
-    session.queue = session.queue.filter((q) => q.key.replace(/\|[pl]$/, "") !== tip.key);
-    session.retryQueue = session.retryQueue.filter((q) => q.key.replace(/\|[pl]$/, "") !== tip.key);
+    session.queue = session.queue.filter((q) => q.key.replace(/\|[plz]$/, "") !== tip.key);
+    session.retryQueue = session.retryQueue.filter((q) => q.key.replace(/\|[plz]$/, "") !== tip.key);
     session.total -= before - session.queue.length;
     toast("Tarjeta oculta");
   };
@@ -1634,7 +1679,7 @@ function renderPick() {
     <div class="clist" id="plist">${order.map((x) => `<label class="citem pick" data-name="${esc(countryName(x).toLowerCase() + " " + (BY_SLUG[x]?.title || "").toLowerCase())}">
       <span class="flag">${flag(x)}</span><span class="info"><b>${esc(countryName(x))}</b></span>
       <input type="checkbox" value="${x}" ${pickSel.includes(x) ? "checked" : ""}></label>`).join("")}</div>
-    <div class="sticky row" ${pickSel.length ? "" : "hidden"}><button class="btn" id="play" ${pickSel.length === 1 ? "" : "hidden"}>Jugar</button><button class="btn dos" id="go">Practicar${pickSel.length > 1 ? ` (${pickSel.length})` : ""}</button></div>`;
+    <div class="sticky row" ${pickSel.length ? "" : "hidden"}><button class="btn" id="play" ${pickSel.length === 1 ? "" : "hidden"}>Jugar</button><button class="btn dos" id="comp" ${pickSel.length === 2 ? "" : "hidden"}>Comparar</button><button class="btn dos" id="go">Practicar${pickSel.length > 1 ? ` (${pickSel.length})` : ""}</button></div>`;
   $("#b").onclick = goBack;
   const norm = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   $("#q").oninput = (e) => {
@@ -1644,9 +1689,10 @@ function renderPick() {
   app.querySelectorAll(".pick input").forEach((cb) => (cb.onchange = () => {
     pickSel = cb.checked ? [...pickSel, cb.value] : pickSel.filter((x) => x !== cb.value);
     const g = $("#go");
-    g.parentElement.hidden = !pickSel.length; $("#play").hidden = pickSel.length !== 1;
+    g.parentElement.hidden = !pickSel.length; $("#play").hidden = pickSel.length !== 1; $("#comp").hidden = pickSel.length !== 2;
     g.textContent = "Practicar" + (pickSel.length > 1 ? ` (${pickSel.length})` : "");
   }));
+  $("#comp").onclick = () => openCompare(...pickSel);
   $("#play").onclick = () => { const [slug] = pickSel; pickSel = []; jugar({ slug }); };
   $("#go").onclick = () => { const sel = pickSel; pickSel = []; startCountryPractice(sel); };
 }
@@ -1680,7 +1726,8 @@ async function renderCountries() {
   if (rest.length) groups.push(["Otros", rest]);
   app.innerHTML = `
     <h1>Países</h1>
-    <input id="cq" class="search" type="search" placeholder="Buscar un país…" autocomplete="off">
+    <input id="cq" class="search" type="search" placeholder="Un país, «postes de Brasil» o «Chequia y Eslovaquia»" autocomplete="off">
+    <div id="cres" class="lista"></div>
     <div class="world"></div>
     <p class="small muted center">En amarillo, los ${unl.length} que ya están en tu repaso. Toca cualquiera para ver sus pistas.</p>
     ${groups.map(([name, l]) => `<h2 class="cont">${name}</h2><div class="clist">${l.map(countryItem).join("")}</div>`).join("")}`;
@@ -1689,9 +1736,25 @@ async function renderCountries() {
   $("#cq").oninput = (e) => {
     const q = norm(e.target.value.trim());
     app.querySelectorAll(".citem").forEach((el) => (el.style.display = !q || norm(countryName(el.dataset.slug) + " " + (BY_SLUG[el.dataset.slug]?.title || "")).includes(q) ? "" : "none"));
-    app.querySelectorAll("h2, .world").forEach((h) => (h.style.display = q ? "none" : ""));
+    app.querySelectorAll("h2, .world, main > p").forEach((h) => (h.style.display = q ? "none" : "")); app.querySelectorAll(".clist").forEach((l) => (l.style.display = [...l.children].some((x) => x.style.display !== "none") ? "" : "none"));
+    buscaMas(q, norm);
   };
   bindCountryItems();
+}
+
+// «postes de brasil» abre ese tema; «chequia y eslovaquia», su comparación; «bolardos», practicarlos
+let buscaN = 0;
+async function buscaMas(q, norm) {
+  const yo = ++buscaN, c = $("#cres"); if (!c) return; if (q.length < 3) return (c.innerHTML = "");
+  const ws = q.split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !["del", "los", "las", "entre", "que", "diferencia", "como", "son", "para"].includes(w)), raiz = (w) => w.replace(/(es|s)$/, "");
+  const casa = (n) => norm(n).split(/[^a-z0-9]+/).filter((w) => w.length > 2), paises = COUNTRIES.map((x) => [x.slug, casa(countryName(x.slug)).filter((w) => !["del", "las", "los", "islas"].includes(w))]).filter(([, n]) => n.length && n.every((w) => ws.some((v) => w === v || (v.length > 3 && w.startsWith(v))))).map(([s]) => s).slice(0, 3);
+  const resto = ws.filter((v) => !paises.some((s) => casa(countryName(s)).some((w) => w.startsWith(v)))), de = (n) => resto.length > 0 && resto.every((v) => casa(n).some((w) => w.startsWith(v) || raiz(v) === raiz(w))), filas = [];
+  if (paises.length > 1 && !resto.length) filas.push([filaHTML('data-r="0"', "dif", `Comparar ${esc(countryName(paises[0]))} y ${esc(countryName(paises[1]))}`, "Sus pistas, frente a frente"), () => openCompare(paises[0], paises[1])]);
+  if (!paises.length) for (const x of CATS.filter((x) => (x.re || x.lm) && de(x.name)).slice(0, 3)) filas.push([filaHTML('data-r="0"', x.id, `Practicar ${esc(enMinuscula(x.name))}`, "En todos los países"), () => startPractice(x.id, S.settings.level)]);
+  if (paises.length && resto.length) { const s = paises[0]; try { await loadCountry(s); } catch {} const temas = await temasDe(s).catch(() => []); if (yo !== buscaN || !$("#cres")) return;
+    const cat = CATS.find((x) => (x.re || x.lm) && de(x.name)); for (const t of temas.filter((t) => de(t.nombre) || (cat && t.icon === cat.id)).slice(0, 8)) filas.push([filaHTML('data-r="0"', t.icon, `${esc(t.nombre)} de ${esc(countryName(s))}`, esc(t.desc)), () => abreTema(s, t)]); }
+  if (yo !== buscaN) return; c.innerHTML = filas.map(([h], i) => h.replace('data-r="0"', `data-r="${i}"`)).join(""); c.querySelectorAll("[data-r]").forEach((b) => (b.onclick = filas[b.dataset.r][1]));
+  if (!filas.length && ![...app.querySelectorAll(".citem")].some((e) => e.style.display !== "none")) c.innerHTML = `<p class="small muted">No hay nada con eso. Prueba con un país, un tipo de pista o las dos cosas: «postes de Brasil».</p>`;
 }
 
 // Mapa del mundo: tus países en color. Tocar uno abre su guía
@@ -1729,6 +1792,7 @@ async function renderCountry(slug) {
     <div class="row dosbtn"><button class="btn" id="pj">Jugar aquí</button><button class="btn dos" id="pc">De todo un poco</button></div>${record("pais:" + slug) ? `<p class="small muted center" style="margin-top:8px">Tu récord aquí: ${miles(record("pais:" + slug))} de 25.000</p>` : ""}
     ${BY_SLUG[slug]?.solo ? `<p class="small muted center" style="margin:12px 0">Plonk It aún no tiene guía de este país: todo sale de tus mapas.</p>` : `<div class="small muted" style="margin:12px 0 6px">¿En qué se diferencia de…?</div>`}
     <div class="chips wrap" style="margin-bottom:12px">${(BY_SLUG[slug]?.solo ? [] : lookalikes(slug, 4)).map((x) => `<button class="chip" data-cmp="${slug}>${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>
+    ${(() => { const c = estadoCurso(slug); return c.sigue ? `<div class="lista">${filaHTML(`data-lec="${esc(c.sigue.id)}"`, "libro", c.n ? `Seguir el curso: ${esc(enMinuscula(c.sigue.nombre))}` : "Empezar el curso", c.n ? `Lección ${c.n + 1} de ${c.total}` : `De lo más básico a lo raro, en ${c.total} lecciones cortas`)}</div>` : ""; })()}
     <nav class="saltos">${[["s-practicar", "Practicar"], ["s-mapas", "Mapas"], ["s-curso", "Curso"], ...(BY_SLUG[slug]?.solo ? [] : [["s-guia", "Guía completa"]])].map(([id, n]) => `<button data-salto="${id}">${n}</button>`).join("")}</nav>
     <div id="temas"></div>
     ${rutaHTML(slug)}
@@ -1787,6 +1851,9 @@ async function renderSettings() {
       <label class="set">Al practicar, contestar
         <select id="resp">${[["mapa", "Tocando el mapa"], ["opciones", "Con 4 opciones"]].map(([v, n]) => `<option value="${v}" ${(S.settings.resp || "mapa") === v ? "selected" : ""}>${n}</option>`).join("")}</select>
       </label>
+      <label class="set">En fácil, enseñar antes de preguntar
+        <input type="checkbox" class="switch" id="fichas" ${S.settings.sinFichas ? "" : "checked"}>
+      </label>
       <label class="set">Sonidos
         <input type="checkbox" class="switch" id="sonido" ${S.settings.sound === false ? "" : "checked"}>
       </label>
@@ -1827,6 +1894,7 @@ async function renderSettings() {
   $("#orig").onchange = (e) => { S.settings.original = e.target.checked; save(); toast("Guardado"); };
   $("#tiempo").onchange = (e) => { S.settings.tiempo = +e.target.value; save(); toast("Guardado"); };
   $("#resp").onchange = (e) => { S.settings.resp = e.target.value; save(); toast("Guardado"); };
+  $("#fichas").onchange = (e) => { S.settings.sinFichas = !e.target.checked; save(); toast("Guardado"); };
   $("#sonido").onchange = (e) => { S.settings.sound = e.target.checked; save(); suena("bien"); };
   $("#theme").onchange = (e) => { S.settings.theme = e.target.value; save(); applyLook(); };
   $("#fsz").onchange = (e) => { S.settings.fsz = e.target.value; save(); applyLook(); };
@@ -1961,7 +2029,7 @@ async function imgCached(path) {
 }
 function upcomingTips() {
   const soon = Date.now() + 36 * 3600e3;
-  const due = Object.entries(S.cards).filter(([, c]) => c.due <= soon).sort((a, b) => a[1].due - b[1].due).map(([k]) => k.replace(/\|[pl]$/, ""));
+  const due = Object.entries(S.cards).filter(([, c]) => c.due <= soon).sort((a, b) => a[1].due - b[1].due).map(([k]) => k.replace(/\|[plz]$/, ""));
   const keys = [...new Set([...due.slice(0, 120), ...newTipsAvailable(newLeftToday() + S.settings.newPerDay)])];
   return keys.filter((k) => S.unlocked.includes(k.split("/")[0]) && !S.hidden[k]).map(findTip).filter(Boolean);
 }

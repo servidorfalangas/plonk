@@ -52,3 +52,7 @@ Si se pregunta por una pista, el sitio es uno donde **se ve**; si no, vale cualq
 Los que ya han salido se guardan en el móvil (`plonk_vistos_v1`) y no se repiten hasta gastarlos. El orden y las distancias de `PASOS` no se pueden cambiar sin rehacer `OJO`: sus letras son puestos de esa lista.
 
 El mapa donde se marca (`mapa.js`) se dibuja con MapLibre GL (BSD) y teselas de OpenFreeMap (© OpenMapTiles, datos de OpenStreetMap). Sin WebGL cae en las de OpenStreetMap.
+
+## Cursos
+
+`public/curso.js`. `haceCurso` ordena las pistas por lo que ayudan (tipo, cuántos mapas las traen, cuántos sitios), une las repetidas (`esLoMismo`) y manda a «Sus regiones» las que son de una zona aunque vengan en un mapa del país entero (`esDeZona` por el texto, `juntos` por las coordenadas). Cada lección empieza por lo que peor te sabes de las anteriores; cada pocas hay una prueba sin ayuda (`colaPrueba`). Todo pasa al repaso: `|p` pregunta el país y `|z` la región, en su mapa.

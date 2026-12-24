@@ -1,6 +1,0 @@
-<!DOCTYPE html><meta charset="utf-8"><pre id="o" style="white-space:pre-wrap;font:12px monospace"></pre><script>
-(async () => { const q = new URLSearchParams(location.search), re = new RegExp(q.get("re"), "i"), max = +q.get("max") || 170;
-const l = JSON.parse((await (await fetch("/pk/guide")).text()).match(/<script id="__PRELOADED_DATA__" type="application\/json">([\s\S]*?)<\/script>/)[1]).data.filter((c) => c.code && !c.code.startsWith("XX") && (c.cat || []).length).map((c) => c.slug), out = {};
-await Promise.all(l.map(async (s) => { try { const d = await (await fetch("/api/c/" + s)).json(); d.steps.forEach((st, k) => { if (q.get("p") && k > +q.get("p")) return; for (const t of st.tips) for (const x of t.text) { if (/^\s*(\*\*)?note/i.test(x) && !q.get("notas")) continue; for (const f of x.replace(/\]\([^)]+\)/g, "]").split(/(?<=[.!?])\s+/)) if (re.test(f)) (out[s] = out[s] || []).push(t.id + ": " + f.replace(/\*\*/g, "").slice(0, max)); } }); } catch { out[s] = ["ERROR"]; } }));
-document.querySelector("#o").textContent = Object.keys(out).length + " países\n" + Object.keys(out).sort().map((s) => s + " = " + [...new Set(out[s])].slice(0, +q.get("k") || 2).join(" // ")).join("\n") + "\nFIN"; })();
-</script>

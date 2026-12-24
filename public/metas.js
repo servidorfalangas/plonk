@@ -34,21 +34,78 @@ function ponSinGuia() {
     DATA[slug] = { v: 2, slug, title, code: k, cat: [], steps: [{ index: 0, title: "Identifying", tips: [] }], _t: Date.now() };
   }
 }
+// De qué va cada pista: lo que dice el archivo, con lo que se ha visto que clasifica mal
+function tiposDe(m) {
+  const n = m.n || "", uno = n + ". " + ((m.t || [])[0] || ""), c = (m.c || []).filter((x) => x !== "stop" || !/\bbus\b/i.test(n)), pon = (x) => { if (!c.includes(x)) c.unshift(x); };
+  if (/\bpole ?tops?\b/i.test(uno)) pon("postes");
+  if (/\b(taxis?|trikes?|rickshaws?|tuk.?tuks?)\b/i.test(n)) pon("vehiculos");
+  if (/^(unique|google) car\b|^car with\b/i.test(n) || (/\b(cars?|trucks?)\b/i.test(n) && /google|street view|antenna|\bgen(eration)? ?[1-4]|coverage/i.test(uno) && !c.includes("coche"))) { for (const x of ["vehiculos", "naturaleza"]) if (c.includes(x)) c.splice(c.indexOf(x), 1); pon("coche"); if (c[0] !== "coche") { c.splice(c.indexOf("coche"), 1); c.unshift("coche"); } }
+  return c.length > 1 ? [...c.filter((x) => x !== "infraestructura"), ...c.filter((x) => x === "infraestructura")] : c;
+}
+// La misma pista viene en varios mapas, contada con otras palabras: es una sola, con los sitios de todas. Son más de un tercio
+const VACIAS = new Set("the and are for with that this these those from can you will have has been was were not but all its their there here also often most more than very some many found seen see look like usually commonly common typically which when they them into only other used use has over under between same one two may".split(" "));
+// Si se diferencian en un color, un número, un lado o un nombre propio, son dos pistas, por mucho que se parezcan
+const DISTINGUE = /^(\d.*|white|black|red|blue|yellow|green|orange|gr[ae]y|brown|silver|pink|purple|navy|dark|light|north\w*|south\w*|east\w*|west\w*|central|left|right|short|long|single|double|triple|round|square|wooden|concrete|metal|front|back|rear|no|without|old|new|small|large|big|gen|generation|one|two|three|four|five|six)$/;
+const palabrasDe = (m) => { const out = new Set(), nombres = new Set(); for (const [k, w] of [...(m.t || []).join(" ").replace(/\]\([^)]*\)/g, "]").matchAll(/([.!?:*\n-]\s*)?([\p{L}\d]+)/gu)].map((x) => [x[1], x[2]])) { const l = w.toLowerCase(); if (!k && /^\p{Lu}/u.test(w) && l.length > 2 && out.size) nombres.add(l); if ((l.length > 2 || /\d/.test(l)) && !VACIAS.has(l)) out.add(l.replace(/s$/, "")); } return { out, nombres }; };
+// «Pegatina de Aomori» y «Pegatina de Fukuoka» llevan el mismo texto, pero cada título nombra algo que la otra no
+const otroTitulo = (a, b) => { const de = (x) => [...((x.m.n || "").toLowerCase().matchAll(/[\p{L}\d]{3,}/gu))].map((w) => w[0].replace(/s$/, "")), falta = (x, y) => { const todo = ((y.m.n || "") + " " + (y.m.t || []).join(" ")).toLowerCase(); return de(x).some((w) => !VACIAS.has(w) && !todo.includes(w)); }; return falta(a, b) && falta(b, a); };
+function parecidas(a, b) {
+  const [p, q] = a.out.size < b.out.size ? [a, b] : [b, a]; if (p.out.size < 4) return false;
+  let n = 0; for (const w of p.out) if (q.out.has(w)) n++;
+  const u = p.out.size + q.out.size - n; if (!(n / u >= .62 || (n / p.out.size >= .85 && p.out.size >= 6))) return false;
+  for (const w of p.out) if (!q.out.has(w) && DISTINGUE.test(w)) return false;
+  if (n / u >= .62) for (const w of q.out) if (!p.out.has(w) && DISTINGUE.test(w) && p.out.size > q.out.size * .7) return false;
+  const solo = (x, y) => [...x.nombres].some((w) => !y.out.has(w.replace(/s$/, ""))); return !(solo(a, b) && solo(b, a));
+}
+function juntaIguales(l) {
+  const out = [], por = new Map();
+  for (const m0 of l) {
+    const n = (m0.n || "").replace(/^(.{3,}?) - \1$/i, "$1"), m = { ...m0, ...(n ? { n } : {}) }, t = (m.t || []).join(" ").toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!t && !(m.g || []).length && m.i !== "b") continue; // ni texto ni foto: no enseña nada
+    if (m.i === "b") { out.push(m); continue; }
+    const c = (m.c || [])[0] || "", g = por.get(c) || [], w = palabrasDe(m), yo = { m, w }; por.set(c, g);
+    const ya = g.find((x) => !otroTitulo(x, yo) && ((t.length > 25 && x.t === t) || (x.m.a !== m.a && !(x.m.dup || []).some((d) => d.a === m.a && d.z !== m.z) && parecidas(x.w, w))));
+    if (!ya) { g.push({ m, t, w }); out.push(m); continue; }
+    const y = ya.m; (y.dup = y.dup || []).push(m); y.k += m.k; y.z = y.z && m.z; if (!(y.g || []).length) y.g = m.g; y.q = [...(y.q || []), ...(m.q || [])].slice(0, 40); y.p = y.p || m.p;
+  }
+  return out;
+}
+// Un mapa de Canadá trae sitios pegados a la frontera que caen en Estados Unidos: su pista no es de Estados Unidos
+let MAPA_DE = null;
+function paisDelMapa(a) {
+  if (!MAPA_DE || MAPA_DE.lm !== LM) {
+    MAPA_DE = { lm: LM }; const NOMBRES = [["russian?", "RU"], ["patagonia", "AR"], ["usa", "US"], ["indian?", "IN"], ["swedish", "SE"], ["dach|slovakia|west bank|scandinavia|balkan", ""]];
+    (LM?.autores || []).forEach(([n], i) => {
+      const x = NOMBRES.find(([r]) => new RegExp(`\\b(${r})\\b`, "i").test(n)); if (x) return (MAPA_DE[i] = x[1]);
+      const suyos = COUNTRIES.filter((c) => c.title.length > 3 && new RegExp(`\\b${c.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(n)).sort((p, q) => q.title.length - p.title.length); if (suyos[0]) MAPA_DE[i] = suyos[0].code.slice(0, 2).toUpperCase();
+    });
+  }
+  return MAPA_DE[a] || "";
+}
+function esAjena(m, slug) {
+  const k = String(BY_SLUG[slug]?.code || "").slice(0, 2).toUpperCase(), de = m.i === "b" ? "" : paisDelMapa(m.a), otro = otherCountryMatcher(slug), n = m.n || "", uno = String((m.t || [])[0] || "").replace(/\*\*/g, "");
+  if (de && de !== k) return !n.toLowerCase().includes((BY_SLUG[slug]?.title || "-").toLowerCase());
+  if (de === k || (m.p || []).length || !["matriculas", "senales", "lineas", "bolardos", "postes", "guardarrailes", "coche", "idioma"].includes((m.c || [])[0])) return false;
+  // «Las matrículas de Bután son rojas» no es una pista de la India. Pero Nuevo México, Nueva Jersey y Georgia (y Macau, en Brasil) no son otro país
+  const limpio = (x) => x.replace(/new (mexico|jersey)/gi, "").replace(k === "US" ? /georgia/gi : k === "BR" ? /macau/gi : /$^/, ""), suyo = normName(BY_SLUG[slug]?.title || "-");
+  const f = /^(?:- )?(?:[\w' -]{0,60} (?:in|of|from) )?([^.,;:]{3,40})/i.exec(uno)?.[0] || "";
+  return (otro(limpio(n)) && !normName(n + uno).includes(suyo)) || (otro(limpio(f)) && !normName(uno).includes(suyo) && !/similar|unlike|border|near|close to|also|compared|than|neighbou?r/i.test(uno));
+}
 async function cargaMetas(slug) {
   if (LMT[slug]) return LMT[slug];
   const k = codigoLM(slug); if (!k) return [];
   const l = await dataGet("lm/m_" + k); if (!Array.isArray(l)) return [];
   const mapa = /^[A-Z]{2}$/.test(k);
-  return (LMT[slug] = l.map((m) => {
-    const id = "lm:" + m.i, key = slug + "/" + id, c = (m.c || []).filter((x) => x !== "stop" || !/\bbus\b/i.test(m.n || "")), z = LM_ZONA.find((x) => c.includes(x));
+  return (LMT[slug] = juntaIguales(l.filter((m) => !esAjena(m, slug))).map((m) => {
+    const id = "lm:" + m.i, key = slug + "/" + id, c = tiposDe(m), z = LM_ZONA.find((x) => c.includes(x));
     // Fuera los datos que vienen vacíos («Capital City:»). Y si el pie cuenta algo de la pista y no solo de dónde sale, va con el texto
     const pie = m.f && m.f.length > 40 && !/sourc|check|based on|attribut|description|images|meta (and text )?from|research|more info|full info|guide|discord|wikipedia/i.test(m.f) ? [m.f] : [];
-    return { id, slug, key, sub: null, text: [...(m.n ? [`**${m.n}**`] : []), ...(m.t || []).filter((x) => !/^-?\s*\*\*[^*]+\*\*\s*:\s*$/.test(x)), ...pie], img: m.g && m.g[0] ? "lm:" + m.g[0] : null, links: ["lm:" + key], tags: [], cats: c,
+    return { id, slug, key, sub: null, text: [...(m.n && normName(m.n) !== normName(BY_SLUG[slug]?.title || "-") ? [`**${m.n}**`] : []), ...(m.t || []).filter((x) => !/^-?\s*\*\*[^*]+\*\*\s*:\s*$/.test(x)), ...pie], img: m.g && m.g[0] ? "lm:" + m.g[0] : null, links: ["lm:" + key], tags: [], cats: c,
       main: !(m.z && mapa), lm: m, ...(z ? { sub2: LM_SUB[z] } : {}) };
   }));
 }
 const tipsLM = (slug) => (LMT[slug] || []).filter((t) => !S.hidden[t.key]);
-const buscaLM = (slug, id) => (LMT[slug] || []).find((t) => t.id === id) || null;
+const buscaLM = (slug, id) => (LMT[slug] || []).find((t) => t.id === id || (t.lm.dup || []).some((d) => "lm:" + d.i === id)) || null;
 // Guía y mapas juntos. Una pista que sale igual en medio mundo no sirve para adivinar el país
 // (y los nombres de provincias solo dicen algo dentro de su país)
 const sirvePais = (t) => !t.lm || ((t.lm.p || []).length <= 3 && !t.cats.includes("carteles"));
@@ -59,19 +116,22 @@ const LM_ZONAL = /highlighted (area|region|zone|part)|only (be )?(found|seen|use
 // «Brittany - Architecture», «North - Cactus»: aunque venga en un mapa del mundo, es cosa de una zona
 const LM_REGION = /\b(north|south|east|west|central|centre)(ern|east|west)?\b|\b(coast|border|islands?|province|national park|balearic|catalonia|galicia|andalusia|arag[oó]n|castile|alps|alsace|brittany|scotland|bavaria|sicily|sardinia|hokkaido|okinawa|noronha|patagonia|bali|sumatra|kalimantan|sulawesi|kanji|yukon|qu[eé]bec|ontario|skåne|dagestan|siberia|palawan|tasmania|canary|formentera|fuerteventura|gibraltar)\b/i;
 const LM_ANCHAS = ["arquitectura", "naturaleza", "senales", "idioma"]; // aquí lo típico de un país son dos cosas
-const nombrePista = (t) => ((t.lm ? t.lm.n : "") || t.text?.[0] || t.key).toLowerCase().replace(/[^a-zà-ÿ0-9 ]/g, "").replace(/s\b/g, "").trim();
+// Los mapas de rarezas no dicen qué es lo típico de un país
+const LM_RAREZAS = /Major Bajor|All Poles|Spotlights|Intermediate|Cities|Landscapes|Baltics/i;
+const nombrePista = (t) => t.lm && normName(t.lm.n || "") === normName(BY_SLUG[t.slug]?.title || "-") ? "" : ((t.lm ? t.lm.n : "") || t.text?.[0] || t.key).toLowerCase().replace(/[^a-zà-ÿ0-9 ]/g, "").replace(/s\b/g, "").trim();
 // 1, lo más básico de ese país en cada tipo (su bolardo, su línea y su poste de siempre); 2, lo demás que se ve por todo el país pero es menos común; 3, lo raro o de una sola región
 const NIVEL_PISTAS = new WeakMap();
 function nivelesDe(l) {
   const n = new Map(), g = {};
   for (const t of l) {
-    const m = LM?.autores?.[t.lm.a]?.[0] || "", bol = t.lm.i === "b", tip = bol || LM_TIPICO.test(m);
+    // Si viene en varios mapas, cuenta el más general
+    const suyos = [t.lm, ...(t.lm.dup || [])].map((x) => LM?.autores?.[x.a]?.[0] || ""), m = suyos.find((x) => LM_TIPICO.test(x) && !LM_UNO.test(x)) || suyos.find((x) => LM_MUNDO.test(x) && !LM_UNO.test(x)) || suyos[0], bol = t.lm.i === "b", tip = bol || LM_TIPICO.test(m);
     if (!bol && (t.lm.z || LM_UNO.test(m) || LM_ZONAL.test((t.lm.t || []).join(" ")) || LM_REGION.test((t.lm.n || "").split(/ [-–:] |: /)[0]) || /^license plates? [-–:] /i.test(t.lm.n || "") || !(tip || LM_MUNDO.test(m)))) { n.set(t.id, 3); continue; }
     n.set(t.id, 2); if (!sirvePais(t)) continue;
-    const c = t.cats[0] || "otros", k = nombrePista(t), G = (g[c] = g[c] || {}), x = (G[k] = G[k] || { n: 0, l: [] }); x.l.push(t.id); x.n += (tip ? 60 : 20) + Math.min(t.lm.k, 40);
+    const c = t.cats[0] || "otros", k = nombrePista(t), G = (g[c] = g[c] || {}), x = (G[k] = G[k] || { n: 0, l: [] }); x.l.push(t.id); x.n += suyos.reduce((s, q) => s + (bol || LM_TIPICO.test(q) ? 60 : LM_RAREZAS.test(q) ? 0 : 60), 0) + Math.min(t.lm.k, 40) / 2;
   }
   // Cuantos más mapas la traen y más sitios tiene, más común es
-  for (const c in g) Object.values(g[c]).sort((a, b) => b.n - a.n).slice(0, LM_ANCHAS.includes(c) ? 2 : 1).forEach((x) => x.l.forEach((id) => n.set(id, 1)));
+  for (const c in g) Object.values(g[c]).filter((x) => x.n >= 60).sort((a, b) => b.n - a.n).slice(0, LM_ANCHAS.includes(c) ? 2 : 1).forEach((x) => x.l.forEach((id) => n.set(id, 1)));
   return n;
 }
 function dificultad(t) {
@@ -110,15 +170,24 @@ const quedanLM = (t) => ((S.lmv || {})[t.key] || 0) < t.lm.k;
 
 async function sitiosLM(tip) {
   const k = codigoLM(tip.slug); if (!k) return [];
-  const clave = `lm/s_${k}_${tip.lm.b}`;
-  if (!LMS.has(clave)) { LMS.set(clave, dataGet(clave)); while (LMS.size > 8) LMS.delete(LMS.keys().next().value); }
-  const d = await LMS.get(clave), malos = S.sinCalle || {}; if (!d) { LMS.delete(clave); return []; }
-  return (d[tip.lm.i] || []).filter((x) => !malos["m:" + x[0]]).map(([p, a, o, h, t, z]) => ({ p, a, o, h, t, z, lm: tip.key, link: "m:" + p }));
+  const malos = S.sinCalle || {}, ya = new Set();
+  return (await Promise.all([tip.lm, ...(tip.lm.dup || [])].map(async (m) => {
+    const clave = `lm/s_${k}_${m.b}`;
+    if (!LMS.has(clave)) { LMS.set(clave, dataGet(clave)); while (LMS.size > 8) LMS.delete(LMS.keys().next().value); }
+    const d = await LMS.get(clave); if (!d) { LMS.delete(clave); return []; } return d[m.i] || [];
+  }))).flat().filter((x) => !malos["m:" + x[0]] && !ya.has(x[0]) && ya.add(x[0])).map(([p, a, o, h, t, z]) => mira(tip, { p, a, o, h, t, z, lm: tip.key, link: "m:" + p }));
+}
+// Lo pequeño (un poste, una matrícula) casi nunca se ve al abrir: el 97 % de los sitios vienen sin acercar.
+// Si quien hizo el mapa apuntó hacia algo (inclinación), se acerca; si dejó la vista recta, la cosa suele ir a un lado y solo se acerca un poco
+const PEQUENAS = ["bolardos", "postes", "chevrons", "senales", "stop", "peatones", "escudos", "matriculas", "idioma", "carteles", "telefonos"];
+const esPequena = (tip) => PEQUENAS.includes(tip.cats[0]);
+function mira(tip, r) {
+  if (!esPequena(tip) || (r.z || 0) >= 1) return r;
+  return { ...r, z: Math.abs(r.t || 0) >= 8 ? (tip.cats[0] === "matriculas" ? 2 : 1.5) : Math.max(r.z || 0, .7), apunta: Math.abs(r.t || 0) >= 8 || (r.z || 0) >= .8 };
 }
 async function sitioLM(tip, vale = () => true) {
-  const l = (await sitiosLM(tip)).filter(vale), sin = l.filter((r) => !yaVisto(r));
-  if (sin.length) return sin[Math.floor(Math.random() * sin.length)];
-  return l.sort((x, y) => ordenVisto(x) - ordenVisto(y))[0] || null;
+  const l = (await sitiosLM(tip)).filter(vale), sin = shuffle(l.filter((r) => !yaVisto(r))).sort((x, y) => (y.apunta || 0) - (x.apunta || 0)), ya = l.filter((r) => !sin.includes(r)).sort((x, y) => ordenVisto(x) - ordenVisto(y));
+  return primeraViva([...sin, ...ya]);
 }
 // Las zonas donde se da la pista, para el mapa de su país
 const zonasLM = (tip, m) => (tip.lm.q || []).map(([a, o]) => { const [x, y] = toMap(m, a, o); return { lat: a, lng: o, x, y, link: null }; }).filter((s) => s.x >= 0 && s.y >= 0 && s.x <= m.w && s.y <= m.h);

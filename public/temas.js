@@ -15,7 +15,7 @@ async function cargaCiudades() { if (!CIUDADES) try { const r = await pide("/map
 const deZona = (slug) => DATA[slug].steps.flatMap((s) => s.tips).filter((t) => !t.main && !S.hidden[slug + "/" + t.id]);
 const subDe = (t) => (t.sub2 === undefined ? (t.sub2 = subtemaDe(t.text)) : t.sub2);
 // Las pistas de un subtema que tienen sitio en Street View, y las láminas (mapas e infografías) que lo explican
-const pistasZona = (slug, id) => todasTips(slug, true).filter((t) => !t.main && t.links.length && seVeEnCalle(t) && (id === "varios" ? VARIOS[slug]?.has(t.key) : subDe(t) === id));
+const pistasZona = (slug, id) => todasTips(slug, true).filter((t) => !t.main && t.links.length && (id === "varios" ? VARIOS[slug]?.has(t.key) : subDe(t) === id));
 const laminasDe = (slug, id) => deZona(slug).filter((t) => t.img && !t.links.length && subDe(t) === id).map((t) => withMeta(t, slug));
 const VARIOS = {};
 const recortes = (slug, id) => Object.entries(LAMINAS?.[paisMapa(slug)]?.l || {}).filter(([, l]) => l.t === id);
@@ -92,9 +92,9 @@ const temasHTML = (slug, l) => {
   if (!l.length) return "";
   const carta = (t) => { const b = record(`tema:${slug}:${t.id}`); return t.foto ? fichaHTML(`data-tema="${t.id}"`, t.icon, t.nombre, `${esc(t.desc)}${b ? `. Lo mejor: ${b} %` : ""}`, t.foto) : filaHTML(`data-tema="${t.id}"`, t.icon, t.nombre, esc(t.desc), b ? `${b} %` : ""); };
   const calle = l.filter((t) => t.foto), datos = l.filter((t) => !calle.includes(t));
-  return `${calle.length ? `<h2 id="s-practicar">¿Qué quieres practicar?</h2><p class="small muted">En Street View, en sitios de ${esc(countryName(slug))} donde se ve.</p><div class="fichas">${calle.map(carta).join("")}</div>` : ""}${datos.length ? `<h2 id="s-mapas">Mapas para aprenderse</h2><div class="lista tres">${datos.map(carta).join("")}</div>` : ""}`;
+  return `${calle.length ? `<h2 id="s-practicar">¿Qué quieres practicar?</h2><p class="small muted">En Street View, en sitios de ${esc(countryName(slug))} donde se ve.</p><div class="fichas ${calle.length > 8 ? "corta" : ""}">${calle.map(carta).join("")}</div>${calle.length > 8 ? `<button class="enlace" id="mast">Ver los ${calle.length} temas</button>` : ""}` : ""}${datos.length ? `<h2 id="s-mapas">Mapas para aprenderse</h2><div class="lista tres">${datos.map(carta).join("")}</div>` : ""}`;
 };
-function ataTemas(slug, l) { app.querySelectorAll("[data-tema]").forEach((b) => (b.onclick = () => abreTema(slug, l.find((t) => t.id === b.dataset.tema)))); }
+function ataTemas(slug, l) { if ($("#mast")) $("#mast").onclick = (e) => { app.querySelector(".fichas.corta")?.classList.remove("corta"); e.target.remove(); }; app.querySelectorAll("[data-tema]").forEach((b) => (b.onclick = () => abreTema(slug, l.find((t) => t.id === b.dataset.tema)))); }
 
 /* ---------------- Todos los mapas, por clase ---------------- */
 const CLASES = [["carreteras", "carretera", "Números de carretera", "El número de una señal te dice la zona"], ["telefonos", "telefono", "Prefijos de teléfono", "Los de los carteles y las furgonetas"], ["matriculas", "matriculas", "Matrículas y siglas", "Letras y números que dicen la provincia"], ["postales", "sobre", "Códigos postales", "Las primeras cifras son la zona"], ["pueblos", "arquitectura", "Nombres de pueblos", "Cómo acaban o empiezan en cada zona"], ["escrito", "idioma", "Ciudades en su alfabeto", "Reconocer las grandes en una señal"], ["paisajes", "naturaleza", "Paisajes", "Las zonas de cada país a simple vista"]];
@@ -159,9 +159,11 @@ async function abreTema(slug, tema) {
   const cuerpo = box.querySelector(".cuerpo");
   if (tema.id.startsWith("st:")) {
     const c = tema.id.slice(3), l = pistasZona(slug, c), rec = recortes(slug, c);
+    // Antes de las rarezas, lo de siempre: el poste que vas a ver en todas partes
+    const normal = CATS.some((x) => x.id === tema.icon) ? tipsPais(slug).filter((t) => t.cats[0] === tema.icon && t.img && dificultad(t) === 1).slice(0, 4) : [];
     // Los mapas de la guía sobre lo mismo van primero: son la mejor chuleta
     const hoja = (t) => `<div class="guide-tip">${t.img ? `<div class="clue" data-zoom>${imgHTML(t.img)}</div>` : ""}<div class="body">${tipTextHTML(t)}${autorHTML(t)}</div></div>`;
-    cuerpo.innerHTML = `${rec.map(([img, x]) => `<div class="piezas">${x.r.map((q) => `<figure>${recorteHTML(img, x, q, 150)}<figcaption>${esc(q.slice(4).join(", "))}</figcaption></figure>`).join("")}</div>`).join("")}<div class="hojas">${[...laminasDe(slug, c), ...l].map(hoja).join("")}<p class="small muted">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0.</p></div>`;
+    cuerpo.innerHTML = `${rec.map(([img, x]) => `<div class="piezas">${x.r.map((q) => `<figure>${recorteHTML(img, x, q, 150)}<figcaption>${esc(q.slice(4).join(", "))}</figcaption></figure>`).join("")}</div>`).join("")}${normal.length ? `<h3 class="tit">Lo normal en todo el país</h3><div class="hojas">${normal.map(hoja).join("")}</div><h3 class="tit">Lo que solo sale en una zona</h3>` : ""}<div class="hojas">${[...laminasDe(slug, c), ...l].map(hoja).join("")}<p class="small muted">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0.</p></div>`;
     return fillTranslations(cuerpo);
   }
   const ok = await mapaListo(), pr = propio(slug, tema), z = conZona(await countryMap(slug), pr), cod = pr ? null : (await cargaCodigos())[paisMapa(slug)];

@@ -74,6 +74,22 @@ function botonNegro(caja, r, otro) {
   caja.append(b);
 }
 
+/* ---- Fotos que Google ha retirado ---- */
+// Si una panorámica ya no existe, el visor enseña sin avisar otra del mismo punto, de otro año y con otro coche o sin la pista.
+// Se sabe porque su miniatura viene vacía (unos 240 bytes). Sin red o si tarda, se da por buena
+const VIVAS = new Map();
+function estaViva(p) {
+  if (!p || !/^[\w-]{10,}$/.test(p)) return Promise.resolve(true); if (S.sinCalle?.["m:" + p]) return Promise.resolve(false);
+  if (!VIVAS.has(p)) VIVAS.set(p, pide(`https://streetviewpixels-pa.googleapis.com/v1/thumbnail?cb_client=maps_sv.tactile&w=200&h=100&yaw=0&pitch=0&thumbfov=100&panoid=${p}`, 2500, { referrerPolicy: "no-referrer" })
+    .then(async (r) => { const si = r.status !== 400 && r.status !== 404 && (!r.ok || (await r.arrayBuffer()).byteLength > 1500); if (!si) { (S.sinCalle = S.sinCalle || {})["m:" + p] = 1; save(); } return si; }).catch(() => { VIVAS.delete(p); return true; }));
+  return VIVAS.get(p);
+}
+// De tres en tres, para no esperar: la primera de la lista que siga en pie
+async function primeraViva(l) {
+  for (let i = 0; i < Math.min(l.length, 12); i += 3) { const g = l.slice(i, i + 3), v = await Promise.all(g.map((r) => estaViva(r.p))), k = v.indexOf(true); if (k >= 0) return g[k]; }
+  return null;
+}
+
 /* ---- Sitios donde se ve una pista ---- */
 // Por la vía solo se busca lo que se ha comprobado que funciona: líneas, siempre; postes, guardarraíles y bolardos, solo los mirados a ojo.
 // Lo demás (carteles, casas, paisaje…) sale en los sitios exactos de la guía
@@ -111,7 +127,7 @@ async function sitioPista(tip) {
   const malos = S.sinCalle || {}, bueno = (r) => r && !malos[r.link] && enSuPais(tip.slug, r);
   const via = (await conPrisa(Promise.all(enlacesVia(tip).map((l) => sitiosVia(tip, l).catch(() => []))), 4500, [])).flat().filter(bueno), nuevos = via.filter((r) => !yaVisto(r));
   // El primer enlace es el de la foto de la guía: solo si no hay otra cosa
-  const [foto, ...otros] = tip.links, guia = async (l) => { if (!l || RES[l] === false) return null; const r = await resolveLink(l); return r ? { ...r, link: l } : null; };
+  const [foto, ...otros] = tip.links, guia = async (l) => { if (!l || RES[l] === false) return null; const r = await resolveLink(l); return r && (await estaViva(r.p)) ? { ...r, link: l } : null; };
   const ejemplos = (await conPrisa(Promise.all(shuffle([...otros]).slice(0, 4).map(guia)), 3500, [])).filter(bueno), frescos = ejemplos.filter((r) => !yaVisto(r));
   const elige = [...nuevos, ...frescos]; if (elige.length) return elige[Math.floor(Math.random() * elige.length)];
   const f = await conPrisa(guia(foto), 4000, null); if (f && !yaVisto(f)) return f;

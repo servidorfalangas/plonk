@@ -2,8 +2,8 @@
 /* Mecánicas: lo que no es de ningún país (qué cámara hizo la foto, qué coche, hacia dónde mira el sol…) y sirve en todos.
    Los datos salen de las pistas de la guía de Plonk It que se citan en cada ficha: de ellas vienen también las fotos y las calles. */
 
-// Google ha empezado a borrar su coche de las fotos y a rellenar el suelo (visto el 24-12-2026): ni la antena, ni la baca, ni el color se ven ya en la calle.
-// Esas pistas solo se pueden preguntar con la foto de la guía o del mapa, que son de antes
+// Google rellena con suelo el centro de su coche: en la calle solo asoman la antena, la baca o un borde de color, y hay que mirar hacia abajo.
+// Por eso estas pistas se practican aparte («Coche y cámara») y no caen en partidas ni en lo mezclado, donde nadie sabría qué buscar
 const DEL_COCHE = /\bantennas?\b|roof ?-?racks?|snorkel|side[- ](view )?mirrors?|\b(google|street view) (car|truck|vehicle)s?\b|\b(black|white|blue|red|gr[ae]y|silver|navy|striped|solid|unique|rare|visible) (\w+ ){0,3}(cars?|trucks?|pickups?|buggy|jeep)\b|car colou?rs?|truck bed|follow(ing)? cars?|police cars?|escort|\bno car\b|car meta/i;
 const NO_ES_COCHE = /trekker|\brifts?\b|smudge|glitch|\bblur\b.*camera|landscape|weather|season/i;
 // En los mapas manda el nombre: «Kalmykia» o «Bashkortostan May sample» son sitios de esa zona, aunque el texto hable del coche
@@ -14,29 +14,36 @@ function delCoche(tip) {
   const x = tip.text.filter((l) => !/^\W*note/i.test(l)).join(" "), uno = String(tip.text[0] || "");
   return DEL_COCHE.test(x) && !NO_ES_COCHE.test(uno) && !/(small|low|shit)-?cam/i.test(x);
 }
-// Lo que se puede preguntar en una calle de verdad
+// Lo que se ve sin que te digan dónde mirar
 const seVeEnCalle = (tip) => !delCoche(tip);
+// Con qué mirada se ve cada cosa del coche: la antena hay que acercarla; la baca está casi debajo; el coche que te sigue va detrás
+function haciaElCoche(tip, r) {
+  if (!r || r.c || !delCoche(tip) || Math.abs(r.t || 0) > 25) return r;
+  const x = tip.lm ? tip.lm.n + " " + (tip.lm.t || []).join(" ") : varianteDe(tip, r.link) || tip.text.join(" ");
+  if (/follow(ing)? cars?|police car|escort/i.test(tip.lm ? tip.lm.n : x)) return { ...r, h: ((r.h || 0) + 180) % 360, t: -5, z: 1.5 };
+  return { ...r, ...(/roof ?-?rack|\btape\b|\bbars?\b|tent/i.test(x) ? { t: -50, z: 0 } : /antenna/i.test(x) && !/(no|without( an?)?) (visible )?antenna/i.test(x) ? { t: -32, z: 2 } : { t: -36, z: .6 }) };
+}
 
 // lm: nombre de la pista en el mapa «Camera Generations»; guia: pistas de la guía con su foto y sus calles
 const MECANICAS = [
   { id: "gen", n: "Generaciones", d: "Google ha usado cuatro cámaras. Mira primero el cielo y luego la nitidez.", l: [
     { id: "g4", n: "Generación 4", que: "La más nítida y con los colores más vivos.", mira: ["Se leen carteles lejanos y las hojas de los árboles se distinguen.", "Verdes y azules fuertes.", "Cielo limpio, sin círculos raros."], donde: "Está por medio mundo. En Alemania es casi lo único que hay.", lm: "Generation 4", guia: ["south-africa/ulWW", "brazil/l5MR"] },
-    { id: "g3", n: "Generación 3", que: "Se ve bien, pero más apagada que la 4.", mira: ["Colores algo grises.", "Menos detalle al acercar.", "Cielo limpio: si hay un halo, es la 2."], donde: "La más repartida. Bolivia, Botsuana y Esuatini solo tienen esta.", lm: "Generation 3", guia: ["bolivia/jgzQ", "botswana/w9ul"] },
-    { id: "g2", n: "Generación 2", que: "Tiene un halo de colores raros en el cielo, justo encima.", mira: ["Mira arriba del todo: un círculo con colores deformados.", "Calidad floja, como una foto antigua.", "Un borrón redondo grande a tus pies."], donde: "Bastante en Canadá (campo y zonas remotas), Sudáfrica, Alaska y Hawái. La isla de Man, Jersey y Macao solo tienen esta. En el resto de EE. UU. es rara.", lm: "Generation 2", guia: ["canada/jkB6", "south-africa/bF5N", "macau/Rskk"] },
-    { id: "g1", n: "Generación 1", que: "La primera y la peor: borrosa de verdad.", mira: ["Todo desenfocado, sin nada legible.", "Es de 2007 y 2008."], donde: "Casi no queda. Algún trozo de EE. UU., Canadá y Nueva Zelanda.", lm: "Generation 1", guia: [] } ] },
+    { id: "g3", n: "Generación 3", que: "Se ve bien, pero más apagada que la 4.", mira: ["Es nítida, pero fría: cielo azul grisáceo y verdes sin brillo.", "Sin aro de colores arriba: si lo hay, es la 2.", "El suelo no ayuda: la 3 y la 4 se parecen ahí."], donde: "La más repartida. Bolivia, Botsuana y Esuatini solo tienen esta.", lm: "Generation 3", guia: ["bolivia/jgzQ", "botswana/w9ul"] },
+    { id: "g2", n: "Generación 2", que: "Tiene un halo de colores raros en el cielo, justo encima.", mira: ["Mira arriba del todo: arcos rosas, verdes o violetas, como un aro.", "Colores cargados y calidad floja.", "El suelo a tus pies sale estirado en rayas."], donde: "Bastante en Canadá (campo y zonas remotas), Sudáfrica, Alaska y Hawái. La isla de Man, Jersey y Macao solo tienen esta. En el resto de EE. UU. es rara.", lm: "Generation 2", guia: ["canada/jkB6", "south-africa/bF5N", "macau/Rskk"] },
+    { id: "g1", n: "Generación 1", que: "La primera y la peor: borrosa de verdad.", mira: ["Los árboles parecen pintados, sin detalle.", "Contraste muy duro, o todo gris y apagado."], donde: "Casi no queda. Algún trozo de EE. UU., Canadá y Nueva Zelanda.", lm: "Generation 1", guia: [] } ] },
   { id: "cam", n: "Cámaras distintas", d: "No son una generación más, pero delatan muchos países.", l: [
     { id: "small", n: "Smallcam", que: "Calidad de generación 4, pero la cámara va más baja.", mira: ["Los coches y las vallas te quedan más a tu altura.", "Un borrón redondo y grande debajo, con un piquito por delante."], donde: "Casi toda Europa occidental y del sur. En Sudamérica, solo Brasil, Perú, Uruguay y Argentina. En Albania, Montenegro, Macedonia del Norte y la India, toda la generación 4 es así.", guia: ["brazil/bnN1", "albania/i4Ky", "spain/ejSh"] },
     { id: "low", n: "Lowcam", que: "La cámara baja a propósito: el suelo ocupa más.", mira: ["La carretera parece más ancha.", "Todo se ve desde más abajo.", "Un borrón mucho más grande a tus pies."], donde: "Suiza y Liechtenstein, siempre. También Japón y la generación 4 de Sri Lanka, y Alemania pegada a Suiza.", lm: "Lowcam", guia: ["switzerland/srYV", "japan/T1C7", "sri-lanka/QMG3"] },
-    { id: "mala", n: "Cámara mala («shitcam»)", que: "Poca calidad y colores marrones o desteñidos, aunque la calle sea reciente.", mira: ["Se parece a la generación 2, pero sin halo en el cielo.", "Un borrón redondo muy ancho debajo."], donde: "La mayor parte de la India y las carreteras de Nepal. En África continental, solo Nigeria; en Oriente Medio, solo Líbano. También Camboya, Sri Lanka, Vietnam, Bangladés, Ecuador, Finlandia, España, Madeira y Santo Tomé.", lm: "Shitcam", guia: ["india/DXqu", "nigeria/6QNl", "nepal/djZd"] },
+    { id: "mala", n: "Cámara mala («shitcam»)", que: "Poca calidad y colores marrones o desteñidos, aunque la calle sea reciente.", mira: ["Se parece a la generación 2, pero sin halo en el cielo.", "El cielo tira a violeta y se quema hacia el sol."], donde: "La mayor parte de la India y las carreteras de Nepal. En África continental, solo Nigeria; en Oriente Medio, solo Líbano. También Camboya, Sri Lanka, Vietnam, Bangladés, Ecuador, Finlandia, España, Madeira y Santo Tomé.", lm: "Shitcam", guia: ["india/DXqu", "nigeria/6QNl", "nepal/djZd"] },
     { id: "pie", n: "Trekker", que: "La cámara va en la mochila de una persona, no en un coche.", mira: ["Estás en un sendero, una plaza o una playa, no en la calzada.", "A veces se ve la cabeza, el gorro o la sombra de quien la lleva."], donde: "Parques, islas y cascos antiguos de todas partes. Bielorrusia solo tiene uno, en el centro de Minsk, y Líbano está casi todo hecho así.", guia: ["belarus/Jq87", "lebanon/6bXU", "andorra/PGfc"] } ] },
-  { id: "coche", n: "El coche de Google", foto: 1, d: "Aquí todo son fotos: Google está borrando su coche de las calles, y casi nunca lo verás ya. Aprende lo básico, pero no te apoyes en ello.", l: [
+  { id: "coche", n: "El coche de Google", d: "Mira hacia abajo. Google tapa el centro del coche con suelo, así que solo asoman la antena, la baca o un borde de color.", l: [
     { id: "larga", n: "Antena larga", donde: "Australia, Islandia, Rusia e Israel. La de Gibraltar lleva la punta plateada.", guia: ["australia/jYdQ", "russia/zl6d", "iceland/bPcD", "gibraltar/4qh7"] },
     { id: "espiral", n: "Antena corta con espiral", donde: "Brasil, México, Ecuador y Colombia. Con coche negro, solo Colombia.", guia: ["brazil/y0J7", "ecuador/HsDH", "mexico/SUto", "colombia/rkhV"] },
     { id: "cinta", n: "Antena con un trocito de cinta", donde: "Chequia, Eslovaquia, Hungría y Bulgaria.", guia: ["czechia/IhlL", "slovakia/5j6v", "hungary/jEV4", "bulgaria/yVXY"] },
     { id: "sin", n: "Coche sin antena", donde: "Blanco: Bolivia, Chile, Botsuana, Lesoto y Esuatini. En la generación 3 de Turquía y Macedonia del Norte tampoco la lleva nunca.", guia: ["bolivia/jgzQ", "chile/cQZV", "botswana/w9ul", "turkey/eWbd"] },
     { id: "baca", n: "Baca a la vista", donde: "Ghana, con cinta negra en la esquina. Senegal, Curazao, Guatemala, Reunión, las Feroe y los Emiratos.", guia: ["ghana/3ug2", "senegal/8e0Q", "guatemala/gZYw", "curacao/Nchv"] },
     { id: "snorkel", n: "Snorkel", donde: "El tubo que sobresale por delante: Kenia y Mongolia, y algún coche raro de Australia.", guia: ["kenya/pP7Q", "mongolia/qUOB"] },
-    { id: "escolta", n: "Te sigue otro coche", donde: "La policía en Nigeria y un coche de escolta en Túnez. Este va aparte del de Google, así que puede que aún lo veas.", guia: ["nigeria/yfEi", "tunisia/LVo2"] } ] },
+    { id: "escolta", n: "Te sigue otro coche", donde: "La policía en Nigeria y un coche de escolta en Túnez. Gira la cámara hacia atrás.", guia: ["nigeria/yfEi", "tunisia/LVo2"] } ] },
   { id: "fallos", n: "Fallos de la foto", d: "Errores de la cámara que solo salen en unos pocos sitios.", l: [
     { id: "rift", n: "Cielo cortado («rifts»)", que: "Líneas donde las fotos no casan bien, sobre todo en el cielo.", mira: ["Mira arriba: nubes partidas o franjas de otro tono."], donde: "Montenegro, Albania, Senegal y los Emiratos.", guia: ["montenegro/gh0p", "albania/iM5P", "senegal/8e0Q", "united-arab-emirates/28Pr"] },
     { id: "mancha", n: "Mancha en la lente", que: "Una zona borrosa que no se mueve aunque avances.", mira: ["Compara el mismo punto de la imagen en dos calles seguidas."], donde: "En Amapá (Brasil), delante a la derecha. En la Ruta 4 de Bolivia, cuadrada y delante a la izquierda.", guia: ["brazil/6VbT", "bolivia/DNvg"] } ] },
@@ -66,7 +73,7 @@ function renderMecanicas(salta) {
       <h3>${x.n}</h3>${x.que ? `<p>${x.que}</p>` : ""}
       ${x.mira ? `<ul>${x.mira.map((q) => `<li>${q}</li>`).join("")}</ul>` : ""}
       <p class="donde"><b>Dónde:</b> ${x.donde}</p>
-      ${!g.foto && (x.lm || x.guia.length) ? `<button class="btn dos small" data-ver="${x.id}">Ver una calle así</button><div class="msv"></div>` : ""}</article>`).join("")}</div></section>`).join("")}
+      ${x.lm || x.guia.length ? `<button class="btn dos small" data-ver="${x.id}">Ver una calle así</button><div class="msv"></div>` : ""}</article>`).join("")}</div></section>`).join("")}
     <p class="small muted" style="margin-top:36px">Datos y fotos de las guías de Plonk It (CC BY-NC-SA 4.0).</p>`;
   $("#b").onclick = goBack; $("#mquiz").onclick = quizCamaras;
   app.querySelectorAll(".saltos [data-s]").forEach((b) => (b.onclick = () => $("#s-" + b.dataset.s).scrollIntoView({ behavior: "smooth" })));
@@ -83,10 +90,12 @@ function renderMecanicas(salta) {
 async function callesMec(x) {
   const out = [];
   if (LM && x.lm) for (const c of COUNTRIES) { await cargaMetas(c.slug); for (const t of LMT[c.slug] || []) if (t.lm.n === x.lm && /camera generations/i.test(LM.autores?.[t.lm.a]?.[0] || "")) out.push(...(await sitiosLM(t)).map((r) => ({ ...r, slug: c.slug, m: x.id }))); }
-  for (const t of await tipsMec(x)) if (!delCoche(t)) for (const l of t.links.slice(0, 2)) out.push({ link: l, guia: 1, slug: t.slug, m: x.id });
+  for (const t of await tipsMec(x)) { const v = t.links.filter((l) => !CASA[x.id] || !varianteDe(t, l) || CASA[x.id].test(varianteDe(t, l))); for (const l of v.slice(0, 2)) out.push({ link: l, guia: 1, slug: t.slug, m: x.id, coche: delCoche(t) ? t.key : 0 }); }
   return out;
 }
-const calleMec = async (r) => (r.guia ? resolveLink(r.link).then((q) => (q ? { ...q, link: r.link, slug: r.slug } : null)) : r);
+// Una pista con varios coches enlaza a todos: aquí solo valen los de lo que se está contando
+const CASA = { espiral: /stubby|antenna/i, sin: /no antenna|without/i, larga: /long|antenna/i };
+async function calleMec(r) { let q = r; if (r.guia) { q = await resolveLink(r.link); if (!q) return null; q = { ...q, link: r.link, slug: r.slug }; } if (!(await estaViva(q.p))) return null; return r.coche ? haciaElCoche(findTip(r.coche), q) : q; }
 const CALLES_MEC = {};
 async function verMec(x, b) {
   const caja = b.nextElementSibling; b.disabled = true; b.textContent = "Buscando…";
