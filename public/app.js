@@ -1358,8 +1358,7 @@ async function nextItem() {
     const sitio = await sitioZona(tip, m, spots);
     if (session !== s) return;
     if (!sitio) { if (session.counted) session.shown--; return luego(); }
-    empiezaP(); if (enLista() && tip.cats.includes("telefonos") && preguntaZonaLista(item, tip, m, spots, sitio)) return;
-    return preguntaZona(item, tip, m, spots, hintHTML(item, tip, sitio.r), sitio);
+    empiezaP(); return preguntaZona(item, tip, m, spots, hintHTML(item, tip, sitio.r), sitio);
   }
   let loc = null;
   if (navigator.onLine && !item.foto) {
@@ -1558,7 +1557,7 @@ function answer(item, tip, isLoc, chosen, where) {
   // Hoja inferior: veredicto + Siguiente siempre a mano, explicación desplazable debajo
   const closed = false; // la pista sale siempre, sin tener que pedirla
   const era = `${flag(tip.slug)} ${esc(countryName(tip.slug))}`;
-  $("#back").innerHTML = `<div class="sheet ${correct ? "good" : "bad"} ${closed ? "collapsed" : ""} ${where && !where.lista ? "where" : ""}">
+  $("#back").innerHTML = `<div class="sheet ${correct ? "good" : "bad"} ${closed ? "collapsed" : ""} ${where ? "where" : ""}">
       <div class="grab"></div>
       <div class="sheet-head">
         <div class="verdict ${correct ? "good" : "bad"}">${where ? `${where.title}<br><span class="small muted">${where.sub}</span>`
@@ -1569,7 +1568,7 @@ function answer(item, tip, isLoc, chosen, where) {
       </div>
       <button class="whybtn" id="why">${closed ? "Ver por qué ▾" : "Ocultar explicación ▴"}</button>
       <div class="sheet-body">
-        ${where && !where.lista ? "" : mapitaHTML(isLoc, tip.slug)}
+        ${where ? "" : mapitaHTML(isLoc, tip.slug)}
         ${calleHTML(tip.key, isLoc)}
         ${correct || !chosen || item.dif ? "" : `<button class="btn ghost small cmpbtn" data-cmp="${tip.slug}>${esc(chosen)}>${esc(tip.cats[0] || "")}">${ic("dif")} ${esc(countryName(tip.slug))} o ${esc(countryName(chosen))}: ver las diferencias</button>`}
         ${where?.contraste || ""}${varianteHTML(tip, isLoc)}${isLoc && delCoche(tip) ? `<p class="small muted">Google tapa con suelo el centro de su coche: en la calle solo asoman la antena y los bordes. En la foto se ve mejor.</p>` : ""}
@@ -1579,7 +1578,7 @@ function answer(item, tip, isLoc, chosen, where) {
         ${malHTML()}<button class="linkbtn muted" id="hide">No volver a mostrar esta tarjeta</button>
       </div>
     </div>`;
-  ataMal(tip, isLoc); if (!where || where.lista) ponMapita(isLoc, tip.slug);
+  ataMal(tip, isLoc); if (!where) ponMapita(isLoc, tip.slug);
   $("#hide").onclick = () => {
     if (!confirm("¿Ocultar esta tarjeta? Puedes recuperarla en Ajustes.")) return;
     S.hidden[tip.key] = 1; save(); apunta("o", tip.key);

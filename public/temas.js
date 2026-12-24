@@ -276,7 +276,7 @@ async function empezarTema(slug, tema, modo = tema.modos[0]) {
     session = { mode: "tema", queue: [], retryQueue: [], done: 0 };
     document.body.classList.add("in-session");
     if (!nav.s) hist("pushState", { s: 1, tab: currentTab, d: nav.d + 1, prev: nav.tab, pp: nav.prev, arg: nav.arg });
-    const t = { slug, tema, modo, todos: todo.length, items: todo, z, pr, regs: regiones(z), cola: shuffle(cola), total: cola.length, bien: 0, hechas: 0, sabe, fallos: [] };
+    const t = { slug, tema, modo, todos: todo.length, z, pr, regs: regiones(z), cola: shuffle(cola), total: cola.length, bien: 0, hechas: 0, sabe, fallos: [] };
     starting = false; preguntaTema(t);
   } finally { starting = false; }
 }
@@ -308,53 +308,14 @@ function pintaFamilia(m, t, x, mala = []) {
 const dichoTema = (t, x, ok, i, nombres, lista, tel, primos) => `<p class="grande"><b>${esc(x.pone)}</b>${t.pr ? `${t.pr.r ? " está en verde." : t.pr.estilo === "escrito" && x.nota ? x.nota === lista ? ` es ${esc(lista)}.` : ` es ${esc(x.nota)}, en ${esc(lista)}.` : t.pr.id === "finales" ? ` es de ${esc(lista)}${x.parte ? `: ahí están ${x.parte} de cada 100` : ""}.` : t.pr.id === "delante" ? `: ${esc(lista)}.` : lista === x.pone ? " está en verde." : ` es de ${esc(lista)}.`}${!ok && i >= 0 && t.regs[i].nombre ? ` Has marcado ${esc(t.regs[i].nombre)}.` : ""}</p>${x.nota && t.pr.estilo !== "escrito" ? `<p class="small muted">${esc(t.pr.id === "finales" ? "Como " + x.nota : x.nota)}</p>` : ""}<p hidden>` : " "}${t.pr ? "" : x.html ? "es lo que has visto." : tel ? `es de ${esc(x.sitio && !nombres.includes(x.sitio) ? x.sitio + ", en " + lista : lista)}.` : "está en verde."}${!t.pr && !ok && i >= 0 && t.regs[i].nombre ? ` Has marcado ${esc(t.regs[i].nombre)}.` : ""}</p>
         ${primos.length ? `<p class="small muted">${primos.length > 1 ? `<i class="muestra"></i>` : ""}Los que empiezan por ${esc(CODIGOS[paisMapa(t.slug)].t + x.k[0])}: ${esc(primos.slice(0, 7).join(", "))}${primos.length > 7 ? "…" : ""}</p>` : ""}`;
 
-/* ---- Contestar con una lista: en el móvil es más cómodo que buscar la zona en el mapa. El mapa sale después, con la zona pintada ---- */
-const enLista = () => S.settings.enLista ?? matchMedia("(pointer: coarse)").matches;
-const zonasTexto = (l, n = 3) => l.slice(0, n).join(", ") + (l.length > n ? "…" : "");
-const nombresTema = (t, x) => [...new Set(x.r.map((r) => t.regs[r]?.nombre).filter(Boolean))];
-// La buena, dos de cerca y una de lejos. Si el nombre de la zona ya está en la pregunta, no hay lista que valga: al mapa
-function opcionesTema(t, x) {
-  const suyos = nombresTema(t, x), bien = zonasTexto(suyos); if (!bien || t.pr?.r || suyos.includes(x.pone) || !t.items) return null;
-  const vistos = new Set([bien]), c = centro(t.regs[x.r[0]].aros), otras = [];
-  for (const y of shuffle([...t.items])) { if (!y.r.length || y.r.some((r) => x.r.includes(r))) continue; const l = zonasTexto(nombresTema(t, y)); if (l && !vistos.has(l)) { vistos.add(l); otras.push({ l, y, km: kmBetween(c, centro(t.regs[y.r[0]].aros)) }); } }
-  if (otras.length < 2) return null; otras.sort((a, b) => a.km - b.km);
-  const cerca = shuffle(otras.slice(0, 5)).slice(0, 2), lejos = shuffle(otras.filter((o) => !cerca.includes(o))).slice(0, 1); return shuffle([{ l: bien, y: x, si: true }, ...cerca, ...lejos]);
-}
-const cambiaModo = (lista, sigue) => { S.settings.enLista = lista; save(); sigue(); };
-function preguntaEnLista(t, x, opts) {
-  const s = session, tel = t.tema.id === "codigos"; cierraFinal(); document.body.classList.remove("answered", "explica"); document.body.classList.add("fija");
-  app.innerHTML = `<div class="cardscreen enlista"><div class="topbar"><button class="x" id="quit" aria-label="Salir">✕</button><div class="progress"><i style="width:${(t.hechas / t.total) * 100}%"></i></div><span class="small muted">${t.repaso ? "Repaso" : `${t.hechas + 1}/${t.total}`}</span></div>
-    <div class="kind">¿De dónde es?<button class="linkbtn" id="almapa">Marcarlo en el mapa</button></div>
-    <div class="media calle">${letreroTema(t, x)}</div><div class="opts una">${opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="n">${esc(o.l)}</span></button>`).join("")}</div></div><div id="back"></div>`;
-  $("#quit").onclick = () => salTema(); $("#almapa").onclick = () => { t.cola.unshift(x); cambiaModo(false, () => preguntaTema(t)); };
-  document.fonts?.ready.then(() => session === s && ajustaLetrero(app)); ajustaLetrero(app);
-  app.querySelectorAll(".opt").forEach((b) => (b.onclick = () => {
-    const o = opts[+b.dataset.i], ok = !!o.si, i = ok ? x.r[0] : o.y.r[0], nombres = nombresTema(t, x), lista = nombres.slice(0, 5).join(", ") + (nombres.length > 5 ? "…" : "");
-    app.querySelectorAll(".opt").forEach((z, k) => { z.disabled = true; if (opts[k].si) z.classList.add("good"); else if (z === b) z.classList.add("bad"); });
-    if (!t.repaso) { t.hechas++; if (ok) t.bien++; else t.fallos.push(x); t.sabe[x.k] = ok ? Math.min(6, (t.sabe[x.k] ?? 0) + 1) : 0; save(); } else if (!ok) t.cola.push(x);
-    session.done++; suena(ok ? "bien" : "mal");
-    $("#back").innerHTML = `<div class="sheet ${ok ? "good" : "bad"}"><div class="grab"></div><div class="sheet-head"><div class="verdict ${ok ? "good" : "bad"}">${ok ? "✓ ¡Bien!" : "✗ No es de ahí"}</div><button class="btn" id="next">Siguiente</button></div>
-      <div class="sheet-body tema">${mapitaHTML(null, t.slug, zonasTexto(nombres, 2))}${dichoTema(t, x, ok, i, nombres, lista, tel, primosDe(t, x))}</div></div>`;
-    document.body.classList.add("answered", "explica");
-    const pinta = (m, r, slug, grande) => {
-      preparaMapa(m, t); const zona = (r, c, f) => L.polygon(t.regs[r].aros, { interactive: false, color: c, weight: 2, fillColor: c, fillOpacity: f }).addTo(m);
-      const mala = ok ? [] : o.y.r, fam = pintaFamilia(m, t, x, mala); x.r.forEach((r) => zona(r, "#1fae78", .5)); mala.forEach((r) => zona(r, "#ff4d5e", .32));
-      if (!fam.length && x.r.length <= 3) x.r.forEach((r) => nombreEn(m, t.regs[r], "verde")); if (!ok && !mala.some((r) => fam.includes(r)) && mala.length <= 3) mala.slice(0, 1).forEach((r) => nombreEn(m, t.regs[r], "roja"));
-      if (fam.length) m.fitBounds(L.latLngBounds([...x.r, ...mala, ...fam].flatMap((r) => t.regs[r].aros.flat())), { padding: [22, 22], animate: false, maxZoom: 8 }); else encuadra(m, t.slug, false, enTema(t));
-    };
-    ponMapita(null, t.slug, pinta); $("#next").onclick = () => { if (session === s) preguntaTema(t); };
-  }));
-}
 function preguntaTema(t) {
   const x = t.cola.shift();
   if (!x) return finTema(t);
-  const enL = enLista() && opcionesTema(t, x); if (enL) return preguntaEnLista(t, x, enL);
-  document.body.classList.remove("fija", "answered", "explica");
   const tel = t.tema.id === "codigos", s = session;
   pantallaMapa({
-    media: letreroTema(t, x), slug: t.slug, boton: "Es aquí", alSalir: () => salTema(),
+    media: letreroTema(t, x), slug: t.slug, boton: "Es aquí", directo: (p, m) => { const [ok, i] = acierta(m, t, p, x.r); return ok || i >= 0; }, alSalir: () => salTema(),
     hud: `<div class="dato ancho"><span>${t.repaso ? "Las que has fallado" : `${t.hechas + 1} de ${t.total}`}</span><div class="progress"><i style="width:${(t.hechas / t.total) * 100}%"></i></div></div>`,
-    pregunta: "", listo: (caja) => { caja.classList.add("detema"); if (opcionesTema(t, x)) { const b = document.createElement("button"); b.className = "chip alista"; b.textContent = "Elegir de una lista"; b.onclick = () => { t.cola.unshift(x); cambiaModo(true, () => preguntaTema(t)); }; caja.appendChild(b); } $("#aqui").textContent = "Toca en el mapa de dónde es"; document.fonts?.ready.then(() => ajustaLetrero(caja)); requestAnimationFrame(() => { ajustaLetrero(caja); $("#abre") && $("#abre").click(); }); },
+    pregunta: "", listo: (caja) => { caja.classList.add("detema"); $("#aqui").textContent = "Toca la zona de la que es"; document.fonts?.ready.then(() => ajustaLetrero(caja)); requestAnimationFrame(() => { ajustaLetrero(caja); $("#abre") && $("#abre").click(); }); },
     conMapa: (m, caja) => { preparaMapa(m, t); ponVistas(caja, m, t.slug); }, aros: enTema(t),
     alMarcar: (p, caja, m) => {
       const [ok, i] = acierta(m, t, p, x.r), nombres = x.r.map((r) => t.regs[r].nombre).filter(Boolean);
@@ -368,7 +329,6 @@ function preguntaTema(t) {
       const lista = nombres.slice(0, 5).join(", ") + (nombres.length > 5 ? "…" : "");
       // Los que empiezan igual, para que se quede la regla y no el número suelto
       const primos = primosDe(t, x);
-      app.querySelector(".alista")?.remove();
       $("#back").innerHTML = `<div class="panelj"><div class="verdict ${ok ? "good" : "bad"}">${ok ? "✓ ¡Bien!" : "✗ No era ahí"}</div>
         ${dichoTema(t, x, ok, i, nombres, lista, tel, primos)}
         <button class="btn" id="next">Siguiente</button></div>`;
@@ -470,7 +430,7 @@ function preguntaCalle(t) {
   const lugar = { a: x[0], o: x[1], h: Math.floor(Math.random() * 360), c: 1, link: x[0] + "," + x[1], k: codigo(t.slug) }; estrena(lugar);
   const s = session, id = t.tema.id.replace(/^st:/, "");
   pantallaMapa({
-    media: svHTML(lugar), slug: t.slug, alSalir: () => salTema(),
+    media: svHTML(lugar), slug: t.slug, directo: (p, m) => { const [ok, q] = acierta(m, t, p, mismaZona(t, i, x[3])); return ok || q >= 0; }, alSalir: () => salTema(),
     hud: `<div class="dato"><span>Sitio</span><b>${t.hechas + 1}/${EN_CALLE}</b></div><div class="dato ancho"><span>Busca</span><b>${esc(t.pr?.busca || BUSCA[id] || t.tema.nombre.toLowerCase())}</b></div>`,
     listo: (caja, hecho) => {
       botonNegro(caja, lugar, () => { if (hecho() || session !== s) return false; setTimeout(() => preguntaCalle(t), 0); });

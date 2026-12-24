@@ -110,22 +110,3 @@ function mapaGrande(r, slug, pinta = pintaSitio) {
   const fuera = new MutationObserver(() => { if (!box.isConnected) { fuera.disconnect(); try { m.remove(); } catch {} } }); fuera.observe(document.body, { childList: true });
   box.querySelector("#vuelve").onclick = () => box.remove();
 }
-
-/* ---- Un prefijo en la calle, con lista ---- */
-function preguntaZonaLista(item, tip, m, spots, sitio) {
-  const reg = regionAt(m, ...toMap(m, sitio.lat, sitio.lng)), nombre = (i) => m.r[i]?.[0]; if (reg < 0 || !nombre(reg)) return false;
-  const suyas = new Set([reg, ...zonasDe(tip, m, spots).top]), regs = regiones(m), c = centro(regs[reg].aros);
-  const otras = m.r.map((_, i) => i).filter((i) => !suyas.has(i) && nombre(i) && nombre(i) !== nombre(reg)).map((i) => [i, kmBetween(c, centro(regs[i].aros))]).sort((a, b) => a[1] - b[1]).map(([i]) => i); if (otras.length < 2) return false;
-  const cerca = shuffle(otras.slice(0, 5)).slice(0, 2), opts = shuffle([reg, ...cerca, ...shuffle(otras.filter((i) => !cerca.includes(i))).slice(0, 1)]);
-  cierraFinal(); lastLink[tip.key] = sitio.link; estrena(sitio.r);
-  app.innerHTML = `<div class="cardscreen">${topbar()}<div class="kind">¿De qué zona es el teléfono?<button class="linkbtn" id="almapa">Marcarlo en el mapa</button></div>
-    <div class="media">${svHTML(sitio.r)}</div><div class="opts">${opts.map((i) => `<button class="opt" data-i="${i}"><span class="n">${esc(nombre(i))}</span></button>`).join("")}</div></div><div id="back"></div>`;
-  document.body.classList.add("fija"); bindQuit(); let hecho = false; const s = session; botonNegro(app.querySelector(".media"), sitio.r, () => (hecho || !session ? false : otroSitio(item)));
-  $("#almapa").onclick = () => cambiaModo(false, () => { document.body.classList.remove("fija"); preguntaZona(item, tip, m, spots, "", sitio); });
-  app.querySelectorAll(".opt").forEach((b) => (b.onclick = () => {
-    if (hecho || session !== s) return; hecho = true; const i = +b.dataset.i, ok = i === reg;
-    answer(item, tip, sitio.r, null, { lista: true, correct: ok, title: ok ? "✓ ¡Bien!" : "✗ No es de ahí", sub: `Es de ${esc(nombre(reg))}` });
-    app.querySelectorAll(".opt").forEach((o) => { if (+o.dataset.i === reg) o.classList.add("good"); else if (o === b) o.classList.add("bad"); });
-  }));
-  return true;
-}

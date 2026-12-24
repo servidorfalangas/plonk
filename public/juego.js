@@ -244,7 +244,7 @@ const totalJuego = () => juego.rondas.reduce((a, r) => a + (r.pts || 0), 0);
 
 // La calle a pantalla completa y el mapa en una esquina, que se abre al tocarlo. La usan las partidas y la práctica.
 // alMarcar(sitio | null, caja, chincheta) recibe [lat, lng], o null si se acaba el tiempo
-function pantallaMapa({ media, hud, pregunta = "", slug, boton = "Es aquí", tiempo = 0, alMarcar, alSalir, listo, conMapa, aros }) {
+function pantallaMapa({ media, hud, pregunta = "", slug, boton = "Es aquí", tiempo = 0, directo, alMarcar, alSalir, listo, conMapa, aros }) {
   cierraFinal();
   app.innerHTML = `<div class="juego"><div class="calle media">${media}</div>
     <div class="hud"><button class="x" id="quit" aria-label="Salir">✕</button>${hud}${tiempo ? `<div class="dato" id="reloj"><span>Tiempo</span><b>${tiempo}</b></div>` : ""}</div>
@@ -257,7 +257,7 @@ function pantallaMapa({ media, hud, pregunta = "", slug, boton = "Es aquí", tie
   document.body.classList.add("jugando");
   const caja = app.querySelector(".juego"), aqui = $("#aqui"), m = (mapaJ = creaMapa(app.querySelector(".lienzo"), slug));
   encuadra(m, slug, false, aros); if (conMapa) conMapa(m, app.querySelector(".mapa"));
-  let pin = null, hecho = false, visto = false, sale = 0;
+  let pin = null, hecho = false, visto = false, sale = 0, toque = 0;
   const abre = (si) => { if (hecho) return; caja.classList.toggle("abierto", si); requestAnimationFrame(() => { if (mapaJ !== m) return; m.invalidateSize(); if (si && !visto) { visto = true; encuadra(m, slug, false, aros); setTimeout(() => { if (mapaJ === m && !pin && !hecho) { m.invalidateSize(); encuadra(m, slug, false, aros); } }, 210); } }); };
   $("#abre").onclick = () => { if (!aqui.dataset.espera) abre(true); };
   $("#cierra").onclick = caja.querySelector(".fuera").onclick = () => abre(false);
@@ -277,8 +277,11 @@ function pantallaMapa({ media, hud, pregunta = "", slug, boton = "Es aquí", tie
   m.on("click", (e) => {
     if (hecho || !caja.classList.contains("abierto")) return;
     if (pin) pin.setLatLng(e.latlng); else pin = L.marker(e.latlng, { icon: chincheta("mio"), draggable: true }).addTo(m);
+    // Donde solo importa la zona, tocarla ya es contestar. Se espera un pelín por si es un doble toque para acercar
+    clearTimeout(toque); toque = 0; if (directo) { aqui.disabled = true; if (directo([e.latlng.lat, e.latlng.lng], m)) toque = setTimeout(() => { toque = 0; fin(); }, 260); else { pin.remove(); pin = null; } return; }
     aqui.disabled = false; aqui.textContent = boton; suena("pin");
   });
+  m.on("dblclick zoomstart movestart", () => { if (!toque) return; clearTimeout(toque); toque = 0; pin?.remove(); pin = null; });
   const fin = () => {
     if (hecho || mapaJ !== m || (!pin && !tiempo)) return;
     hecho = true; clearInterval(relojJ);
@@ -504,6 +507,7 @@ function preguntaZona(item, tip, zona, spots, hint, sitio) {
   sitio.r = haciaElCoche(tip, sitio.r); lastLink[tip.key] = sitio.link; estrena(sitio.r);
   const regs = regiones(zona), escala = kmBetween(fromMap(zona, 0, 0), fromMap(zona, zona.w, zona.h));
   const m = pantallaMapa({
+    directo: tip.cats.includes("telefonos") ? (p) => regionAt(zona, ...toMap(zona, ...p)) >= 0 : null,
     media: svHTML(sitio.r), slug: tip.slug, hud: hudSesion(), alSalir: quitSession, listo: vigilaMedia(item, tip, sitio.r),
     pregunta: `¿En qué parte de ${esc(countryName(tip.slug))} estás?${hint}`,
     alMarcar: (p, caja, m) => {
