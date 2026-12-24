@@ -34,7 +34,10 @@ Solo se pregunta algo que no se sepa de antemano:
 - `public/mapas/` se hace con `dev/mapas.mjs` (geoBoundaries, CC BY 4.0).
 
 ## Aspecto (v15)
-Inspirado en Plonk It (Poppins, verde azulado, gris piedra, fotos sin marco) sin copiar su logotipo ni sus dibujos. Letra: Poppins (OFL). Banderas: flag-icons (MIT). `mapas/mundo.json` se hace con `dev/mundo.mjs` (Natural Earth). A partir de 900 px de ancho, el menú va arriba y las guías a dos columnas.
+Colores de carretera: gris asfalto, blanco de pintura y un solo amarillo para la acción principal; el resto del color lo ponen las fotos. Letra: Overpass (OFL). Banderas: flag-icons (MIT). `mapas/mundo.json` se hace con `dev/mundo.mjs` (Natural Earth). A partir de 900 px de ancho, el menú va arriba y las guías a dos columnas.
+
+## Puntos y niveles (v37)
+Puntos: `5000 · e^(−10 · km / 14916,862)`, la fórmula de GeoGuessr (en un país, con la diagonal de ese país). Niveles (`dificultad` en `metas.js`): 1, lo más común de cada tipo en cada país; 2, lo menos común; 3, lo raro o de una región. Van por separado salvo que se marque «Incluir los anteriores».
 
 ## De dónde salen los sitios (v35)
 Si se pregunta por una pista, el sitio es uno donde **se ve**; si no, vale cualquiera. Todo en `public/sitios.js` y `public/vias.js`.
