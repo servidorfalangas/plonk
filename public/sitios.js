@@ -104,6 +104,7 @@ const ordenVisto = (r) => { let n = 0; const k = claveSitio(r.a, r.o); for (cons
 // El sitio de una pregunta: siempre uno donde se ve la pista. Antes los que no han salido nunca; si no quedan, el que hace más que no sale
 async function sitioPista(tip) {
   if (tip.lm) return sitioLM(tip);
+  const otra = parejaLM(tip); if (otra && quedanLM(otra)) { const r = await sitioLM(otra); if (r && !yaVisto(r)) return r; }
   const malos = S.sinCalle || {}, bueno = (r) => r && !malos[r.link];
   const via = (await conPrisa(Promise.all(enlacesVia(tip).map((l) => sitiosVia(tip, l).catch(() => []))), 4500, [])).flat().filter(bueno), nuevos = via.filter((r) => !yaVisto(r));
   // El primer enlace es el de la foto de la guía: solo si no hay otra cosa
@@ -114,14 +115,14 @@ async function sitioPista(tip) {
   return [...via, ...ejemplos, f].filter(Boolean).sort((x, y) => ordenVisto(x) - ordenVisto(y))[0] || null;
 }
 // ¿Le queda algún sitio por estrenar? Sin preguntar a nadie: solo con lo que ya se sabe
-const porEstrenar = (tip) => (tip.lm ? quedanLM(tip) : false) || !!viaDe(tip) || !tip.lm && tip.links.some((l) => RES[l] !== false && !(RES[l] && yaVisto(RES[l])));
+const porEstrenar = (tip) => (tip.lm ? quedanLM(tip) : !!parejaLM(tip) && quedanLM(parejaLM(tip))) || !!viaDe(tip) || !tip.lm && tip.links.some((l) => RES[l] !== false && !(RES[l] && yaVisto(RES[l])));
 // Primero las pistas con sitios sin estrenar, en el orden en que venían
 const antesNuevas = (l) => { const si = l.filter(porEstrenar); return [...si, ...l.filter((t) => !si.includes(t))]; };
 
 // El sitio de una pregunta de país
 async function sitioPara(tip, cat) {
   // «Ubicación aleatoria» no promete ninguna pista: un pueblo o ciudad cualquiera
-  if (cat === "ubicacion" && hayCalle(tip.slug) && !(tip.lm && Math.random() < .6)) { const r = await sitioNuevo(tip.slug); if (r) return r; }
+  if (cat === "ubicacion" && !tip.lm && hayCalle(tip.slug)) { const r = await sitioNuevo(tip.slug); if (r) return r; }
   return sitioPista(tip);
 }
 // El de una pregunta de mapa: la zona de la pista es donde está el sitio

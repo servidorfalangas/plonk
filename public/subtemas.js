@@ -5,7 +5,7 @@ const SUBTEMAS = [
   // Estos tres solo salen de tus mapas, que ya dicen de qué van
   ["ciudades", "ciudades", "Ciudades", /(?!)/],
   ["rutas", "rutas", "Carreteras concretas", /(?!)/],
-  ["nombres", "carteles", "Nombres en los carteles", /(?!)/],
+  ["nombres", "carteles", "Ciudades y provincias, por su nombre", /(?!)/],
   ["codigos-zona", "telefono", "Teléfonos en los carteles", /area codes?|phone numbers?|dial(l)?ing codes?|telephone/i],
   ["triciclos", "coche", "Triciclos, taxis y motos", /tuk.?tuks?|rickshaws?|\btrikes?\b|tricycles?|jeepneys?|moto.?taxis?|\btaxis?\b|songthaews?|becaks?|\bbentors?\b|matatus?|\bbajajs?\b/i],
   ["placas", "postes", "Placas y números de los postes", /pole plates?|(top ?most|above the) pole plate|plates? (on|attached|nailed|can be found on)[^.]{0,40}poles?|pole (ids?|codes?|numbers?|markings?|tags?)|(markings?|numbers?|codes?|tags?|labels?|plaques?) (on|painted on|attached to)[^.]{0,30}poles?|pole paint|plate with numbers|paint(ed)? id/i],

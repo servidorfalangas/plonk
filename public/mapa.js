@@ -57,7 +57,7 @@ const CREDITO_OSM = '© <a href="https://www.openstreetmap.org/copyright" target
 function capaMapa(m) {
   if (window.maplibregl && L.maplibreGL) try {
     const g = L.maplibreGL({ style: estiloMapa(), attributionControl: false, fadeDuration: 0, interactive: false, padding: .1 }).addTo(m);
-    m.attributionControl.addAttribution(CREDITO_OSM + ' · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>'); return g;
+    m.attributionControl.addAttribution(CREDITO_OSM + ' · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · © OpenMapTiles'); return g;
   } catch {}
   return L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: CREDITO_OSM }).addTo(m);
 }

@@ -72,18 +72,28 @@ async function temasDe(slug) {
     const l = todas.filter((t) => subDe(t) === id), lam = laminasDe(slug, id), rec = recortes(slug, id);
     if (l.length < 2 && !lam.length && !rec.length) { sueltas.push(...l); continue; }
     if (id === "codigos-zona" && (cod[k] || suyos) && l.length < 2) { sueltas.push(...l); continue; }
-    const modos = [rec.length && "piezas", l.length >= 2 && "pistas", (lam.length || rec.length) && calle && "calle"].filter(Boolean);
+    const deLM = l.filter((t) => t.lm).length;
+    // Con sitios elegidos a mano, a practicar en todos ellos. Soltarte en una calle cualquiera, solo si no hay otra cosa
+    const modos = [l.length >= 2 && "sitios", rec.length && "piezas", l.length >= 2 && "pistas", !deLM && (lam.length || rec.length) && calle && "calle"].filter(Boolean);
     if (!modos.length) { sueltas.push(...l); continue; }
     const piezas = rec.reduce((a, [, x]) => a + x.r.length, 0), sitios = l.reduce((a, t) => a + (t.lm ? t.lm.k : t.links.length), 0);
-    temas.push({ id: "st:" + id, icon, nombre, modos, peso: l.length + lam.length * 3 + piezas, desc: [piezas && `${piezas} para distinguir`, l.length && `${l.length} ${l.length === 1 ? "pista" : "pistas"}, ${miles(sitios)} ${sitios === 1 ? "sitio" : "sitios"}`, !piezas && lam.length && `${lam.length} ${lam.length === 1 ? "mapa" : "mapas"}`].filter(Boolean).join(" · ") });
+    temas.push({ id: "st:" + id, icon, nombre, modos, foto: (l.find((t) => t.lm && t.img && /Major Bajor|Identify/.test(LM?.autores?.[t.lm.a]?.[0] || "")) || l.find((t) => t.img) || lam[0] || {}).img || null, peso: l.length + lam.length * 3 + piezas, desc: [piezas && `${piezas} para distinguir`, l.length && `${l.length} ${l.length === 1 ? "pista" : "pistas"}, ${miles(sitios)} ${sitios === 1 ? "sitio" : "sitios"}`, !piezas && lam.length && `${lam.length} ${lam.length === 1 ? "mapa" : "mapas"}`].filter(Boolean).join(" · ") });
   }
+  // Los prefijos de siempre se practican en los sitios donde se ve un teléfono, y no van dos veces
+  const tel = temas.findIndex((t) => t.id === "st:codigos-zona"), cods = out.find((t) => t.id === "codigos" || t.id === "p:codigos2");
+  if (cods && tel >= 0 && temas[tel].modos[0] === "sitios") { const t = temas.splice(tel, 1)[0]; cods.modos = ["sitios", ...cods.modos.filter((x) => x !== "calle")]; cods.foto = t.foto; cods.desc += ` · ${t.desc}`; }
   out.push(...temas.sort((a, b) => b.peso - a.peso));
   sueltas.push(...todas.filter((t) => !subDe(t)));
   VARIOS[slug] = new Set(sueltas.map((t) => t.key));
   if (sueltas.length >= 2) out.push({ id: "st:varios", icon: "mezcla", nombre: "Cosas sueltas", desc: `${sueltas.length} pistas de un solo sitio`, modos: ["pistas"] });
   return out;
 }
-const temasHTML = (slug, l) => (l.length ? `<h2 class="center">Mapas por tema</h2><div class="temas">${l.map((t) => { const b = record(`tema:${slug}:${t.id}`); return `<button class="carta" data-tema="${t.id}">${ic(t.icon)}<b>${esc(t.nombre)}</b><span>${esc(t.desc)}${b ? `<br>Lo mejor: ${b} %` : ""}</span></button>`; }).join("")}</div>` : "");
+const temasHTML = (slug, l) => {
+  if (!l.length) return "";
+  const carta = (t) => { const b = record(`tema:${slug}:${t.id}`); return fichaHTML(`data-tema="${t.id}"`, t.icon, t.nombre, `${esc(t.desc)}${b ? `<br>Lo mejor: ${b} %` : ""}`, t.foto, colorTema(t.id)); };
+  const calle = l.filter((t) => t.modos[0] === "sitios" || t.foto), datos = l.filter((t) => !calle.includes(t));
+  return `${calle.length ? `<h2>¿Qué quieres practicar?</h2><p class="small muted">En Street View, en sitios de ${esc(countryName(slug))} donde se ve.</p><div class="fichas">${calle.map(carta).join("")}</div>` : ""}${datos.length ? `<h2>Mapas para aprenderse</h2><div class="fichas">${datos.map(carta).join("")}</div>` : ""}`;
+};
 function ataTemas(slug, l) { app.querySelectorAll("[data-tema]").forEach((b) => (b.onclick = () => abreTema(slug, l.find((t) => t.id === b.dataset.tema)))); }
 
 /* ---------------- Todos los mapas, por clase ---------------- */
@@ -116,7 +126,7 @@ async function renderMapas(clase) {
 }
 
 /* ---------------- La chuleta ---------------- */
-const MODOS = { calle: "En Street View", numeros: "Con números", tabla: "¿De dónde es?", nombres: "Con los nombres", piezas: "Distinguirlas", pistas: "Pista a pista" };
+const MODOS = { sitios: "Practicar en Street View", calle: "En una calle cualquiera", numeros: "Con números", tabla: "¿De dónde es?", nombres: "Con los nombres", piezas: "Distinguirlas", pistas: "Aprenderlas de dos en dos" };
 // Un trozo de una lámina, ampliado
 function recorteHTML(img, l, [x, y, w, h], alto) {
   const k = Math.min(alto / h, 280 / w), px = (n) => (n * k).toFixed(1) + "px";
@@ -246,6 +256,7 @@ function ajustaLetrero(caja) {
 const EN_RONDA = 10;
 async function empezarTema(slug, tema, modo = tema.modos[0]) {
   if (starting || session) return;
+  if (modo === "sitios") return empezarSitios(slug, tema);
   if (modo === "pistas") return empezarPistasZona(slug, tema);
   if (modo === "calle") return empezarCalle(slug, tema);
   starting = true; const tab = currentTab;
@@ -318,6 +329,21 @@ function finTema(t) {
     ${t.fallos.length ? `<h2>Para repasar</h2><div class="chips wrap" style="margin-bottom:18px">${t.fallos.map((x) => `<span class="chip quieto"><b>${esc(x.pone)}</b> ${t.tema.id === "codigos" || (t.pr && !t.pr.r) ? esc(x.r.map((r) => t.regs[r].nombre).slice(0, 2).join(", ")) : ""}</span>`).join("")}</div>` : ""}
     <button class="btn" id="otra">Otra ronda</button><div style="height:12px"></div><div class="row"><button class="btn ghost" id="chu">Ver la chuleta</button><button class="btn ghost" id="home">Salir</button></div></div>`;
   $("#otra").onclick = () => empezarTema(t.slug, t.tema, t.modo); $("#chu").onclick = () => abreTema(t.slug, t.tema); $("#home").onclick = () => (nav.tab === "mapas" ? go("mapas", nav.arg) : go("country", t.slug));
+}
+// Todos los sitios de un tema, uno detrás de otro y sin repetir: «los aisladores de Brasil»
+const POR_RONDA = 15;
+async function empezarSitios(slug, tema) {
+  if (starting || session) return;
+  starting = true; const tab = currentTab;
+  try {
+    loadingScreen("Preparando…");
+    if (!(await countryMap(slug)) || !(await mapaListo())) { toast("No se pudo cargar el mapa. Prueba en un rato"); return go("country", slug); }
+    if (currentTab !== tab) return;
+    const l = antesNuevas(shuffle(pistasZona(slug, tema.id.startsWith("st:") ? tema.id.slice(3) : "codigos-zona"))), cola = [], veces = new Map();
+    for (let v = 0; cola.length < 40 && v < 20; v++) for (const t of l) { const n = t.lm ? t.lm.k - ((S.lmv || {})[t.key] || 0) : t.links.length; if (cola.length < 40 && (v === 0 || n > v)) cola.push(t); }
+    if (!cola.length) { toast("No hay sitios de esto ahora mismo"); return go("country", slug); }
+    beginSession({ mode: "practice", queue: cola.map((t) => ({ type: "practice", key: t.key, q: "mapa" })), pool: [slug], catId: CATS.some((c) => c.id === tema.icon) ? tema.icon : "mezcla", countries: [slug], tema: { slug, tema: { ...tema, modos: ["sitios"] } }, goal: Math.min(POR_RONDA, cola.length), label: `${countryName(slug)}: ${enMinuscula(tema.nombre)}` });
+  } finally { starting = false; }
 }
 // Las pistas de zona de un tema, en Street View: cada una sale en varios de sus sitios
 async function empezarPistasZona(slug, tema) {

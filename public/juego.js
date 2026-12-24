@@ -38,6 +38,9 @@ const ICONOS = {
   chevrons: '<path d="M4 6l5 6-5 6M10 6l5 6-5 6M16 6l5 6-5 6"/>',
   stop: '<path d="M8.500 3.500h7l5 5v7l-5 5h-7l-5-5v-7zM8 12h8"/>',
   peatones: '<circle cx="12" cy="5" r="1.800"/><path d="M12 8.500v5M12 13.500 9 20M12 13.500l3 6.500M8.500 12l3.500-2.500 3.500 2.500"/>',
+  agranda: '<path d="M13 5h6v6M19 5l-7 7M11 19H5v-6M5 19l7-7"/>',
+  encoge: '<path d="M19 11h-6V5M13 11l6-6M5 13h6v6M11 13l-6 6"/>',
+  fija: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>',
   libro: '<path d="M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5V20"/>',
 };
 const ic = (n) => (ICONOS[n] ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[n]}</svg>` : "");
@@ -109,9 +112,9 @@ function creaMapa(el, slug, opts = {}) {
   m.attributionControl.setPrefix(false);
   m.createPane("base").style.zIndex = 150;
   const pais = slug && codigo(slug);
-  if (GEO) L.polygon(Object.values(GEO), { pane: "base", renderer: L.canvas({ pane: "base" }), interactive: false, color: "#b9b3a4", weight: .7, fillColor: "#f2efe9", fillOpacity: 1 }).addTo(m);
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(m);
-  if (pais && GEO && GEO[pais]) L.polygon(GEO[pais], { interactive: false, color: "#2b46d6", weight: 2, fill: false }).addTo(m);
+  if (GEO) L.polygon(Object.values(GEO), { pane: "base", renderer: L.canvas({ pane: "base" }), interactive: false, color: "#6b7683", weight: .7, fillColor: M_TIERRA, fillOpacity: 1 }).addTo(m);
+  capaMapa(m);
+  if (pais && GEO && GEO[pais] && !window.maplibregl) L.polygon(GEO[pais], { interactive: false, color: "#2b46d6", weight: 1.5, opacity: .7, fill: false }).addTo(m);
   return m;
 }
 // Los países que en una pantalla de móvil no se ven de una vez: se empieza por la primera vista y las demás van en botones
@@ -144,7 +147,7 @@ async function jugar({ slug = null, level = S.settings.level, sigue = null } = {
   try {
     loadingScreen("Preparando la partida…");
     if (sigue) { slug = sigue.slug; level = sigue.level; }
-    await Promise.all([cargaLeaflet(), cargaGeo()]);
+    await Promise.all([cargaLeaflet().then(cargaGL), cargaGeo()]);
     let pool = slug ? [slug] : levelCountries(level).filter((x) => codigo(x).length === 2);
     if (!slug) {
       // Con unos cuantos países ya se puede empezar; el resto se descarga por detrás
@@ -170,12 +173,15 @@ async function buscaSitio() {
   const g = juego, usados = new Set(g.rondas.map((r) => r.link)), paises = g.rondas.map((r) => r.key.split("/")[0]);
   const orden = shuffle([...g.pool]).sort((a, b) => paises.includes(a) - paises.includes(b));
   let intentos = 0;
-  // Más de la mitad, un sitio cualquiera del país que no haya salido nunca. Y a ratos, uno donde se ve una pista, que se enseña al terminar
-  if (Math.random() < .6) for (const x of orden.slice(0, 6)) { if (!hayCalle(x)) continue; const p = await unPueblo(x); if (juego !== g) return null; if (p) return p; }
+  // Con tus mapas, siempre un sitio elegido a mano donde se ve una pista, que se enseña al terminar. Primero se sortea el tipo, para que haya de todo
+  for (const x of orden) {
+    const l = tipsLM(x).filter((t) => sirvePais(t) && quedanLM(t) && (g.slug || dificultad(t) <= { facil: 1, medio: 2 }[g.level] || g.level === "dificil")); if (!l.length) continue;
+    for (const t of porTurnos(shuffle([...l]), (q) => q.cats[0] || "").slice(0, 4)) { const r = await sitioLM(t); if (juego !== g) return null; if (r && !yaVisto(r)) return { key: t.key, link: r.link, r }; }
+  }
+  // Sin ellos: más de la mitad, un sitio cualquiera del país que no haya salido nunca, y a ratos los de la guía
+  if (!LM && Math.random() < .6) for (const x of orden.slice(0, 6)) { if (!hayCalle(x)) continue; const p = await unPueblo(x); if (juego !== g) return null; if (p) return p; }
   for (let vuelta = 0; vuelta < (g.slug ? 1 : 2); vuelta++) for (const x of orden) {
-    // De tus mapas y de la guía, a partes iguales si se puede
-    const suyas = shuffle(DATA[x].steps.flatMap((s) => s.tips).filter((t) => t.links.length && !t.graf && !S.hidden[x + "/" + t.id])), mias = shuffle(tipsLM(x).filter(quedanLM));
-    const pistas = suyas.flatMap((t, i) => (mias[i] ? [mias[i], t] : [t])).concat(mias.slice(suyas.length)); if (Math.random() < .3 && suyas.length) pistas.unshift(suyas[0]);
+    const pistas = shuffle(DATA[x].steps.flatMap((s) => s.tips).filter((t) => t.links.length && !t.graf && !S.hidden[x + "/" + t.id]));
     for (const t of pistas.slice(0, g.slug ? 40 : 2)) {
       const tm = withMeta(t, x), v = viaDe(tm) ? (await conPrisa(sitiosVia(tm, t.links[0]), 5000, [])).filter((r) => !yaVisto(r) && !(S.sinCalle || {})[r.link]) : [];
       if (juego !== g) return null;
@@ -227,8 +233,9 @@ function pantallaMapa({ media, hud, pregunta = "", slug, boton = "Es aquí", tie
     <div class="hud"><button class="x" id="quit" aria-label="Salir">✕</button>${hud}${tiempo ? `<div class="dato" id="reloj"><span>Tiempo</span><b>${tiempo}</b></div>` : ""}</div>
     ${pregunta ? `<div class="kind preg">${pregunta}</div>` : ""}
     <button class="fuera" aria-label="Volver a la calle"></button><div class="mapa"><div class="lienzo"></div><button class="abre" id="abre" aria-label="Abrir el mapa"><span>Marcar en el mapa</span></button>
+      <div class="tam"><button id="mapmas" aria-label="Mapa más grande">${ic("agranda")}</button><button id="mapmenos" aria-label="Mapa más pequeño">${ic("encoge")}</button><button id="mapfijo" aria-label="Dejar el mapa abierto">${ic("fija")}</button></div>
       <div class="lupa"><button id="mas" aria-label="Acercar">+</button><button id="menos" aria-label="Alejar">−</button></div><button class="x" id="cierra" aria-label="Volver a la calle">✕</button></div>
-    <button class="btn" id="aqui" disabled>Toca el mapa donde crees que estás</button><div id="back"></div></div>`;
+    <button class="btn" id="aqui" disabled>Marca en el mapa dónde estás</button><div id="back"></div></div>`;
   $("#quit").onclick = alSalir;
   document.body.classList.add("jugando");
   const caja = app.querySelector(".juego"), aqui = $("#aqui"), m = (mapaJ = creaMapa(app.querySelector(".lienzo"), slug));
@@ -240,8 +247,13 @@ function pantallaMapa({ media, hud, pregunta = "", slug, boton = "Es aquí", tie
   // Con ratón, como en un mapa de juego: se agranda al pasar por encima y se encoge al salir
   if (matchMedia("(hover: hover) and (pointer: fine)").matches && innerWidth >= 900) {
     const cajaMapa = caja.querySelector(".mapa"); caja.classList.add("raton");
+    // Como en una partida: tres tamaños, que se recuerdan, y una chincheta para dejarlo abierto
+    const TAM = [["38vw", "44vh"], ["52vw", "62vh"], ["68vw", "76vh"]], pon = (n) => { S.settings.mapaTam = Math.max(0, Math.min(2, n)); const [w, h] = TAM[S.settings.mapaTam]; caja.style.setProperty("--mw", w); caja.style.setProperty("--mh", h); $("#mapmas").disabled = S.settings.mapaTam === 2; $("#mapmenos").disabled = !S.settings.mapaTam; setTimeout(() => { if (mapaJ === m) m.invalidateSize(); }, 200); };
+    pon(S.settings.mapaTam ?? 0); $("#mapmas").onclick = () => { pon(S.settings.mapaTam + 1); save(); }; $("#mapmenos").onclick = () => { pon(S.settings.mapaTam - 1); save(); };
+    const fijo = () => $("#mapfijo").classList.toggle("on", !!S.settings.mapaFijo); fijo(); $("#mapfijo").onclick = () => { S.settings.mapaFijo = !S.settings.mapaFijo; save(); fijo(); };
+    if (S.settings.mapaFijo) setTimeout(() => { if (mapaJ === m && !aqui.dataset.espera) abre(true); }, 60);
     cajaMapa.onmouseenter = () => { clearTimeout(sale); if (!aqui.dataset.espera) abre(true); };
-    cajaMapa.onmouseleave = (e) => { if (e.buttons) return; sale = setTimeout(() => { if (!caja.classList.contains("detema") && !aqui.matches(":hover")) abre(false); }, 450); };
+    cajaMapa.onmouseleave = (e) => { if (e.buttons || S.settings.mapaFijo) return; sale = setTimeout(() => { if (!caja.classList.contains("detema") && !aqui.matches(":hover")) abre(false); }, 450); };
     aqui.onmouseenter = () => clearTimeout(sale);
   }
   $("#mas").onclick = () => m.zoomIn(1); $("#menos").onclick = () => m.zoomOut(1);
@@ -323,7 +335,7 @@ const frase = (p) => (p >= 4990 ? "¡Clavado!" : p >= 4000 ? "¡Muy cerca!" : p 
 // Lo que delataba el sitio: la pista de la guía de donde sale
 function pistaHTML(key) {
   const t = findTip(key);
-  return t && t.lm ? explicaLM(t).replace("Esto es lo que había que ver:", "Lo que delata este sitio:") : t ? `<p class="small muted seek">Lo que delata este sitio:</p>${t.img ? `<div class="clue small-clue" data-zoom>${imgHTML(t.img)}</div>` : ""}${catsHTML(t)}${tipTextHTML(t)}` : "";
+  return t && t.lm ? explicaLM(t) : t ? `<p class="small muted seek">La pista de este sitio:</p>${t.img ? `<div class="clue small-clue" data-zoom>${imgHTML(t.img)}</div>` : ""}${catsHTML(t)}${tipTextHTML(t)}` : "";
 }
 function pintaResultado(ronda, n, m) {
   const slug = ronda.key.split("/")[0];
@@ -331,12 +343,12 @@ function pintaResultado(ronda, n, m) {
       <div class="donde"><b>${flag(slug)} ${esc(countryName(slug))}</b><span>${ronda.g ? `${frase(ronda.pts)}${/[!]$/.test(frase(ronda.pts)) ? "" : "."} A ${kmTexto(ronda.km)}` : "Se acabó el tiempo"}</span></div></div>
       <div class="progress"><i style="width:0"></i></div>
       <button class="btn" id="next">${n < RONDAS ? "Siguiente ronda" : "Ver el resultado"}</button>
-      ${findTip(ronda.key) ? `<button class="whybtn" id="why">¿Cómo se sabía?</button>` : `<p class="small muted center" style="margin:12px 0 4px">Un pueblo cualquiera, para ver el país entero.</p>`}<div class="pista" hidden>${pistaHTML(ronda.key)}</div></div>`;
+      <div class="pista">${pistaHTML(ronda.key)}</div></div>`;
   cuenta($("#pts"), ronda.pts);
   requestAnimationFrame(() => requestAnimationFrame(() => { const i = app.querySelector(".panelj .progress i"); if (i) i.style.width = ronda.pts / 50 + "%"; }));
   suena(ronda.pts >= 2500 ? "bien" : "mal");
   if (navigator.vibrate) try { navigator.vibrate(ronda.pts >= 2500 ? 15 : 30); } catch {}
-  if ($("#why")) $("#why").onclick = () => { const p = app.querySelector(".pista"); p.hidden = !p.hidden; $("#why").textContent = p.hidden ? "¿Cómo se sabía?" : "Ocultar la pista"; if (!p.hidden) fillTranslations(p, true); };
+  fillTranslations(app.querySelector(".panelj .pista"), true);
   $("#next").onclick = siguienteRonda;
   ensenaSitio(m, ronda.g, [ronda.r.a, ronda.r.o], ".panelj");
 }
@@ -389,7 +401,7 @@ async function jugarRacha() {
     const faltan = shuffle(slugs.filter((x) => !DATA[x])), hay = slugs.length - faltan.length;
     if (hay < 12) await loadMany(faltan.slice(0, 12 - hay), (i, n) => { if (currentTab === tab) loadingScreen(`Preparando países… ${i}/${n}\n(solo la primera vez)`); });
     if (currentTab !== tab) return;
-    const pool = slugs.filter((x) => DATA[x]), listas = shuffle(pool.map((x) => shuffle([...allTips(x, true), ...tipsLM(x).filter(sirvePais)].filter((t) => t.links.length)))), cola = [];
+    const pool = slugs.filter((x) => DATA[x]), listas = shuffle(pool.map((x) => shuffle((LM && tipsLM(x).length ? tipsLM(x).filter((t) => sirvePais(t) && (level === "dificil" || dificultad(t) <= (level === "facil" ? 1 : 2))) : allTips(x, true)).filter((t) => t.links.length)))), cola = [];
     while (cola.length < 150 && listas.some((l) => l.length)) for (const l of listas) if (l.length) cola.push(l.shift());
     if (!cola.length) { toast("No hay sitios para jugar ahora mismo"); return go("home"); }
     beginSession({ mode: "racha", level, pool, queue: cola.map((t) => ({ type: "practice", key: t.key, q: "pais", locOnly: true })) });
@@ -420,7 +432,7 @@ document.addEventListener("keydown", (e) => {
 
 /* ---------------- Practicar marcando en el mapa ---------------- */
 const conMapa = () => S.settings.resp !== "opciones" && navigator.onLine;
-async function mapaListo() { try { await Promise.all([cargaLeaflet(), cargaGeo()]); return !!(window.L && GEO); } catch { return false; } }
+async function mapaListo() { try { await Promise.all([cargaLeaflet().then(cargaGL), cargaGeo()]); return !!(window.L && GEO); } catch { return false; } }
 const dentro = (aro, la, lo) => { let d = false; for (let i = 0, j = aro.length - 1; i < aro.length; j = i++) { const [a, o] = aro[i], [b, p] = aro[j]; if (a > la !== b > la && lo < ((p - o) * (la - a)) / (b - a) + o) d = !d; } return d; };
 const enPais = (k, [la, lo]) => (GEO[k] || []).some((aro) => dentro(aro, la, lo));
 // Cerca de la frontera o en la costa también vale: el dibujo de los países no es exacto
@@ -483,7 +495,7 @@ function preguntaZona(item, tip, zona, spots, hint, sitio) {
       ensenaSitio(m, p, [mejor.lat, mejor.lng], "#back .sheet", spots.filter((s) => s !== mejor && kmBetween([s.lat, s.lng], [mejor.lat, mejor.lng]) > escala / 60).slice(0, 12).map((s) => [s.lat, s.lng]));
     },
   });
-  L.polygon(regs.flatMap((r) => r.aros), { interactive: false, color: "#5a6bc4", weight: .8, opacity: .7, fill: false }).addTo(m);
+  if (!window.maplibregl) L.polygon(regs.flatMap((r) => r.aros), { interactive: false, color: "#5a6bc4", weight: .8, opacity: .7, fill: false }).addTo(m); // el mapa nuevo ya trae las regiones
 }
 // Si la calle o la foto no cargan, a los 7 s se ofrece otra salida; con foto no se deja marcar hasta que se ve
 function vigilaMedia(item, tip, loc) {
