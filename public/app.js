@@ -1155,11 +1155,11 @@ const SESSION_KEY = "plonk_session_v1";
 const snapKey = (mode) => SESSION_KEY + (mode === "daily" ? "_d" : "");
 function saveSnapshot() {
   if (!session || ["juego", "racha", "tema"].includes(session.mode)) return;
-  const { retryQueue, mode, done, right, wrong, firstRight, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, current, counted, meta, aprendidas, fallos, res, leccion, tema, pts, npts } = session;
+  const { retryQueue, mode, done, right, wrong, firstRight, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, current, counted, meta, aprendidas, fallos, res, donde, leccion, tema, pts, npts } = session;
   // La tarjeta que está en pantalla sin responder también se guarda
   const queue = current ? [current, ...session.queue] : session.queue;
   const shown = session.shown - (current && counted ? 1 : 0);
-  try { localStorage.setItem(snapKey(mode), JSON.stringify({ v: 2, t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, meta, aprendidas, fallos, res, leccion, tema, pts, npts })); } catch {}
+  try { localStorage.setItem(snapKey(mode), JSON.stringify({ v: 2, t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, meta, aprendidas, fallos, res, donde, leccion, tema, pts, npts })); } catch {}
 }
 function getSnapshot(mode) {
   try {
@@ -1234,6 +1234,7 @@ function endSession(paused, popped) {
   cierraFinal();
   document.body.classList.remove("in-session", "answered", "explica", "fija");
   const s = session;
+  if (s && s.done) apunta("s", s.mode, s.leccion ? s.leccion.slug + " " + s.leccion.id : s.label || "", s.right || 0, s.wrong || 0, paused ? 1 : 0);
   if (paused && s && s.done) saveSnapshot(); else if (s) clearSnapshot(s.mode);
   session = null;
   if (s && !s.done && s.total && !paused) toast(navigator.onLine ? "No se pudo cargar ninguna tarjeta" : "Sin conexión: prueba más tarde");
@@ -1343,7 +1344,7 @@ async function nextItem() {
     const sitio = await sitioZona(tip, m, spots);
     if (session !== s) return;
     if (!sitio) { if (session.counted) session.shown--; session.current = null; return nextItem(); }
-    return preguntaZona(item, tip, m, spots, hintHTML(item, tip, sitio.r), sitio);
+    empiezaP(); return preguntaZona(item, tip, m, spots, hintHTML(item, tip, sitio.r), sitio);
   }
   let loc = null;
   if (navigator.onLine) {
@@ -1369,7 +1370,7 @@ async function nextItem() {
   const s = session, map = item.q !== "esono" && !item.among && conMapa() && BY_SLUG[tip.slug] && (await mapaListo()) && GEO[codigo(tip.slug)];
   if (session !== s) return;
   if (!session.inRetry) { session.shown++; session.counted = true; }
-  if (map) preguntaPais(item, tip, loc, hintHTML(item, tip, loc)); else showCard(item, tip, loc);
+  empiezaP(); if (map) preguntaPais(item, tip, loc, hintHTML(item, tip, loc)); else showCard(item, tip, loc);
 }
 
 function topbar() {
@@ -1397,13 +1398,13 @@ function showIntro(item, m, spots) {
     ${tipTextHTML(tip)}${m && spots ? dondeHTML(tip, m, spots) : ""}${tip.lm ? fotosLM(tip, "clue", 1) : ""}${autorHTML(tip)}
     <div class="spacer"></div>
     <div class="actionbar"><button class="btn" id="ok">Entendido</button>${item.salta ? `<button class="linkbtn muted" id="sinf">Preguntarme sin enseñar antes</button>` : ""}</div>`;
-  bindQuit(); if ($("#sinf")) $("#sinf").onclick = () => { S.settings.sinFichas = true; save(); session.queue = session.queue.filter((q) => q.type !== "intro"); session.current = null; toast("Hecho. Se cambia en Ajustes"); nextItem(); };
+  empiezaP();  bindQuit(); if ($("#sinf")) $("#sinf").onclick = () => { S.settings.sinFichas = true; save(); session.queue = session.queue.filter((q) => q.type !== "intro"); session.current = null; toast("Hecho. Se cambia en Ajustes"); nextItem(); };
   fillTranslations(app, true);
   const ok = $("#ok");
   ok.disabled = true; setTimeout(() => (ok.disabled = false), 400);
   ok.onclick = () => {
     if (ok.dataset.used) return;
-    ok.dataset.used = 1;
+    ok.dataset.used = 1; apunta("f", tip.key, tardaP(), deLeccion());
     if (item.learn) { S.learned[tip.key] = 1; save(); session.current = null; return nextItem(); }
     S.introduced[tip.key] = today();
     S.newToday++;
@@ -1495,6 +1496,7 @@ function answer(item, tip, isLoc, chosen, where) {
     const c = (S.confusion[tip.slug] = S.confusion[tip.slug] || {});
     c[chosen] = (c[chosen] || 0) + 1;
   }
+  apuntaRespuesta(item, tip, isLoc, correct, correct ? "" : session.lio ? session.lio[1] : chosen);
   let again = false;
   if (item.type === "card") {
     if (!S.cards[item.key]) S.cards[item.key] = newCard();
@@ -1508,7 +1510,7 @@ function answer(item, tip, isLoc, chosen, where) {
   if (correct && !item.retry && !session.inRetry) session.firstRight++;
   if (!correct && chosen) { session.conf = session.conf || {}; const k = [tip.slug, chosen].sort().join(">"); session.conf[k] = (session.conf[k] || 0) + 1; }
   // En una lección se apunta qué has acertado a la primera
-  if (session.leccion && tip.slug === session.leccion.slug && !item.retry && !session.inRetry) { session.res = session.res || {}; session.res[tip.key] = session.res[tip.key] !== false && correct; }
+  if (session.leccion && tip.slug === session.leccion.slug && !item.retry && !session.inRetry) { session.res = session.res || {}; session.res[tip.key] = session.res[tip.key] !== false && correct; if (!correct && isLoc) (session.donde = session.donde || {})[tip.key] = isLoc; }
   // Si una se atraganta, no se insiste sin fin: a la tercera se deja para mañana
   if (!correct && again && (item.veces = (item.veces || 0) + 1) >= 3) { Object.assign(S.cards[item.key], { s: "review", step: 2, ivl: 1, due: Date.now() + DAY - 3 * 3600000 }); again = false; }
   // Lo que se pregunta en una lección y ya tocaba repasar cuenta como repasado
@@ -1542,16 +1544,18 @@ function answer(item, tip, isLoc, chosen, where) {
       </div>
       <button class="whybtn" id="why">${closed ? "Ver por qué ▾" : "Ocultar explicación ▴"}</button>
       <div class="sheet-body">
+        ${calleHTML(tip.key, isLoc)}
         ${correct || !chosen ? "" : `<button class="btn ghost small cmpbtn" data-cmp="${tip.slug}>${esc(chosen)}>${esc(tip.cats[0] || "")}">${ic("dif")} ${esc(countryName(tip.slug))} o ${esc(countryName(chosen))}: ver las diferencias</button>`}
         ${where?.contraste || ""}${varianteHTML(tip, isLoc)}${isLoc && delCoche(tip) ? `<p class="small muted">Google tapa con suelo el centro de su coche: en la calle solo asoman la antena y los bordes. En la foto se ve mejor.</p>` : ""}
         ${tip.lm ? explicaLM(tip) : tip.img && isLoc ? `<p class="small muted seek">${isLoc.c && !isLoc.via ? `Una pista de ${esc(countryName(tip.slug))}. Búscala en la calle; no siempre sale:` : varianteDe(tip, isLoc.link) ? "La foto de la guía, que puede ser de otra de las variantes:" : "La pista de este sitio:"}</p><div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
         ${tip.lm ? "" : catsHTML(tip) + tipTextHTML(tip)}
-        <button class="linkbtn muted" id="hide">No volver a mostrar esta tarjeta</button>
+        ${malHTML()}<button class="linkbtn muted" id="hide">No volver a mostrar esta tarjeta</button>
       </div>
     </div>`;
+  ataMal(tip, isLoc);
   $("#hide").onclick = () => {
     if (!confirm("¿Ocultar esta tarjeta? Puedes recuperarla en Ajustes.")) return;
-    S.hidden[tip.key] = 1; save();
+    S.hidden[tip.key] = 1; save(); apunta("o", tip.key);
     const before = session.queue.length;
     session.queue = session.queue.filter((q) => q.key.replace(/\|[plz]$/, "") !== tip.key);
     session.retryQueue = session.retryQueue.filter((q) => q.key.replace(/\|[plz]$/, "") !== tip.key);
@@ -1572,7 +1576,7 @@ function answer(item, tip, isLoc, chosen, where) {
   nx.disabled = true; setTimeout(() => (nx.disabled = false), 350);
   nx.onclick = async () => {
     if (nx.dataset.used) return;
-    nx.dataset.used = 1;
+    nx.dataset.used = 1; apuntaLectura();
     document.body.classList.remove("answered", "explica");
     if (session.mode === "daily") await maybeUnlock();
     nextItem();
@@ -1892,6 +1896,7 @@ async function renderSettings() {
       <button class="btn ghost small" id="imp">Importar</button>
     </div>
     <input type="file" id="file" accept="application/json" hidden>
+    ${datosHTML()}
     <h2>Repaso diario</h2>
     <p class="small muted">Tienes ${S.unlocked.length} de ${COUNTRIES.length} países en el repaso. Se añaden solos al dominar el 80 %.</p>
     ${S.unlocked.length < COUNTRIES.length ? `<button class="btn ghost small" id="all">Añadir todos los países</button>` : ""}
@@ -1929,22 +1934,7 @@ async function renderSettings() {
     if (res) toast(res.failed ? `Faltan ${res.failed}: prueba otra vez en un rato` : "Listo: ya puedes repasar sin conexión");
     if (currentTab === "settings" && !session) go("settings");
   };
-  $("#exp").onclick = async () => {
-    const name = `plonk-progreso-${today()}.json`;
-    const blob = new Blob([JSON.stringify({ ...S, _b: undefined })], { type: "application/json" });
-    // En la app de iPhone no hay descargas normales: se usa el menú Compartir (Guardar en Archivos)
-    if (IOS && navigator.canShare) {
-      const file = new File([blob], name, { type: "application/json" });
-      if (navigator.canShare({ files: [file] })) {
-        try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
-      }
-    }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-  };
+  $("#exp").onclick = () => guardaArchivo(`plonk-progreso-${today()}.json`, JSON.stringify({ ...S, _b: undefined })); ataDatos();
   $("#imp").onclick = () => $("#file").click();
   $("#file").onchange = async (e) => {
     const f = e.target.files[0];
@@ -2133,6 +2123,17 @@ document.addEventListener("click", (e) => {
   pane.onclick = (ev) => { if (ev.target === pane) box.remove(); };
   box.lastChild.onclick = () => box.remove();
   document.body.appendChild(box);
+});
+
+// La calle otra vez, como salió, con la foto de la pista al lado para ver qué era
+const CALLES_V = [];
+const calleHTML = (key, r, texto = "Ver la calle otra vez", clase = "btn ghost small") => (r && (r.p || r.a || r.o) ? `<button class="${clase} otravez" data-otravez="${CALLES_V.push([key, r]) - 1}">${ic("ubicacion")} ${texto}</button>` : "");
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-otravez]"), [key, r] = (b && CALLES_V[b.dataset.otravez]) || []; if (!r) return;
+  if (!navigator.onLine) return toast("Para ver la calle hace falta internet");
+  const t = findTip(key), v = t && varianteDe(t, r.link), box = document.createElement("div"); box.className = "lightbox vercalle"; apunta("v", key, panoDe(r));
+  box.innerHTML = `${svHTML(r)}${t ? `<div class="chuletilla">${t.img ? `<div class="mini" data-zoom>${imgHTML(t.img)}</div>` : ""}<div><b>${flag(t.slug)} ${esc(countryName(t.slug))}</b><span class="small">${hintOf(t) ? `Busca: ${esc(enMinuscula(hintOf(t).name))}` : "Busca la pista"}${v ? `. ${esc(v)}` : ""}</span></div></div>` : ""}<button class="btn" id="vuelve">Volver a la explicación</button>`;
+  box.querySelector("#vuelve").onclick = () => box.remove(); document.body.appendChild(box);
 });
 
 let toastT;

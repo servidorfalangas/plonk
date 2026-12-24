@@ -179,9 +179,9 @@ function alRepaso(t, bien) {
 }
 
 const RECAP_MAX = 8, MUCHAS = 4; // a partir de cuatro lecciones en un día, casi todo lo nuevo se olvida
-function recapHTML(l, res) {
+function recapHTML(l, res, donde = {}) {
   const l1 = l.tips.filter((t) => !l.prueba || res[t.key] != null).sort((a, b) => (res[a.key] !== false) - (res[b.key] !== false)).slice(0, RECAP_MAX);
-  return l1.length ? `<div class="recap">${l1.map((t) => `<button class="${res[t.key] === false ? "mal" : "bien"}" data-abre>${t.img ? `<span class="mini">${imgHTML(t.img)}</span>` : ""}<span class="tiptext" data-tr="${esc(t.key)}">${textHTML(t.text)}</span><i aria-label="${res[t.key] === false ? "Fallada" : "Acertada"}">${res[t.key] === false ? "✗" : "✓"}</i></button>`).join("")}</div>` : "";
+  return l1.length ? `<div class="recap">${l1.map((t) => `<button class="${res[t.key] === false ? "mal" : "bien"}" data-abre>${t.img ? `<span class="mini">${imgHTML(t.img)}</span>` : ""}<span class="tiptext" data-tr="${esc(t.key)}">${textHTML(t.text)}</span><i aria-label="${res[t.key] === false ? "Fallada" : "Acertada"}">${res[t.key] === false ? "✗" : "✓"}</i></button>${calleHTML(t.key, donde[t.key], "Ver la calle que fallaste", "linkbtn")}`).join("")}</div>` : "";
 }
 function finLeccion(s) {
   const { slug, id } = s.leccion, n = s.shownFirst || s.goal, pct = n ? Math.round((s.firstRight / n) * 100) : 0, res = s.res || {};
@@ -200,7 +200,7 @@ function finLeccion(s) {
     ${basta && c.sigue ? `<p class="center basta"><b>Llevas ${S.lecHoy.n} lecciones hoy.</b> Lo nuevo se queda mejor si lo dejas aquí y mañana empiezas por el repaso.</p><button class="btn" id="basta">Dejarlo por hoy</button><div style="height:10px"></div>` : ""}
     ${c.sigue ? `<button class="btn ${floja || basta ? "ghost" : ""}" id="sigl">Siguiente: ${esc(c.sigue.prueba ? "prueba sin ayuda" : enMinuscula(c.sigue.nombre))}</button>` : `<button class="btn" id="jp">Jugar una partida en ${esc(countryName(slug))}</button>`}
     <div style="height:12px"></div><div class="row"><button class="btn ghost" id="vc">Ver el curso</button><button class="btn ghost" id="home">Salir</button></div>
-    ${l0.tips.length ? `<h2>${l0.prueba ? "Lo que ha salido" : "Lo que has aprendido"}</h2>${recapHTML(l0, res)}` : ""}</div>`;
+    ${l0.tips.length ? `<h2>${l0.prueba ? "Lo que ha salido" : "Lo que has aprendido"}</h2>${recapHTML(l0, res, s.donde)}` : ""}</div>`;
   if ($("#sigl")) $("#sigl").onclick = () => empezarLeccion(slug, c.sigue.id);
   if ($("#basta")) $("#basta").onclick = () => go("home");
   if ($("#otra")) $("#otra").onclick = () => empezarLeccion(slug, id);

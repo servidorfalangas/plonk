@@ -56,3 +56,7 @@ El mapa donde se marca (`mapa.js`) se dibuja con MapLibre GL (BSD) y teselas de 
 ## Cursos
 
 `public/curso.js`. `haceCurso` ordena las pistas por lo que ayudan (tipo, cuántos mapas las traen, cuántos sitios), une las repetidas (`esLoMismo`) y manda a «Sus regiones» las que son de una zona aunque vengan en un mapa del país entero (`esDeZona` por el texto, `juntos` por las coordenadas). Cada lección empieza por lo que peor te sabes de las anteriores; cada pocas hay una prueba sin ayuda (`colaPrueba`). Todo pasa al repaso: `|p` pregunta el país y `|z` la región, en su mapa. Al fallar en el mapa, `conCualTeLias` mira si donde has marcado se ve otra parecida: la compara (`contrasteHTML`), lo apunta en `S.lios` y las pregunta seguidas. Con mucho atrasado, el repaso va por tandas (`TANDA`).
+
+## Diario
+
+`public/diario.js` apunta en el aparato cada respuesta, ficha, aviso y error (`plonk_diario_v1`, 5.000 líneas como mucho). No se envía a ningún sitio: en Ajustes, «Guardar mis datos» baja un archivo, que se lee con `node dev/analiza.mjs archivo.json`. No subir esos archivos al repositorio.

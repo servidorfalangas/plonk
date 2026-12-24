@@ -70,7 +70,7 @@ function enNegro(r) {
 function botonNegro(caja, r, otro) {
   if (!r || !(r.c || r.lm)) return;
   const b = document.createElement("button"); b.className = "chip cambia"; b.textContent = r.via || r.lm ? "¿No se ve? Otro sitio" : "¿En negro? Otro sitio";
-  b.onclick = (e) => { e.stopPropagation(); if (b.dataset.used) return; b.dataset.used = 1; if (otro() !== false) enNegro(r); };
+  b.onclick = (e) => { e.stopPropagation(); if (b.dataset.used) return; b.dataset.used = 1; const k = session?.current?.key || juego?.rondas?.at(-1)?.key || ""; if (otro() !== false) { enNegro(r); apunta("n", k, panoDe(r)); } };
   caja.append(b);
 }
 
