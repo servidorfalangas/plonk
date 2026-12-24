@@ -125,7 +125,7 @@ async function preguntaCamara(t) {
   // Las que más se confunden con la buena, siempre entre las opciones
   const DUDA = { g4: ["g3", "small", "low"], g3: ["g4", "g2", "mala"], g2: ["mala", "g3", "g1"], g1: ["g2", "mala", "g3"], low: ["g4", "small", "g3"], small: ["low", "g4", "g3"], mala: ["g2", "g3", "g4"] }[q.m];
   const opts = t.ids.filter((id) => id === q.m || DUDA.includes(id));
-  app.innerHTML = `<div class="cardscreen"><div class="topbar"><button class="x" id="quit" aria-label="Salir">✕</button><div class="progress"><i style="width:${(t.hechas / t.total) * 100}%"></i></div><span class="small muted">${t.hechas + 1}/${t.total}</span></div>
+  quitaMapita(); app.innerHTML = `<div class="cardscreen"><div class="topbar"><button class="x" id="quit" aria-label="Salir">✕</button><div class="progress"><i style="width:${(t.hechas / t.total) * 100}%"></i></div><span class="small muted">${t.hechas + 1}/${t.total}</span></div>
     <div class="kind">¿Qué cámara es?<span class="hint">Mira el cielo, los colores y a qué altura estás</span></div>
     <div class="media">${svHTML(r)}</div><div class="opts">${opts.map((id) => `<button class="opt" data-o="${id}"><span class="n">${MEC[id].n}</span></button>`).join("")}</div><div id="back"></div></div>`;
   document.body.classList.add("fija"); $("#quit").onclick = () => salTema();
@@ -135,8 +135,8 @@ async function preguntaCamara(t) {
     app.querySelectorAll(".opt").forEach((o) => { o.disabled = true; if (o.dataset.o === q.m) o.classList.add("good"); else if (o === b) o.classList.add("bad"); });
     const cosas = (z) => `<h3>${z.n}</h3><p>${z.que}</p><ul>${z.mira.map((m) => `<li>${m}</li>`).join("")}</ul>`;
     $("#back").innerHTML = `<div class="sheet ${ok ? "good" : "bad"}"><div class="grab"></div><div class="sheet-head"><div class="verdict ${ok ? "good" : "bad"}">${ok ? "✓ ¡Bien!" : `✗ Era ${x.n[0].toLowerCase() + x.n.slice(1)}`}<br><span class="small muted">${flag(r.slug)} ${esc(countryName(r.slug))}</span></div><button class="btn" id="next">Siguiente</button></div>
-      <div class="sheet-body mec">${ok ? "" : `<p class="small muted">Vuelve a mirar la calle y compara:</p>`}${cosas(x)}${ok ? "" : cosas(y)}<p class="donde"><b>Dónde:</b> ${x.donde}</p></div></div>`;
-    document.body.classList.add("answered", "explica"); $("#next").onclick = () => { if (session !== s) return; document.body.classList.remove("answered", "explica"); preguntaCamara(t); };
+      <div class="sheet-body mec">${mapitaHTML(r, r.slug)}${ok ? "" : `<p class="small muted">Vuelve a mirar la calle y compara:</p>`}${cosas(x)}${ok ? "" : cosas(y)}<p class="donde"><b>Dónde:</b> ${x.donde}</p></div></div>`;
+    document.body.classList.add("answered", "explica"); ponMapita(r, r.slug); $("#next").onclick = () => { if (session !== s) return; document.body.classList.remove("answered", "explica"); preguntaCamara(t); };
   }));
 }
 function finCamara(t) {

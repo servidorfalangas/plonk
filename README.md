@@ -60,3 +60,7 @@ El mapa donde se marca (`mapa.js`) se dibuja con MapLibre GL (BSD) y teselas de 
 ## Diario
 
 `public/diario.js` apunta en el aparato cada respuesta, ficha, aviso y error (`plonk_diario_v1`, 5.000 líneas como mucho). No se envía a ningún sitio: en Ajustes, «Guardar mis datos» baja un archivo, que se lee con `node dev/analiza.mjs archivo.json`. No subir esos archivos al repositorio.
+
+## Diferenciar países y el mapita
+
+`public/difer.js`. `clavesDe` elige las pistas de todo el país que lo separan de los otros elegidos (quita las que la guía dice que comparten, `laComparte`) y `colaDif` hace las mismas preguntas de cada uno. `ponMapita` enseña el sitio exacto tras cada respuesta. Los prefijos se contestan con una lista en el móvil (`enLista`) y `pintaFamilia` pinta los que empiezan igual.

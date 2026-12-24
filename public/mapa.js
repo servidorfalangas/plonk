@@ -62,11 +62,11 @@ const opcionesMapa = () => (conGL() ? { zoomAnimation: false, zoomSnap: 0, scrol
 function capaMapa(m) {
   if (conGL()) try {
     const g = L.maplibreGL({ style: estiloMapa(), attributionControl: false, fadeDuration: 0, interactive: false, padding: .15, cancelPendingTileRequestsWhileZooming: false, maxTileCacheZoomLevels: 12, refreshExpiredTiles: false });
-    g._throttledUpdate = g._update; g.addTo(m);
+    g._zoomStart = () => {}; g._pinchZoom = g._throttledUpdate = g._update; g.addTo(m); // sin animaciones, la capa se coloca en cada paso, también durante el zoom
     // En el mismo fotograma que las chinchetas, para que nada baile
     m.on("move zoom zoomend", () => { const gl = g.getMaplibreMap(); if (gl && gl.isStyleLoaded()) gl.redraw(); });
     zoomSuave(m); m.capaGL = g;
-    m.attributionControl.addAttribution(CREDITO_OSM + ', <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, © OpenMapTiles'); return g;
+    m.attributionControl?.addAttribution(CREDITO_OSM + ', <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, © OpenMapTiles'); return g;
   } catch {}
   return L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: CREDITO_OSM }).addTo(m);
 }

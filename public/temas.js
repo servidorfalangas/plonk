@@ -276,7 +276,7 @@ async function empezarTema(slug, tema, modo = tema.modos[0]) {
     session = { mode: "tema", queue: [], retryQueue: [], done: 0 };
     document.body.classList.add("in-session");
     if (!nav.s) hist("pushState", { s: 1, tab: currentTab, d: nav.d + 1, prev: nav.tab, pp: nav.prev, arg: nav.arg });
-    const t = { slug, tema, modo, todos: todo.length, z, pr, regs: regiones(z), cola: shuffle(cola), total: cola.length, bien: 0, hechas: 0, sabe, fallos: [] };
+    const t = { slug, tema, modo, todos: todo.length, items: todo, z, pr, regs: regiones(z), cola: shuffle(cola), total: cola.length, bien: 0, hechas: 0, sabe, fallos: [] };
     starting = false; preguntaTema(t);
   } finally { starting = false; }
 }
@@ -285,38 +285,99 @@ function salTema(atras) {
   document.body.classList.remove("in-session", "answered", "explica", "fija");
   if (atras === true) show(nav.tab, nav.arg, true); else go(nav.prev || "home", nav.prev === "country" || nav.prev === "mapas" ? nav.arg : undefined);
 }
+function letreroTema(t, x) {
+  const tel = t.tema.id === "codigos", ej = x.ej?.length && t.pr.estilo === "pueblo" ? x.ej[Math.floor(Math.random() * x.ej.length)] : null;
+  // Con prefijos, un número entero como en un cartel: el resto de cifras da igual
+  const resto = () => Array.from({ length: Math.max(4, 9 - x.k.length) }, () => Math.floor(Math.random() * 10)).join("").replace(/(\d+)(\d{4})$/, (_, a, b) => (a ? a + "-" : "") + b);
+  return t.pr ? letreroHTML(t.pr, paisMapa(t.slug), t.pr.estilo === "paisaje" ? x.nota : x.pone, ej) : `<div class="letrero ${tel ? "tel" : x.html ? "pieza" : ""}">${x.html ? x.html : tel ? `<span>☎</span><b>${esc(x.pone)}</b><i>-${resto()}</i>` : `<b>${esc(x.pone)}</b>`}</div>`;
+}
+const primosDe = (t, x) => (t.tema.id === "codigos" ? t.regs.map((r, k) => k).filter((k) => CODIGOS[paisMapa(t.slug)].c.some(([n, rs]) => n[0] === x.k[0] && rs.includes(k))).map((k) => t.regs[k].nombre) : []);
+// Todos los prefijos que empiezan igual, pintados a la vez y con sus números: lo que se queda es la regla (09, el norte), no el número suelto
+const AMARILLO = "#e0a100";
+function pintaFamilia(m, t, x, mala = []) {
+  if (t.tema.id !== "codigos") return []; const c = CODIGOS[paisMapa(t.slug)], de = new Map();
+  for (const [n, rs] of c.c) if (n[0] === x.k[0]) for (const r of rs) if (t.regs[r]) de.set(r, [...(de.get(r) || []), n]);
+  if (de.size > 40) return [];
+  for (const [r, ns] of de) {
+    const suya = x.r.includes(r), fallada = mala.includes(r);
+    if (!suya && !fallada) L.polygon(t.regs[r].aros, { interactive: false, color: AMARILLO, weight: 1.6, fillColor: "#ffce0b", fillOpacity: .45 }).addTo(m);
+    if (de.size <= 14) nombreEn(m, { ...t.regs[r], nombre: `${(suya ? [x.k] : ns.slice(0, 3)).map((n) => c.t + n).join(" ")}${!suya && ns.length > 3 ? "…" : ""}` }, suya ? "verde" : fallada ? "roja" : "ama");
+  }
+  return [...de.keys()];
+}
+const dichoTema = (t, x, ok, i, nombres, lista, tel, primos) => `<p class="grande"><b>${esc(x.pone)}</b>${t.pr ? `${t.pr.r ? " está en verde." : t.pr.estilo === "escrito" && x.nota ? x.nota === lista ? ` es ${esc(lista)}.` : ` es ${esc(x.nota)}, en ${esc(lista)}.` : t.pr.id === "finales" ? ` es de ${esc(lista)}${x.parte ? `: ahí están ${x.parte} de cada 100` : ""}.` : t.pr.id === "delante" ? `: ${esc(lista)}.` : lista === x.pone ? " está en verde." : ` es de ${esc(lista)}.`}${!ok && i >= 0 && t.regs[i].nombre ? ` Has marcado ${esc(t.regs[i].nombre)}.` : ""}</p>${x.nota && t.pr.estilo !== "escrito" ? `<p class="small muted">${esc(t.pr.id === "finales" ? "Como " + x.nota : x.nota)}</p>` : ""}<p hidden>` : " "}${t.pr ? "" : x.html ? "es lo que has visto." : tel ? `es de ${esc(x.sitio && !nombres.includes(x.sitio) ? x.sitio + ", en " + lista : lista)}.` : "está en verde."}${!t.pr && !ok && i >= 0 && t.regs[i].nombre ? ` Has marcado ${esc(t.regs[i].nombre)}.` : ""}</p>
+        ${primos.length ? `<p class="small muted">${primos.length > 1 ? `<i class="muestra"></i>` : ""}Los que empiezan por ${esc(CODIGOS[paisMapa(t.slug)].t + x.k[0])}: ${esc(primos.slice(0, 7).join(", "))}${primos.length > 7 ? "…" : ""}</p>` : ""}`;
+
+/* ---- Contestar con una lista: en el móvil es más cómodo que buscar la zona en el mapa. El mapa sale después, con la zona pintada ---- */
+const enLista = () => S.settings.enLista ?? matchMedia("(pointer: coarse)").matches;
+const zonasTexto = (l, n = 3) => l.slice(0, n).join(", ") + (l.length > n ? "…" : "");
+const nombresTema = (t, x) => [...new Set(x.r.map((r) => t.regs[r]?.nombre).filter(Boolean))];
+// La buena, dos de cerca y una de lejos. Si el nombre de la zona ya está en la pregunta, no hay lista que valga: al mapa
+function opcionesTema(t, x) {
+  const suyos = nombresTema(t, x), bien = zonasTexto(suyos); if (!bien || t.pr?.r || suyos.includes(x.pone) || !t.items) return null;
+  const vistos = new Set([bien]), c = centro(t.regs[x.r[0]].aros), otras = [];
+  for (const y of shuffle([...t.items])) { if (!y.r.length || y.r.some((r) => x.r.includes(r))) continue; const l = zonasTexto(nombresTema(t, y)); if (l && !vistos.has(l)) { vistos.add(l); otras.push({ l, y, km: kmBetween(c, centro(t.regs[y.r[0]].aros)) }); } }
+  if (otras.length < 2) return null; otras.sort((a, b) => a.km - b.km);
+  const cerca = shuffle(otras.slice(0, 5)).slice(0, 2), lejos = shuffle(otras.filter((o) => !cerca.includes(o))).slice(0, 1); return shuffle([{ l: bien, y: x, si: true }, ...cerca, ...lejos]);
+}
+const cambiaModo = (lista, sigue) => { S.settings.enLista = lista; save(); sigue(); };
+function preguntaEnLista(t, x, opts) {
+  const s = session, tel = t.tema.id === "codigos"; cierraFinal(); document.body.classList.remove("answered", "explica"); document.body.classList.add("fija");
+  app.innerHTML = `<div class="cardscreen enlista"><div class="topbar"><button class="x" id="quit" aria-label="Salir">✕</button><div class="progress"><i style="width:${(t.hechas / t.total) * 100}%"></i></div><span class="small muted">${t.repaso ? "Repaso" : `${t.hechas + 1}/${t.total}`}</span></div>
+    <div class="kind">¿De dónde es?<button class="linkbtn" id="almapa">Marcarlo en el mapa</button></div>
+    <div class="media calle">${letreroTema(t, x)}</div><div class="opts una">${opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="n">${esc(o.l)}</span></button>`).join("")}</div></div><div id="back"></div>`;
+  $("#quit").onclick = () => salTema(); $("#almapa").onclick = () => { t.cola.unshift(x); cambiaModo(false, () => preguntaTema(t)); };
+  document.fonts?.ready.then(() => session === s && ajustaLetrero(app)); ajustaLetrero(app);
+  app.querySelectorAll(".opt").forEach((b) => (b.onclick = () => {
+    const o = opts[+b.dataset.i], ok = !!o.si, i = ok ? x.r[0] : o.y.r[0], nombres = nombresTema(t, x), lista = nombres.slice(0, 5).join(", ") + (nombres.length > 5 ? "…" : "");
+    app.querySelectorAll(".opt").forEach((z, k) => { z.disabled = true; if (opts[k].si) z.classList.add("good"); else if (z === b) z.classList.add("bad"); });
+    if (!t.repaso) { t.hechas++; if (ok) t.bien++; else t.fallos.push(x); t.sabe[x.k] = ok ? Math.min(6, (t.sabe[x.k] ?? 0) + 1) : 0; save(); } else if (!ok) t.cola.push(x);
+    session.done++; suena(ok ? "bien" : "mal");
+    $("#back").innerHTML = `<div class="sheet ${ok ? "good" : "bad"}"><div class="grab"></div><div class="sheet-head"><div class="verdict ${ok ? "good" : "bad"}">${ok ? "✓ ¡Bien!" : "✗ No es de ahí"}</div><button class="btn" id="next">Siguiente</button></div>
+      <div class="sheet-body tema">${mapitaHTML(null, t.slug, zonasTexto(nombres, 2))}${dichoTema(t, x, ok, i, nombres, lista, tel, primosDe(t, x))}</div></div>`;
+    document.body.classList.add("answered", "explica");
+    const pinta = (m, r, slug, grande) => {
+      preparaMapa(m, t); const zona = (r, c, f) => L.polygon(t.regs[r].aros, { interactive: false, color: c, weight: 2, fillColor: c, fillOpacity: f }).addTo(m);
+      const mala = ok ? [] : o.y.r, fam = pintaFamilia(m, t, x, mala); x.r.forEach((r) => zona(r, "#1fae78", .5)); mala.forEach((r) => zona(r, "#ff4d5e", .32));
+      if (!fam.length && x.r.length <= 3) x.r.forEach((r) => nombreEn(m, t.regs[r], "verde")); if (!ok && !mala.some((r) => fam.includes(r)) && mala.length <= 3) mala.slice(0, 1).forEach((r) => nombreEn(m, t.regs[r], "roja"));
+      if (fam.length) m.fitBounds(L.latLngBounds([...x.r, ...mala, ...fam].flatMap((r) => t.regs[r].aros.flat())), { padding: [22, 22], animate: false, maxZoom: 8 }); else encuadra(m, t.slug, false, enTema(t));
+    };
+    ponMapita(null, t.slug, pinta); $("#next").onclick = () => { if (session === s) preguntaTema(t); };
+  }));
+}
 function preguntaTema(t) {
   const x = t.cola.shift();
   if (!x) return finTema(t);
-  const tel = t.tema.id === "codigos", s = session, ej = x.ej?.length && t.pr.estilo === "pueblo" ? x.ej[Math.floor(Math.random() * x.ej.length)] : null;
-  // Con prefijos, un número entero como en un cartel: el resto de cifras da igual
-  const resto = () => Array.from({ length: Math.max(4, 9 - x.k.length) }, () => Math.floor(Math.random() * 10)).join("").replace(/(\d+)(\d{4})$/, (_, a, b) => (a ? a + "-" : "") + b);
+  const enL = enLista() && opcionesTema(t, x); if (enL) return preguntaEnLista(t, x, enL);
+  document.body.classList.remove("fija", "answered", "explica");
+  const tel = t.tema.id === "codigos", s = session;
   pantallaMapa({
-    media: t.pr ? letreroHTML(t.pr, paisMapa(t.slug), t.pr.estilo === "paisaje" ? x.nota : x.pone, ej) : `<div class="letrero ${tel ? "tel" : x.html ? "pieza" : ""}">${x.html ? x.html : tel ? `<span>☎</span><b>${esc(x.pone)}</b><i>-${resto()}</i>` : `<b>${esc(x.pone)}</b>`}</div>`, slug: t.slug, boton: "Es aquí", alSalir: () => salTema(),
+    media: letreroTema(t, x), slug: t.slug, boton: "Es aquí", alSalir: () => salTema(),
     hud: `<div class="dato ancho"><span>${t.repaso ? "Las que has fallado" : `${t.hechas + 1} de ${t.total}`}</span><div class="progress"><i style="width:${(t.hechas / t.total) * 100}%"></i></div></div>`,
-    pregunta: "", listo: (caja) => { caja.classList.add("detema"); $("#aqui").textContent = "Toca en el mapa de dónde es"; document.fonts?.ready.then(() => ajustaLetrero(caja)); requestAnimationFrame(() => { ajustaLetrero(caja); $("#abre") && $("#abre").click(); }); },
+    pregunta: "", listo: (caja) => { caja.classList.add("detema"); if (opcionesTema(t, x)) { const b = document.createElement("button"); b.className = "chip alista"; b.textContent = "Elegir de una lista"; b.onclick = () => { t.cola.unshift(x); cambiaModo(true, () => preguntaTema(t)); }; caja.appendChild(b); } $("#aqui").textContent = "Toca en el mapa de dónde es"; document.fonts?.ready.then(() => ajustaLetrero(caja)); requestAnimationFrame(() => { ajustaLetrero(caja); $("#abre") && $("#abre").click(); }); },
     conMapa: (m, caja) => { preparaMapa(m, t); ponVistas(caja, m, t.slug); }, aros: enTema(t),
     alMarcar: (p, caja, m) => {
       const [ok, i] = acierta(m, t, p, x.r), nombres = x.r.map((r) => t.regs[r].nombre).filter(Boolean);
       x.r.forEach((r) => L.polygon(t.regs[r].aros, { interactive: false, color: "#1fae78", weight: 2, fillColor: "#1fae78", fillOpacity: .4 }).addTo(m));
       if (!ok && i >= 0) L.polygon(t.regs[i].aros, { interactive: false, color: "#ff4d5e", weight: 2, fillColor: "#ff4d5e", fillOpacity: .25 }).addTo(m);
-      if (!ok && i >= 0) nombreEn(m, t.regs[i], "roja"); if (x.r.length <= 3) x.r.forEach((r) => nombreEn(m, t.regs[r], "verde"));
+      const fam = pintaFamilia(m, t, x, !ok && i >= 0 ? [i] : []);
+      if (!ok && i >= 0 && !fam.includes(i)) nombreEn(m, t.regs[i], "roja"); if (x.r.length <= 3) x.r.forEach((r) => fam.includes(r) || nombreEn(m, t.regs[r], "verde"));
       const antesZ = m.getZoom();
       if (!t.repaso) { t.hechas++; if (ok) t.bien++; else t.fallos.push(x); t.sabe[x.k] = ok ? Math.min(6, (t.sabe[x.k] ?? 0) + 1) : 0; save(); } else if (!ok) t.cola.push(x);
       session.done++; suena(ok ? "bien" : "mal");
       const lista = nombres.slice(0, 5).join(", ") + (nombres.length > 5 ? "…" : "");
       // Los que empiezan igual, para que se quede la regla y no el número suelto
-      const primos = tel ? t.regs.map((r, k) => k).filter((k) => CODIGOS[paisMapa(t.slug)].c.some(([n, rs]) => n[0] === x.k[0] && rs.includes(k))).map((k) => t.regs[k].nombre) : [];
+      const primos = primosDe(t, x);
+      app.querySelector(".alista")?.remove();
       $("#back").innerHTML = `<div class="panelj"><div class="verdict ${ok ? "good" : "bad"}">${ok ? "✓ ¡Bien!" : "✗ No era ahí"}</div>
-        <p class="grande"><b>${esc(x.pone)}</b>${t.pr ? `${t.pr.r ? " está en verde." : t.pr.estilo === "escrito" && x.nota ? x.nota === lista ? ` es ${esc(lista)}.` : ` es ${esc(x.nota)}, en ${esc(lista)}.` : t.pr.id === "finales" ? ` es de ${esc(lista)}${x.parte ? `: ahí están ${x.parte} de cada 100` : ""}.` : t.pr.id === "delante" ? `: ${esc(lista)}.` : lista === x.pone ? " está en verde." : ` es de ${esc(lista)}.`}${!ok && i >= 0 && t.regs[i].nombre ? ` Has marcado ${esc(t.regs[i].nombre)}.` : ""}</p>${x.nota && t.pr.estilo !== "escrito" ? `<p class="small muted">${esc(t.pr.id === "finales" ? "Como " + x.nota : x.nota)}</p>` : ""}<p hidden>` : " "}${t.pr ? "" : x.html ? "es lo que has visto." : tel ? `es de ${esc(x.sitio && !nombres.includes(x.sitio) ? x.sitio + ", en " + lista : lista)}.` : "está en verde."}${!t.pr && !ok && i >= 0 && t.regs[i].nombre ? ` Has marcado ${esc(t.regs[i].nombre)}.` : ""}</p>
-        ${primos.length ? `<p class="small muted">Los que empiezan por ${esc(CODIGOS[paisMapa(t.slug)].t + x.k[0])}: ${esc(primos.slice(0, 7).join(", "))}${primos.length > 7 ? "…" : ""}</p>` : ""}
+        ${dichoTema(t, x, ok, i, nombres, lista, tel, primos)}
         <button class="btn" id="next">Siguiente</button></div>`;
       $("#next").onclick = () => { if (session === s) preguntaTema(t); };
       const lugar = x.r.map((r) => centro(t.regs[r].aros)).sort((a, b) => kmBetween(a, p) - kmBetween(b, p))[0];
       requestAnimationFrame(() => {
         if (mapaJ !== m) return; m.invalidateSize();
         const caja2 = app.querySelector(".panelj"), pc = innerWidth >= 900;
-        m.fitBounds(L.latLngBounds([p, lugar, ...x.r.flatMap((r) => t.regs[r].aros.flat())]), { animate: false, maxZoom: Math.max(antesZ, 3) + 1.25, ...(pc ? { paddingTopLeft: [40, 90], paddingBottomRight: [470, 40] } : { paddingTopLeft: [24, 80], paddingBottomRight: [24, caja2.offsetHeight + 24] }) });
+        m.fitBounds(L.latLngBounds([p, lugar, ...[...x.r, ...fam].flatMap((r) => t.regs[r].aros.flat())]), { animate: false, maxZoom: Math.max(antesZ, 3) + 1.25, ...(pc ? { paddingTopLeft: [40, 90], paddingBottomRight: [470, 40] } : { paddingTopLeft: [24, 80], paddingBottomRight: [24, caja2.offsetHeight + 24] }) });
       });
     },
   });
@@ -324,7 +385,7 @@ function preguntaTema(t) {
 function finTema(t) {
   if (!t.repaso && t.fallos.length) { t.repaso = true; t.cola = shuffle([...t.fallos]); return preguntaTema(t); }
   const pct = Math.round((t.bien / t.total) * 100), k = `tema:${t.slug}:${t.tema.id}`, antes = record(k), nuevo = bateRecord(k, pct);
-  apuntaDia(); cierraFinal(); session = null; document.body.classList.remove("in-session"); document.body.dataset.tab = "final"; suena("fin");
+  apuntaDia(); cierraFinal(); session = null; document.body.classList.remove("in-session", "answered", "explica", "fija"); document.body.dataset.tab = "final"; suena("fin");
   const visto = Object.values(t.sabe).filter((n) => n >= 1).length, todo = t.todos;
   app.innerHTML = `<div class="final"><div class="marcador"><span>${flag(t.slug)} ${esc(t.tema.nombre)}</span><b>${t.bien}/${t.total}</b><span>a la primera</span>${nuevo && antes ? "<em>¡Tu mejor ronda!</em>" : ""}</div>
     <div class="progress grande"><i style="width:${(visto / todo) * 100}%"></i></div><p class="small muted center">Te sabes ${visto} de ${todo}</p>

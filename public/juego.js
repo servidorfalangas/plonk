@@ -110,7 +110,9 @@ function limites(slug) {
 function escalaDe(slug) { const l = slug && limites(slug); return l ? Math.max(120, kmBetween(l[0], l[1])) : ESCALA_MUNDO; }
 function creaMapa(el, slug, opts = {}) {
   const m = L.map(el, { zoomControl: false, attributionControl: true, worldCopyJump: true, minZoom: 1, ...opcionesMapa(), ...opts });
-  m.attributionControl.setPrefix(false);
+  if (m.attributionControl) m.attributionControl.setPrefix(false);
+  // Al soltar los dos dedos, Leaflet no avisa de que el zoom ha acabado si no hay que redondearlo: las fronteras se quedaban con las medidas de antes, descolocadas del mapa
+  { let enZoom = false; const acaba = m._moveEnd; m.on("zoomstart", () => (enZoom = true)); m.on("zoomend", () => (enZoom = false)); m._moveEnd = function (z) { return acaba.call(this, z || enZoom); }; }
   m.createPane("base").style.zIndex = 150;
   const pais = slug && codigo(slug);
   const base = GEO && L.polygon(Object.values(GEO), { pane: "base", renderer: L.canvas({ pane: "base" }), interactive: false, color: "#6b7683", weight: .7, fillColor: M_TIERRA, fillOpacity: 1 }).addTo(m);
@@ -393,7 +395,7 @@ function finJuego() {
   mapaJ.fitBounds(todo, { padding: [36, 36], maxZoom: 9, animate: false });
   prefetchAll(); prepareOffline();
 }
-function cierraFinal() { clearInterval(relojJ); document.body.classList.remove("jugando"); if (mapaJ) { mapaJ.stop(); mapaJ.off(); mapaJ.remove(); mapaJ = null; } }
+function cierraFinal() { clearInterval(relojJ); quitaMapita(); document.body.classList.remove("jugando"); if (mapaJ) { mapaJ.stop(); mapaJ.off(); mapaJ.remove(); mapaJ = null; } }
 // Salir a medias: la partida queda guardada
 function salJuego(atras) {
   clearInterval(relojJ); cierraFinal();
