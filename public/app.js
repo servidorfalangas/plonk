@@ -736,10 +736,12 @@ function grade(key, correct) {
 }
 
 // Fallada fuera de su propia pregunta: vuelve mañana
-function aManana(k, cuenta = true) {
-  const c = S.cards[k]; if (!c) return;
-  if (cuenta && c.ivl > 1) { c.lapses++; c.ease = Math.max(1.3, c.ease - .2); }
-  Object.assign(c, { s: "review", step: 2, ivl: 1, due: Math.min(c.due > Date.now() ? c.due : Infinity, Date.now() + DAY - 3 * 3600000) });
+// Sin perder lo andado: si mañana la aciertas, sigue por donde iba. queda: con cuánto del intervalo se queda
+function aManana(k, queda = .4) {
+  const c = S.cards[k], pronto = Date.now() + DAY - 3 * 3600000; if (!c) return;
+  if (c.s === "review" && c.due > Date.now() && c.due <= pronto) return; // ya volvía mañana
+  if (queda < .5) { c.lapses++; c.ease = Math.max(1.3, c.ease - .2); }
+  Object.assign(c, { s: "review", step: 2, ivl: Math.max(1, Math.round(c.ivl * queda)), due: pronto });
 }
 
 /* ---------------- Progreso y desbloqueo ---------------- */
@@ -950,16 +952,17 @@ async function startDailyInner() {
 
 // Si todo lo que toca es de uno o dos países, «¿en qué país estás?» se contesta solo: se mezclan pistas del mismo tipo de sus parecidos y se pregunta si es o no es
 async function mezclaRepaso(queue) {
-  const de = (q) => q.key.split("/")[0], cards = queue.filter((q) => q.type === "card" && !q.q), suyos = [...new Set(cards.map(de))]; if (!cards.length || suyos.length >= 4) return queue;
+  const de = (q) => q.key.split("/")[0], cards = queue.filter((q) => q.type === "card" && !q.q), suyos = [...new Set(cards.map(de))]; if (!cards.length || suyos.length >= 4 || !navigator.onLine) return queue;
   const otros = Object.fromEntries(suyos.map((s) => [s, lookalikes(s, 4)])), faltan = [...new Set(Object.values(otros).flat())]; for (const s of faltan) await loadCountryLocal(s);
   if (navigator.onLine) await conPrisa(loadMany(faltan.filter((s) => !DATA[s])), 6000);
-  const usadas = new Set(), out = [];
+  const usadas = new Set(), out = [], fotos = Object.fromEntries(suyos.map((s) => [s, fotoDe(s, otros[s])]));
   for (const q of queue) {
     if (q.type !== "card" || q.q) { out.push(q); continue; }
     const slug = de(q), t = findTip(q.key.replace(/\|[plz]$/, "")); if (!t) { out.push(q); continue; }
-    const o = shuffle(otros[slug].flatMap((x) => tipsPais(x).filter((y) => y.links.length && seVeEnCalle(y) && !iguales(y).includes(slug) && !usadas.has(y.key) && y.cats.some((c) => t.cats.includes(c)))))[0];
+    // Si la tuya solo se puede enseñar con foto, la otra también: si no, «foto» querría decir «sí»
+    const foto = !conCalle(t), o = foto ? fotos[slug](t) : shuffle(otros[slug].flatMap((x) => tipsPais(x).filter((y) => y.links.length && seVeEnCalle(y) && !iguales(y).includes(slug) && !usadas.has(y.key) && y.cats.some((c) => t.cats.includes(c)))))[0];
     // Sin otra con la que compararla, «¿es o no es?» se contestaría siempre que sí
-    out.push(o ? { ...q, q: "esono", target: slug } : q); if (o) { usadas.add(o.key); out.push({ type: "practice", key: o.key, q: "esono", target: slug, locOnly: true, suya: q.key }); }
+    out.push(o ? { ...q, q: "esono", target: slug, ...(foto ? { foto } : {}) } : q); if (o) { usadas.add(o.key); out.push({ type: "practice", key: o.key, q: "esono", target: slug, suya: q.key, ...(foto ? { foto } : { locOnly: true }) }); }
   }
   // De seis en seis, para que no se adivine por el orden, sin separar una ficha nueva de lo suyo
   for (let i = 0; i < out.length; i += 6) if (out.slice(i, i + 6).every((q) => q.type !== "intro")) out.splice(i, 6, ...shuffle(out.slice(i, i + 6)));
@@ -1358,7 +1361,7 @@ async function nextItem() {
     empiezaP(); return preguntaZona(item, tip, m, spots, hintHTML(item, tip, sitio.r), sitio);
   }
   let loc = null;
-  if (navigator.onLine) {
+  if (navigator.onLine && !item.foto) {
     const pick = sitioPara(tip, session.catId).catch(() => null);
     // Con mala cobertura no se espera eternamente si la pista tiene foto: se pregunta con ella
     loc = await (tip.img && !item.locOnly ? Promise.race([pick, sleep(12000).then(() => null)]) : pick);
@@ -1367,7 +1370,8 @@ async function nextItem() {
   const noPhoto = !loc && !(tip.img && (navigator.onLine || (await imgCached(tip.img))));
   if (!session) return;
   // Practicando con internet, sin sitio no hay pregunta: una foto suelta no es estar en la calle
-  if (!loc && (item.locOnly || noPhoto || (item.type === "practice" && navigator.onLine))) {
+  const delata = item.q === "esono" && item.type === "card" && !item.foto && navigator.onLine; // su pareja sale en la calle: con foto se sabría la respuesta
+  if (!loc && (item.locOnly || noPhoto || delata || (item.type === "practice" && navigator.onLine && !item.foto))) {
     if (item.type === "card" && S.cards[item.key]) {
       if (tip.links.length && !tip.lm && tip.links.every((l) => RES[l] === false)) S.hidden[tip.key] = 1; // ya no tiene ubicaciones
       else S.cards[item.key].due = Date.now() + 3600e3; // sin conexión: más tarde
@@ -1512,11 +1516,12 @@ function answer(item, tip, isLoc, chosen, where) {
   if (item.type === "card") {
     if (!S.cards[item.key]) S.cards[item.key] = newCard();
     again = grade(item.key, correct);
-    if (!again && session.liadas?.includes(item.key)) aManana(item.key, false); else if (!again) { session.aprendidas = (session.aprendidas || 0) + 1; (session.sabidas = session.sabidas || []).push(item.key); }
+    if (!again && session.liadas?.includes(item.key)) aManana(item.key, 1 / S.cards[item.key].ease); else if (!again) { session.aprendidas = (session.aprendidas || 0) + 1; (session.sabidas = session.sabidas || []).push(item.key); }
   }
   // Decir que otro país es el tuyo también es no saberse la pista: la tuya vuelve mañana
   if (!correct && item.suya && !item.retry && !session.inRetry) {
-    const k = item.suya; if (S.cards[k] && !session.liadas?.includes(k)) aManana(k); (session.liadas = session.liadas || []).push(k);
+    const k = item.suya; if (S.cards[k] && !session.liadas?.includes(k)) aManana(k, .6); // confundir otro país con el tuyo es menos grave que no reconocer el tuyo
+    (session.liadas = session.liadas || []).push(k);
     if (session.sabidas?.includes(k)) { session.sabidas = session.sabidas.filter((x) => x !== k); session.aprendidas--; }
     if (session.leccion) (session.res = session.res || {})[k.replace(/\|[pz]$/, "")] = false;
   }
@@ -1532,7 +1537,7 @@ function answer(item, tip, isLoc, chosen, where) {
   if (!correct && again && (item.veces = (item.veces || 0) + 1) >= 3) { Object.assign(S.cards[item.key], { s: "review", step: 2, ivl: 1, due: Date.now() + DAY - 3 * 3600000 }); again = false; }
   // Lo que se pregunta en una lección y ya tocaba repasar cuenta como repasado
   const suya = S.cards[tip.key + (tip.main && item.q !== "mapa" ? "|p" : "|z")];
-  if ((item.repasa || item.sinPista) && !item.retry && !session.inRetry && item.type === "practice" && suya && suya.due <= Date.now()) { grade(tip.key + (tip.main && item.q !== "mapa" ? "|p" : "|z"), correct); if (!correct) Object.assign(suya, { s: "review", step: 2, ivl: 1, due: Date.now() + DAY - 3 * 3600000 }); }
+  if ((item.repasa || item.sinPista) && !item.retry && !session.inRetry && item.type === "practice" && suya && suya.due <= Date.now()) { grade(tip.key + (tip.main && item.q !== "mapa" ? "|p" : "|z"), correct); if (!correct) Object.assign(suya, { s: "review", step: 2, due: Date.now() + DAY - 3 * 3600000 }); }
   if (again) requeue(item, correct ? 4 : 3);
   // Si te has liado con otra que ya conoces, sale enseguida: verlas seguidas es lo que enseña a distinguirlas
   const [esta, otra] = session.lio || []; session.lio = null; const visto = (session.lios = session.lios || []);
@@ -1639,7 +1644,8 @@ async function renderHome() {
   rollDay();
   await Promise.all([...new Set([...S.unlocked, ...cursosEmpezados().slice(0, 12)])].map(loadCountryLocal));
   if (currentTab !== "home") return;
-  const due = dueCards().length;
+  if (!session) for (const s of Object.keys(S.curso || {})) if (DATA[s]) recupera(s);
+  const due = dueCards().length, esperan = LM ? 0 : Object.entries(S.cards).filter(([k, c]) => k.includes("/lm:") && c.due <= Date.now()).length;
   const fresh = Math.min(newLeftToday(), newTipsAvailable(999).length || (S.unlocked.some((s) => !DATA[s]) ? newLeftToday() : 0));
   const daily = getSnapshot("daily"), prac = getSnapshot("practice"), part = juegoGuardado(), dias = diasSeguidos();
   const level = S.settings.level, clave = level + (conAnteriores(level) ? "+" : ""), rec = record("mundo:" + clave), n = due + fresh;
@@ -1654,6 +1660,7 @@ async function renderHome() {
         ${nivelHTML(level)}
         <p class="rec">${esc(descNivel(level))}. ${rec ? `Tu récord: <b>${miles(rec)}</b>` : "Máximo: 25.000 puntos"}</p></div></section>
     <div class="lista tres">
+      ${!LM && esperan ? filaHTML('id="faltan"', "mapa", "Faltan tus mapas en este aparato", `${esperan} ${esperan === 1 ? "pista de tu repaso espera" : "pistas de tu repaso esperan"} a que los cargues`) : ""}
       ${prac ? filaHTML('id="cont"', "libro", "Seguir practicando", esc(snapshotLabel(prac).replace(/^Continuar /, ""))) : ""}
       ${n || daily ? filaHTML('id="start"', "libro", daily ? "Seguir el repaso" : "Repaso de hoy", daily ? esc(snapshotLabel(daily)) : (n > TANDA + 5 ? `${n} pistas, de ${TANDA} en ${TANDA}` : `${n} ${n === 1 ? "pista" : "pistas"} de las que ya has visto`)) : ""}
       ${filaHTML('id="jpais"', "mapa", "Jugar en un país", "Las cinco rondas en el que elijas")}
@@ -1664,6 +1671,7 @@ async function renderHome() {
     ${cursoHTML()}
     <div id="install" style="margin-top:14px">${installHTML(false)}</div>
     <p class="small muted" style="margin-top:40px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google. Mapas © OpenStreetMap, OpenMapTiles (con OpenFreeMap) y geoBoundaries (CC BY 4.0). Pueblos de GeoNames (CC BY 4.0) y prefijos de libphonenumber (Apache 2.0).</p>`;
+  if ($("#faltan")) $("#faltan").onclick = () => { go("settings"); setTimeout(() => $("#lmimp")?.scrollIntoView({ block: "center" }), 400); };
   $("#todos").onclick = () => go("practice"); app.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => startPractice(b.dataset.c, S.settings.level)));
   setTimeout(() => ponPortada(app.querySelector(".hero .vista")), 60);
   drawWorld(app.querySelector(".world"));

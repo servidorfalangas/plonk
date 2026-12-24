@@ -142,23 +142,26 @@ function otrosDe(slug, otros) {
   const igual = (t, x) => new RegExp(`(also|similar|same|common)[^.]{0,60}\\b${BY_SLUG[x].title}\\b|\\b${BY_SLUG[x].title}\\b[^.]{0,60}(also|similar|same)`, "i").test(textoDe(t));
   return (t) => { const c = l.filter((o) => !usadas.has(o.key) && o.cats.some((k) => t.cats.includes(k)) && !igual(t, o.slug) && !iguales(t).includes(o.slug)), o = c[Math.floor(Math.random() * c.length)] || null; if (o) usadas.add(o.key); return o; };
 }
+// Sin calle donde verla (o el coche, que en la calle casi no asoma) se pregunta con la foto. Y entonces la del otro país también va con foto: si no, se delata
+const conCalle = (t) => seVeEnCalle(t) && (!!t.lm || t.links.some((l) => RES[l] !== false) || !!parejaLM(t));
+const fotoDe = (slug, otros) => { const usadas = new Set(), l = otros.flatMap((x) => shuffle(tipsPais(x).filter((o) => o.img && !o.graf && !iguales(o).includes(slug)))); return (t) => { const c = l.filter((o) => !usadas.has(o.key) && o.cats[0] === t.cats[0] && !iguales(t).includes(o.slug)), o = c[Math.floor(Math.random() * c.length)] || null; if (o) usadas.add(o.key); return o; }; };
 const fuerza = (t) => { const c = S.cards[t.key + (t.main ? "|p" : "|z")]; return c ? c.ivl - c.lapses * 2 + Math.random() : Math.random() * 2; }; // cuánto te la sabes
 function colaLeccion(slug, l, todas, otros) {
-  const zona = (t) => !t.main, pareja = otrosDe(slug, otros), k = (t) => t.key + (t.main ? "|p" : "|z");
-  const suya = (t) => (zona(t) ? { type: "practice", key: t.key, q: "mapa" } : { type: "practice", key: t.key, q: "esono", target: slug });
-  const ajena = (t, o) => ({ type: "practice", key: o.key, q: "esono", target: slug, suya: k(t) });
+  const zona = (t) => !t.main, pareja = otrosDe(slug, otros), parejaFoto = fotoDe(slug, otros), k = (t) => t.key + (t.main ? "|p" : "|z");
+  const suya = (t) => (zona(t) ? { type: "practice", key: t.key, q: "mapa" } : { type: "practice", key: t.key, q: "esono", target: slug, ...(conCalle(t) ? {} : { foto: true }) });
+  const ajena = (t, o) => ({ type: "practice", key: o.key, q: "esono", target: slug, suya: k(t), ...(conCalle(t) ? {} : { foto: true }) });
   // Dos preguntas por pista. La suya sale siempre al menos una vez; en la otra, casi siempre, la de otro país: así ni se queda sin preguntar ni vale contestar que sí a todo
   const plan = new Map(), calles = (t) => (t.lm ? t.lm.k : t.links.filter((l) => RES[l] !== false).length);
   const pregunta = (t, vuelta) => {
-    if (zona(t) || !seVeEnCalle(t)) return suya(t);
-    if (!plan.has(t.key)) { const x = Math.random(); plan.set(t.key, { o: pareja(t), va: x < .4 ? 1 : x < .8 || calles(t) < 2 ? 2 : 0 }); }
+    if (zona(t)) return suya(t);
+    if (!plan.has(t.key)) { const x = Math.random(); plan.set(t.key, { o: conCalle(t) ? pareja(t) : parejaFoto(t), va: x < .4 ? 1 : x < .8 || calles(t) < 2 ? 2 : 0 }); }
     const { o, va } = plan.get(t.key), es = !o || va !== vuelta;
-    if (vuelta === 1 && o) return { type: "practice", key: es ? t.key : o.key, q: "pais", among: [slug, o.slug], ...(es ? {} : { suya: k(t) }) };
+    if (vuelta === 1 && o && conCalle(t)) return { type: "practice", key: es ? t.key : o.key, q: "pais", among: [slug, o.slug], ...(es ? {} : { suya: k(t) }) };
     return es ? suya(t) : ajena(t, o);
   };
-  const deAntes = (t) => { const o = !zona(t) && Math.random() < .5 && pareja(t); return { ...(o ? ajena(t, o) : suya(t)), repasa: true }; };
+  const deAntes = (t) => { const o = !zona(t) && Math.random() < .5 && (conCalle(t) ? pareja(t) : parejaFoto(t)); return { ...(o ? ajena(t, o) : suya(t)), repasa: true }; };
   // Se empieza por lo que peor te sabes de lecciones anteriores: acordarse cuesta, y es lo que hace que se quede
-  const antes = todas.slice(0, todas.indexOf(l)).filter((x) => !x.prueba && hecha(slug, x) && (x.nivel > 1) === (l.nivel > 1)).flatMap((x) => x.tips).filter((t) => zona(t) || seVeEnCalle(t)).map((t) => [t, fuerza(t)]).sort((a, b) => a[1] - b[1]).map(([t]) => t);
+  const antes = todas.slice(0, todas.indexOf(l)).filter((x) => !x.prueba && hecha(slug, x) && (x.nivel > 1) === (l.nivel > 1)).flatMap((x) => x.tips).map((t) => [t, fuerza(t)]).sort((a, b) => a[1] - b[1]).map(([t]) => t);
   const toca = (t) => (S.cards[t.key + (t.main ? "|p" : "|z")]?.due || 1e15) <= Date.now(), previas = S.lecHoy?.d === today() && S.lecHoy.n >= 2 ? 4 : 2; antes.sort((a, b) => toca(b) - toca(a));
   const cola = antes.slice(0, previas).map(deAntes);
   for (let i = 0; i < l.tips.length; i += 2) {
@@ -173,7 +176,7 @@ function colaLeccion(slug, l, todas, otros) {
 function colaPrueba(slug, l, todas, otros) {
   const peor = l.tips.map((t) => [t, fuerza(t)]).sort((a, b) => a[1] - b[1]).map(([t]) => t), sin = { type: "practice", sinPista: true };
   if (l.nivel > 1) return shuffle(peor.slice(0, 8)).map((t) => ({ ...sin, key: t.key, q: "mapa" }));
-  const pareja = otrosDe(slug, otros), suyas = peor.filter(seVeEnCalle).slice(0, 6), ajenas = suyas.map((t) => [t, pareja(t)]).filter(([, o]) => o).slice(0, 5);
+  const pareja = otrosDe(slug, otros), suyas = peor.filter(conCalle).slice(0, 6), ajenas = suyas.map((t) => [t, pareja(t)]).filter(([, o]) => o).slice(0, 5);
   return shuffle([...suyas.map((t) => ({ ...sin, key: t.key })), ...ajenas.map(([t, o]) => ({ ...sin, key: o.key, suya: t.key + "|p" }))]).map((q) => ({ ...q, q: "esono", target: slug }));
 }
 // Lo que se enseña en una lección vuelve mañana y, si aciertas, cada vez más tarde. Lo de una región se pregunta en su mapa
@@ -224,20 +227,37 @@ function finLeccion(s) {
 }
 
 // Dónde se ve una pista de región: las zonas donde caen sus sitios y las que nombra el texto
-const ACOMPANA = /(?:^|[^\w])(In|The|Of|And|Or|Most|Mostly|Only|Around|Near|Across|From|Also|While|Both|Rural|Central|(?:North|South|East|West)(?:ern|east|west|eastern|western)?|State|Province|Region|Parts?)[ ]$/;
-// Las regiones que nombra el texto. «Todo menos Yamaguchi» no es Yamaguchi, «Eure-et-Loir» no es Eure y «Catalunya Nord» no es Nord
+// Las regiones donde el texto afirma que se ve la pista. Nombrarla no basta: «no es tan común en León», «se parece a la de Iowa»,
+// «California no usa…» o «todo menos Yamaguchi» no cuentan. Ante la duda, no: siempre quedan las de sus sitios de verdad
+const ACOMPANA = /(?:^|[^\w])(In|The|Of|And|Or|Most|Mostly|Mainly|Only|Around|Near|Across|From|Also|While|Both|Rural|Central|(?:North|South|East|West)(?:ern|eastern|western)|State|Province|Region|Parts?)[ ]$/;
+const LO_AFIRMA = /\b(common\w*|found|seen|exclusive\w*|unique\w*|typical\w*|most(ly)?|main(ly)?|usual\w*|concentrated|located|grown?|sight|hotspots?|only|use[sd]?|ha[sv]e?|often|known|frequent\w*|appear\w*|present|exists?|(states?|provinces?|regions?|prefectures?) (of|like))\b|\bwhere ?:/i;
+const LO_COMPARA = /\b(except\w*|excluding|unlike|less(er)?|least|rare(ly)?|uncommon\w*|unusual|just like|names? of|similar\w*|similiar\w*|confus\w*|mistak\w*|mix(ed)? up|differ\w*|instead|alike|looks? like|looking|resembl\w*|compared?|elsewhere|rather than|as opposed|other than|apart from|aside from|outside|border(s|ing)? (of|with)|between|stands? for)\b/i;
+const LO_NIEGA = /\b(not|no|never|none|nor|without|lacks?|absent|standard|normal|regular)\b|n['’]t\b/i;
 function dichasEn(tip, m) {
-  let x = textoDe({ text: tip.text.map((l) => l + " .") }).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(except(ing)?|excluding|apart from|aside from|other than|but not|not (found |seen |used |common |present )?(in|to be confused)|never in|rarely in)\b[^.;:)\n]*/gi, " . ").replace(/\b(unlike|rather than|as opposed to|outside( of)?|similar to|resembl\w+|confused with|compared to)\b[^.,;:)\n]*/gi, " . ");
-  const nombres = m.r.map(([n], i) => [i, String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim()]).filter(([, n]) => n.length > 3).sort((a, b) => b[1].length - a[1].length), out = [];
-  for (const [i, n] of nombres) {
-    const re = new RegExp(`(?<![\\w-])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[ -]/g, "[ -]")}(?![\\w-])`, "gi");
-    x = x.replace(re, (v, pos, todo) => {
-      const antes = todo.slice(0, pos), luego = todo.slice(pos + v.length); if (!/^[A-Z]/.test(v)) return v;
-      const pegadoA = /[A-Z][\w']*[ -]$/.test(antes) && !ACOMPANA.test(antes), pegadoL = /^[ -][A-Z]/.test(luego) && !/^ (State|Province|Region|Oblast|Krai|Prefecture|County|Island|Republic|Department|District)/.test(luego) && !/^ (and|or)\b/i.test(luego);
-      if (!pegadoA && !pegadoL && !out.includes(i)) out.push(i); return "·".repeat(v.length); // tapado: así «Mato Grosso do Sul» no cuenta también como Mato Grosso
+  const sinTildes = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, ""), entero = sinTildes(textoDe({ text: tip.text.map((l) => l + " .\n") })).replace(/\bNOTES?\s*:[\s\S]*/i, "");
+  // Primero los nombres largos, y se tapan: «Mato Grosso do Sul» no cuenta también como Mato Grosso
+  let x = entero; const salen = [];
+  for (const [i, n] of m.r.map(([n], i) => [i, sinTildes(n).trim()]).filter(([, n]) => n.length > 3).sort((a, b) => b[1].length - a[1].length)) {
+    x = x.replace(new RegExp(`(?<![\\w-])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[ -]/g, "[ -]")}(?![\\w-])`, "gi"), (v, pos) => {
+      const antes = entero.slice(0, pos), luego = entero.slice(pos + v.length); if (!/^[A-Z]/.test(v)) return v;
+      // Pegado a otro nombre es otra cosa: «Catalunya Nord», «West Virginia», «Riau Islands»
+      const pegado = (/[A-Z][\w']*[ -]$/.test(antes) && !ACOMPANA.test(antes)) || (/^[ -][A-Z]/.test(luego) && !/^ (State|Province|Region|Oblast|Krai|Prefecture|County|Island|Republic|Department|District|And|Or)\b/.test(luego));
+      if (!pegado) salen.push([pos, pos + v.length, i]); return "\u00b7".repeat(v.length);
     });
   }
-  return out;
+  const out = new Set(); let previo = null;
+  for (const [de, a, i] of salen.sort((p, q) => p[0] - q[0])) {
+    const enLista = previo && /^\s*(,|and|or|&|,\s*(and|or))\s*(the )?((north|south|east|west)\w* )?$/i.test(entero.slice(previo.a, de));
+    let si = enLista && previo.si;
+    if (!enLista) {
+      // La frase donde está, sin lo que haya al otro lado de un «pero» o un «mientras que»; «A diferencia de Bahía, …» solo afecta a Bahía
+      const corte = /[.;\n()]|\b(but|however|while|whereas|although|though)\b/gi; let ini = 0, fin = entero.length; for (const c of entero.matchAll(corte)) { if (c.index < de) ini = c.index + c[0].length; else if (c.index >= a) { fin = c.index; break; } }
+      let frase = entero.slice(ini, de); const coma = /^\s*(unlike|as opposed to|compared to|apart from|aside from|similar to)\b[^,]*,/i.exec(frase); if (coma) frase = frase.slice(coma[0].length); const tras = entero.slice(a, fin);
+      si = LO_AFIRMA.test(frase + " " + tras) && !LO_COMPARA.test(frase + " " + tras) && !LO_NIEGA.test(frase.slice(frase.lastIndexOf(",") + 1).slice(-45)) && !LO_NIEGA.test(tras.slice(0, 25)) && !/\b(north|south|east|west)(east|west)? of $/i.test(frase.replace(/\b(in|across|throughout) the (north|south|east|west)\w* of $/i, "")) ;
+    }
+    if (si) out.add(i); previo = { a, si };
+  }
+  return [...out];
 }
 function zonasDe(tip, m, spots) {
   const n = new Map(), todos = spots.slice(0, 40).map((s) => [s, regionAt(m, s.x, s.y)]); for (const [, i] of todos) if (i >= 0) n.set(i, (n.get(i) || 0) + 1);
