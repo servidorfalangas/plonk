@@ -758,3 +758,10 @@ h3 { font-size: 1.05rem; font-weight: 700; color: var(--text); margin: 28px 0 10
 @media (min-width: 900px) { body[data-tab=countries] .search { margin: 0; max-width: 420px; } .raton .mapa { opacity: 1; } }
 .hud .x, .cover .x { color: #fff; }
 @media (max-width: 899px) { .fichas.siete { grid-template-columns: repeat(3, 1fr); gap: 16px 10px; } .fichas.siete .fi { aspect-ratio: 1; margin-bottom: 7px; } .fichas.siete b { font-size: .95rem; line-height: 1.2; } }
+
+/* Los niveles y su casilla */
+.incluye { display: inline-flex; align-items: center; gap: 9px; min-height: 40px; padding: 4px 6px; font-size: .95rem; color: var(--muted); cursor: pointer; pointer-events: auto; }
+.incluye input { width: 19px; height: 19px; margin: 0; accent-color: var(--accent); flex: none; } .incluye:has(input:checked) { color: var(--text); } .incluye.nada { visibility: hidden; }
+.hero .incluye { color: #d9dcde; }
+/* El mapa se redibuja mientras hace zoom: lo que va encima se escala desde la esquina */
+.leaflet-overlay-pane svg, .leaflet-overlay-pane canvas, .leaflet-base-pane canvas { transform-origin: 0 0; }

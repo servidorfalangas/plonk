@@ -52,15 +52,50 @@ const buscaLM = (slug, id) => (LMT[slug] || []).find((t) => t.id === id) || null
 // Guía y mapas juntos. Una pista que sale igual en medio mundo no sirve para adivinar el país
 // (y los nombres de provincias solo dicen algo dentro de su país)
 const sirvePais = (t) => !t.lm || ((t.lm.p || []).length <= 3 && !t.cats.includes("carteles"));
-// Cuánto cuesta: 1, lo típico de un país; 2, menos conocido; 3, lo que solo se da en una región o necesita saber mucho.
-// Lo dice el mapa de donde sale: los de «reconoce cada país» son lo típico; los de un solo país, para expertos
-const LM_TIPICO = /identify every country|beginner|roadlines|learnable world|road ?signs|bollards|license plates|chevron/i, LM_MUNDO = /world|europe|asia|africa|america|intermediate|every country|landscapes|all poles|spotlights|bus stop|learnable meta/i, LM_UNO = /mexico|canada|usa|united states|greenland|argentina|germany/i;
-function dificultad(t) {
-  if (!t.lm) return t.main ? 1 : 3;
-  if (t.lm.i === "b") return 1;
-  const m = LM?.autores?.[t.lm.a]?.[0] || ""; if (t.lm.z || LM_UNO.test(m)) return 3;
-  return LM_TIPICO.test(m) ? 1 : LM_MUNDO.test(m) ? 2 : 3;
+// De qué mapa sale ayuda a saber si es típica: los de «reconoce cada país» lo son; los de un solo país, para expertos
+const LM_TIPICO = /identify every country|beginner|roadlines|learnable world|road ?signs|bollards|license plates|chevron/i, LM_MUNDO = /world|europe|asia|africa|america|intermediate|every country|landscapes|all poles|spotlights|bus stop|learnable meta/i, LM_UNO = /mexico|canada|usa|united states|greenland|argentina|germany|region|antarctica|australia|bangladesh|bhutan|russia|spain|philippines|georgia|hungary|indian?\b|kazakhstan|mongolia|japan|vietnam|netherlands|paraguay|brazil|swed|south africa/i;
+// Y el propio texto lo dice a veces: «en la zona resaltada», «solo en la región de…»
+const LM_ZONAL = /highlighted (area|region|zone|part)|only (be )?(found|seen|used) in (the )?(\w+ )?(region|state|province|area|part)|in the (far )?(north|south|east|west)\w* (part|of|region)/i;
+// «Brittany - Architecture», «North - Cactus»: aunque venga en un mapa del mundo, es cosa de una zona
+const LM_REGION = /\b(north|south|east|west|central|centre)(ern|east|west)?\b|\b(coast|border|islands?|province|national park|balearic|catalonia|galicia|andalusia|arag[oó]n|castile|alps|alsace|brittany|scotland|bavaria|sicily|sardinia|hokkaido|okinawa|noronha|patagonia|bali|sumatra|kalimantan|sulawesi|kanji|yukon|qu[eé]bec|ontario|skåne|dagestan|siberia|palawan|tasmania|canary|formentera|fuerteventura|gibraltar)\b/i;
+const LM_ANCHAS = ["arquitectura", "naturaleza", "senales", "idioma"]; // aquí lo típico de un país son dos cosas
+const nombrePista = (t) => ((t.lm ? t.lm.n : "") || t.text?.[0] || t.key).toLowerCase().replace(/[^a-zà-ÿ0-9 ]/g, "").replace(/s\b/g, "").trim();
+// 1, lo más básico de ese país en cada tipo (su bolardo, su línea y su poste de siempre); 2, lo demás que se ve por todo el país pero es menos común; 3, lo raro o de una sola región
+const NIVEL_PISTAS = new WeakMap();
+function nivelesDe(l) {
+  const n = new Map(), g = {};
+  for (const t of l) {
+    const m = LM?.autores?.[t.lm.a]?.[0] || "", bol = t.lm.i === "b", tip = bol || LM_TIPICO.test(m);
+    if (!bol && (t.lm.z || LM_UNO.test(m) || LM_ZONAL.test((t.lm.t || []).join(" ")) || LM_REGION.test((t.lm.n || "").split(/ [-–:] |: /)[0]) || /^license plates? [-–:] /i.test(t.lm.n || "") || !(tip || LM_MUNDO.test(m)))) { n.set(t.id, 3); continue; }
+    n.set(t.id, 2); if (!sirvePais(t)) continue;
+    const c = t.cats[0] || "otros", k = nombrePista(t), G = (g[c] = g[c] || {}), x = (G[k] = G[k] || { n: 0, l: [] }); x.l.push(t.id); x.n += (tip ? 60 : 20) + Math.min(t.lm.k, 40);
+  }
+  // Cuantos más mapas la traen y más sitios tiene, más común es
+  for (const c in g) Object.values(g[c]).sort((a, b) => b.n - a.n).slice(0, LM_ANCHAS.includes(c) ? 2 : 1).forEach((x) => x.l.forEach((id) => n.set(id, 1)));
+  return n;
 }
+function dificultad(t) {
+  if (t.lm) { const l = LMT[t.slug]; if (!l) return 2; if (!NIVEL_PISTAS.has(l)) NIVEL_PISTAS.set(l, nivelesDe(l)); return NIVEL_PISTAS.get(l).get(t.id) || 2; }
+  // En la guía, lo primero que cuenta de cada tipo es lo básico
+  if (!t.main) return 3; const d = DATA[t.slug]; if (!d) return 1;
+  if (!NIVEL_PISTAS.has(d)) { const vistas = new Set(), uno = new Set(); for (const x of allTips(t.slug)) { const c = x.cats?.[0] || "otros"; if (x.links.length && !vistas.has(c)) { vistas.add(c); uno.add(x.key); } } NIVEL_PISTAS.set(d, uno); }
+  return NIVEL_PISTAS.get(d).has(t.key) ? 1 : 2;
+}
+const NUM_NIVEL = { facil: 1, medio: 2, dificil: 3 };
+// Cada nivel va por su cuenta, salvo que pidas incluir los de antes
+const conAnteriores = (level) => level !== "facil" && !!S.settings.anteriores;
+const delNivel = (t, level, mas = conAnteriores(level)) => { const d = dificultad(t), n = NUM_NIVEL[level]; return mas ? d <= n : d === n; };
+function descNivel(level) {
+  if (!LM) return LEVELS[level].desc;
+  if (conAnteriores(level)) return level === "medio" ? "Lo menos común, y también lo básico" : "Todo: lo básico, lo menos común y lo raro";
+  return LEVELS[level].pista;
+}
+const nivelHTML = (level) => `<div class="seg">${Object.entries(LEVELS).map(([id, l]) => `<button data-l="${id}" class="${id === level ? "on" : ""}">${l.name}</button>`).join("")}</div>
+  <label class="incluye${level === "facil" ? " nada" : ""}"><input type="checkbox" id="anteriores" ${S.settings.anteriores ? "checked" : ""} ${level === "facil" ? "disabled" : ""}><span>Incluir los anteriores</span></label>`;
+const ataNivel = (pinta) => {
+  app.querySelectorAll("[data-l]").forEach((b) => (b.onclick = () => { S.settings.level = b.dataset.l; save(); pinta(); }));
+  $("#anteriores").onchange = (e) => { S.settings.anteriores = e.target.checked; save(); pinta(); };
+};
 
 const todasTips = (slug, zonas) => [...allTips(slug, zonas), ...tipsLM(slug).filter((t) => zonas || (t.main && sirvePais(t)))];
 const tipsPais = (slug) => [...allTips(slug), ...tipsLM(slug).filter((t) => sirvePais(t) && dificultad(t) < 3)];

@@ -74,15 +74,15 @@ function diasSeguidos() {
   while (hay.has(k())) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
-const claveRecord = (g) => (g.slug ? "pais:" + g.slug : "mundo:" + g.level);
+const claveRecord = (g) => (g.slug ? "pais:" + g.slug : "mundo:" + g.level + (g.mas ? "+" : ""));
 const record = (k) => (S.records || {})[k] || 0;
 function bateRecord(k, n) { if (n <= record(k)) return false; (S.records = S.records || {})[k] = n; save(); return true; }
 
 /* ---------------- Puntos ---------------- */
-// 5000 si clavas el sitio y va bajando con la distancia, según lo grande que sea el mapa
-const puntos = (km, escala) => (km <= escala / 400 ? 5000 : Math.round(5000 * Math.exp((-10 * km) / escala)));
-const ESCALA_MUNDO = 14917;
-const kmTexto = (km) => (km < 1 ? "menos de 1 km" : km < 10 ? `${km.toFixed(1).replace(".", ",")} km` : `${miles(km)} km`);
+// La fórmula de GeoGuessr: en el mundo hay que estar a menos de 150 m para los 5000, y a 22 km son 4927
+const puntos = (km, escala) => (km <= .025 ? 5000 : Math.round(5000 * Math.exp((-10 * km) / escala)));
+const ESCALA_MUNDO = 14916.862;
+const kmTexto = (km) => (km < 1 ? `${Math.max(1, Math.round(km * 1000))} m` : km < 10 ? `${km.toFixed(1).replace(".", ",")} km` : `${miles(km)} km`);
 
 /* ---------------- Mapa ---------------- */
 let GEO = null, leafletListo = null;
@@ -108,12 +108,12 @@ function limites(slug) {
 }
 function escalaDe(slug) { const l = slug && limites(slug); return l ? Math.max(120, kmBetween(l[0], l[1])) : ESCALA_MUNDO; }
 function creaMapa(el, slug, opts = {}) {
-  const m = L.map(el, { zoomControl: false, attributionControl: true, worldCopyJump: true, minZoom: 1, maxZoom: 14, zoomSnap: .25, ...opts });
+  const m = L.map(el, { zoomControl: false, attributionControl: true, worldCopyJump: true, minZoom: 1, ...opcionesMapa(), ...opts });
   m.attributionControl.setPrefix(false);
   m.createPane("base").style.zIndex = 150;
   const pais = slug && codigo(slug);
-  if (GEO) L.polygon(Object.values(GEO), { pane: "base", renderer: L.canvas({ pane: "base" }), interactive: false, color: "#6b7683", weight: .7, fillColor: M_TIERRA, fillOpacity: 1 }).addTo(m);
-  capaMapa(m);
+  const base = GEO && L.polygon(Object.values(GEO), { pane: "base", renderer: L.canvas({ pane: "base" }), interactive: false, color: "#6b7683", weight: .7, fillColor: M_TIERRA, fillOpacity: 1 }).addTo(m);
+  capaMapa(m); if (m.capaGL && base) m.whenReady(() => setTimeout(() => m.capaGL.getMaplibreMap()?.once("idle", () => { if (m._mapPane) base.remove(); })));
   if (pais && GEO && GEO[pais] && !window.maplibregl) L.polygon(GEO[pais], { interactive: false, color: "#2b46d6", weight: 1.5, opacity: .7, fill: false }).addTo(m);
   return m;
 }
@@ -157,7 +157,7 @@ async function jugar({ slug = null, level = S.settings.level, sigue = null } = {
     } else await loadCountry(slug);
     if (currentTab !== tab) return;
     pool = pool.filter((x) => DATA[x]);
-    juego = sigue ? { ...sigue } : { v: 1, t0: Date.now(), slug, level, tiempo: S.settings.tiempo || 0, rondas: [] };
+    juego = sigue ? { ...sigue } : { v: 1, t0: Date.now(), slug, level, mas: conAnteriores(level), tiempo: S.settings.tiempo || 0, rondas: [] };
     juego.pool = pool;
     if (!sigue) S.settings.lastGame = { slug, level }, save();
     session = { mode: "juego", queue: [], retryQueue: [], done: 0 };
@@ -171,11 +171,13 @@ async function jugar({ slug = null, level = S.settings.level, sigue = null } = {
 // Un sitio real de Street View que no haya salido ya en la partida
 async function buscaSitio() {
   const g = juego, usados = new Set(g.rondas.map((r) => r.link)), paises = g.rondas.map((r) => r.key.split("/")[0]);
-  const orden = shuffle([...g.pool]).sort((a, b) => paises.includes(a) - paises.includes(b));
+  // Como en GeoGuessr, los países que más salen allí salen más; los pequeños, de vez en cuando
+  const lista = unlockOrder(), peso = new Map(g.pool.map((x) => { const i = lista.indexOf(x); return [x, Math.random() ** (1 / (i < 25 ? 4 : i < 70 ? 2 : 1))]; }));
+  const orden = [...g.pool].sort((a, b) => paises.includes(a) - paises.includes(b) || peso.get(b) - peso.get(a));
   let intentos = 0;
   // Con tus mapas, siempre un sitio elegido a mano donde se ve una pista, que se enseña al terminar. Primero se sortea el tipo, para que haya de todo
   for (const x of orden) {
-    const l = tipsLM(x).filter((t) => sirvePais(t) && quedanLM(t) && (g.slug || dificultad(t) <= { facil: 1, medio: 2 }[g.level] || g.level === "dificil")); if (!l.length) continue;
+    const l = tipsLM(x).filter((t) => sirvePais(t) && quedanLM(t) && (g.slug || delNivel(t, g.level, g.mas))); if (!l.length) continue;
     for (const t of porTurnos(shuffle([...l]), (q) => q.cats[0] || "").slice(0, 4)) { const r = await sitioLM(t); if (juego !== g) return null; if (r && !yaVisto(r)) return { key: t.key, link: r.link, r }; }
   }
   // Sin ellos: más de la mitad, un sitio cualquiera del país que no haya salido nunca, y a ratos los de la guía
@@ -205,10 +207,10 @@ async function unPueblo(slug) {
 // La calle de la portada: un sitio bonito y con pista, que será tu primera ronda si le das a Jugar
 let PORTADA = null;
 async function eligePortada() {
-  const level = S.settings.level; if (!LM || !navigator.onLine) return null; if (PORTADA && PORTADA.level === level) return PORTADA;
+  const level = S.settings.level; if (!LM || !navigator.onLine) return null; if (PORTADA && PORTADA.level === level + conAnteriores(level)) return PORTADA;
   for (const x of shuffle(levelCountries(level)).slice(0, 12)) {
-    await cargaMetas(x); const l = shuffle(tipsLM(x).filter((t) => sirvePais(t) && quedanLM(t) && t.cats.some((c) => c === "naturaleza" || c === "arquitectura") && dificultad(t) < 3));
-    for (const t of l.slice(0, 2)) { const r = await sitioLM(t); if (r && !yaVisto(r)) return (PORTADA = { level, key: t.key, link: r.link, r }); }
+    await cargaMetas(x); const l = shuffle(tipsLM(x).filter((t) => sirvePais(t) && quedanLM(t) && t.cats.some((c) => c === "naturaleza" || c === "arquitectura") && delNivel(t, level)));
+    for (const t of l.slice(0, 2)) { const r = await sitioLM(t); if (r && !yaVisto(r)) return (PORTADA = { level: level + conAnteriores(level), key: t.key, link: r.link, r }); }
   }
   return null;
 }
@@ -224,7 +226,7 @@ async function siguienteRonda() {
   let ronda = abierta;
   if (!ronda) {
     app.innerHTML = `<div class="juego"><div class="carga"><b>Ronda ${g.rondas.length + 1}</b><span>Viajando…</span></div></div>`;
-    const suya = !g.rondas.length && !g.slug && PORTADA && PORTADA.level === g.level && !yaVisto(PORTADA.r) ? { key: PORTADA.key, link: PORTADA.link, r: PORTADA.r } : null; if (suya) { PORTADA = null; await loadCountryLocal(suya.key.split("/")[0]); }
+    const suya = !g.rondas.length && !g.slug && PORTADA && PORTADA.level === g.level + !!g.mas && !yaVisto(PORTADA.r) ? { key: PORTADA.key, link: PORTADA.link, r: PORTADA.r } : null; if (suya) { PORTADA = null; await loadCountryLocal(suya.key.split("/")[0]); }
     const s = suya || (await (sitioListo || buscaSitio())); sitioListo = null;
     if (juego !== g) return;
     if (!s) { toast("No se encontró ningún sitio que funcione. Prueba en un rato"); return salJuego(); }
@@ -413,10 +415,15 @@ async function jugarRacha() {
     const faltan = shuffle(slugs.filter((x) => !DATA[x])), hay = slugs.length - faltan.length;
     if (hay < 12) await loadMany(faltan.slice(0, 12 - hay), (i, n) => { if (currentTab === tab) loadingScreen(`Preparando países… ${i}/${n}\n(solo la primera vez)`); });
     if (currentTab !== tab) return;
-    const pool = slugs.filter((x) => DATA[x]), listas = shuffle(pool.map((x) => shuffle((LM && tipsLM(x).length ? tipsLM(x).filter((t) => sirvePais(t) && (level === "dificil" || dificultad(t) <= (level === "facil" ? 1 : 2))) : allTips(x, true)).filter((t) => t.links.length)))), cola = [];
-    while (cola.length < 150 && listas.some((l) => l.length)) for (const l of listas) if (l.length) cola.push(l.shift());
+    const pool = slugs.filter((x) => DATA[x]), cola = [];
+    // Primero lo del nivel; si se queda corta, sigue con lo demás para que la racha no se corte sola
+    for (const suyo of [true, false]) {
+      if (cola.length >= 60) break;
+      const listas = shuffle(pool.map((x) => shuffle((LM && tipsLM(x).length ? tipsLM(x).filter(sirvePais) : allTips(x, true)).filter((t) => t.links.length && delNivel(t, level) === suyo))));
+      while (cola.length < 150 && listas.some((l) => l.length)) for (const l of listas) if (l.length) cola.push(l.shift());
+    }
     if (!cola.length) { toast("No hay sitios para jugar ahora mismo"); return go("home"); }
-    beginSession({ mode: "racha", level, pool, queue: cola.map((t) => ({ type: "practice", key: t.key, q: "pais", locOnly: true })) });
+    beginSession({ mode: "racha", level: level + (conAnteriores(level) ? "+" : ""), pool, queue: cola.map((t) => ({ type: "practice", key: t.key, q: "pais", locOnly: true })) });
   } finally { starting = false; }
 }
 function finRacha(s) {

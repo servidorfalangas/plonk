@@ -11,7 +11,7 @@ function estiloMapa() {
   const de = (...c) => ["in", ["get", "class"], ["literal", c]];
   const via = (id, clases, min, color, w) => ({ id, type: "line", source: "o", "source-layer": "transportation", minzoom: min, filter: de(...clases), layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": color, "line-width": w } });
   const sitio = (id, filter, min, max, t, mas = {}) => ({ id, type: "symbol", source: "o", "source-layer": "place", minzoom: min, maxzoom: max, filter,
-    layout: { "text-field": nombre, "text-font": [mas.negrita ? "Noto Sans Bold" : "Noto Sans Regular"], "text-size": t, "text-max-width": 7, "text-padding": 2, "symbol-sort-key": ["coalesce", ["get", "rank"], 99], ...(mas.l || {}) },
+    layout: { "text-field": nombre, "text-font": mas.negrita ? ["Noto Sans Bold"] : ["case", ["==", ["get", "capital"], 2], ["literal", ["Noto Sans Bold"]], ["literal", ["Noto Sans Regular"]]], "text-size": t, "text-max-width": 7, "text-padding": 2, "symbol-sort-key": ["coalesce", ["get", "rank"], 99], ...(mas.l || {}) },
     paint: { "text-color": mas.c || M_TINTA, "text-halo-color": M_HALO, "text-halo-width": 1.6 } });
   const rango = ["coalesce", ["get", "rank"], 9], grande = (a, b) => ["case", ["<=", rango, 2], a, b];
   return {
@@ -56,10 +56,45 @@ function cargaGL() {
   })().catch(() => { glListo = null; return false; }));
 }
 const CREDITO_OSM = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+const conGL = () => !!(window.maplibregl && L.maplibreGL);
+// Con MapLibre el zoom no salta de nivel en nivel ni estira una foto: se redibuja en cada fotograma
+const opcionesMapa = () => (conGL() ? { zoomAnimation: false, zoomSnap: 0, scrollWheelZoom: false, doubleClickZoom: false, maxZoom: 17 } : { zoomSnap: .25, maxZoom: 17 });
 function capaMapa(m) {
-  if (window.maplibregl && L.maplibreGL) try {
-    const g = L.maplibreGL({ style: estiloMapa(), attributionControl: false, fadeDuration: 0, interactive: false, padding: innerWidth >= 900 ? .5 : .25, updateInterval: 16 }).addTo(m);
+  if (conGL()) try {
+    const g = L.maplibreGL({ style: estiloMapa(), attributionControl: false, fadeDuration: 0, interactive: false, padding: .15, cancelPendingTileRequestsWhileZooming: false, maxTileCacheZoomLevels: 12, refreshExpiredTiles: false });
+    g._throttledUpdate = g._update; g.addTo(m);
+    // En el mismo fotograma que las chinchetas, para que nada baile
+    m.on("move zoom zoomend", () => { const gl = g.getMaplibreMap(); if (gl && gl.isStyleLoaded()) gl.redraw(); });
+    zoomSuave(m); m.capaGL = g;
     m.attributionControl.addAttribution(CREDITO_OSM + ', <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, © OpenMapTiles'); return g;
   } catch {}
   return L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: CREDITO_OSM }).addTo(m);
+}
+function zoomSuave(m) {
+  let meta = null, punto = null, lugar = null, antes = 0, raf = 0;
+  const limita = (z) => Math.max(m.getMinZoom(), Math.min(m.getMaxZoom(), z));
+  const para = () => { if (!raf) return; cancelAnimationFrame(raf); raf = 0; meta = null; m._moveEnd(true); };
+  const paso = (t) => {
+    raf = 0; if (!m._loaded || !m._mapPane) return;
+    const dt = Math.min(50, Math.max(8, t - antes)); antes = t;
+    let z = m.getZoom() + (meta - m.getZoom()) * (1 - Math.exp(-dt / 65)); const fin = Math.abs(meta - z) < .004; if (fin) z = meta;
+    m._move(m.unproject(m.project(lugar, z).subtract(punto.subtract(m.getSize().divideBy(2))), z), z);
+    if (fin) { meta = null; m._moveEnd(true); } else raf = requestAnimationFrame(paso);
+  };
+  const ve = (cuanto, p) => {
+    const z = limita((raf ? meta : m.getZoom()) + cuanto); if (!raf && z === m.getZoom()) return;
+    // Desde el centro exacto: con los píxeles redondeados, el sitio se iría corriendo a cada golpe de rueda
+    if (!raf || !punto || !punto.equals(p)) lugar = m.unproject(m.project(m.getCenter(), m.getZoom()).add(p.subtract(m.getSize().divideBy(2))), m.getZoom());
+    punto = p; meta = z;
+    if (!raf) { m._stop(); m._moveStart(true, false); antes = performance.now(); raf = requestAnimationFrame(paso); }
+  };
+  const centro = () => m.getSize().divideBy(2);
+  m.zoomIn = (n = 1) => (ve(n, centro()), m); m.zoomOut = (n = 1) => (ve(-n, centro()), m);
+  L.DomEvent.on(m.getContainer(), "wheel", (e) => {
+    L.DomEvent.stop(e); const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1); if (!px) return;
+    // Un golpe de rueda, casi un nivel; con el panel táctil (deltas pequeños), poco a poco
+    ve(-Math.max(-1, Math.min(1, px / (e.ctrlKey ? 30 : 120))), m.mouseEventToContainerPoint(e));
+  });
+  m.on("dblclick", (e) => ve(1, e.containerPoint));
+  m.on("mousedown", para); m.on("unload", () => cancelAnimationFrame(raf));
 }

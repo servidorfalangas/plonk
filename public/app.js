@@ -29,9 +29,9 @@ function family(slug) { const c = (BY_SLUG[slug]?.code || "").slice(0, 2).toUppe
 const START_UNLOCKED = 3;
 const UNLOCK_THRESHOLD = 0.8;
 const LEVELS = {
-  facil: { name: "Fácil", desc: "Los 25 países que más salen", pista: "Lo típico de cada país", count: 25 },
-  medio: { name: "Medio", desc: "Los 70 países más comunes", pista: "Más países y pistas menos conocidas", count: 70 },
-  dificil: { name: "Difícil", desc: "Todos los países de Plonkit", pista: "Todo, hasta lo que solo sale en una región", count: Infinity },
+  facil: { name: "Fácil", desc: "Los 25 países que más salen", pista: "Lo más básico de todos los países", count: 25 },
+  medio: { name: "Medio", desc: "Los 70 países más comunes", pista: "Lo menos común de todos los países", count: 70 },
+  dificil: { name: "Difícil", desc: "Todos los países de Plonkit", pista: "Lo muy raro y lo que solo sale en una región", count: Infinity },
 };
 const CATS = [
   { id: "mezcla", name: "Todo mezclado", icon: ic("mezcla") },
@@ -353,7 +353,7 @@ function unlockOrder() {
   return [...easy, ...slugs.filter((s) => !easy.includes(s))];
 }
 function levelCountries(level) {
-  return unlockOrder().slice(0, LEVELS[level].count === Infinity ? undefined : LEVELS[level].count);
+  return unlockOrder().slice(0, LM || LEVELS[level].count === Infinity ? undefined : LEVELS[level].count);
 }
 
 function idStep(d) { return d.steps.find((s) => /^identif/i.test(s.title)) || d.steps[0]; }
@@ -915,8 +915,7 @@ async function startPractice(catId, level) {
 async function startPracticeInner(catId, level) {
   const tab = currentTab;
   loadingScreen("Preparando…");
-  // Con tus mapas, el nivel va por lo difícil de la pista: en fácil también entran Malasia o Chequia
-  const slugs = levelCountries(LM && level === "facil" ? "medio" : LM && level === "medio" && catId !== "ubicacion" ? "dificil" : level);
+  const slugs = levelCountries(level);
   const missing = [];
   const deMapas = !!CATS.find((c) => c.id === catId)?.lm; // para estos no hace falta la guía
   for (const s of slugs) if (!(await loadCountryLocal(s))) missing.push(s);
@@ -925,27 +924,22 @@ async function startPracticeInner(catId, level) {
   if (currentTab !== tab) return;
   const loaded = slugs.filter((s) => DATA[s] || tipsLM(s).length);
   // «¿Qué país es?» solo se pregunta con pistas que distinguen países. En Ubicación aleatoria vale cualquier sitio
-  // Gastados los sitios de las generales, entran las de zona del mismo tipo: el objeto está ahí igual y así no se repite
   const conTipo = (l) => l.filter((t) => t.links.length && (catId === "mezcla" || catId === "ubicacion" || (t.cats || []).includes(catId)));
-  // Fácil, lo típico de cada país; medio, también lo menos conocido; difícil, hasta lo que solo sale en una región
-  const tope = catId === "ubicacion" ? 3 : { facil: 1, medio: 2, dificil: 3 }[level], tengo = LM && loaded.some((s) => tipsLM(s).length);
-  const guia = deMapas ? [] : tengo ? (catId === "ubicacion" ? [] : loaded.flatMap((s) => conTipo(allTips(s)))) : loaded.flatMap((s) => { if (catId === "ubicacion") return conTipo(allTips(s, true)); const l = conTipo(allTips(s)); return catId === "mezcla" || l.some(porEstrenar) ? l : [...conTipo(allTips(s, true)).filter((t) => !t.main && porEstrenar(t)), ...l]; });
-  const todas = conTipo(loaded.flatMap((s) => tipsLM(s).filter(sirvePais))); let mias = [];
-  // De algunos tipos (prefijos, ciudades) casi no hay nada típico: se sube de dificultad hasta tener de sobra
-  for (let d = tope; d <= 3; d++) { mias = todas.filter((t) => dificultad(t) <= d); if (mias.length + guia.length >= 20 && new Set(mias.map((t) => t.slug)).size >= 6) break; }
-  // En difícil, sobre todo lo difícil
-  if (tope === 3 && catId !== "ubicacion") { const duras = shuffle(mias.filter((t) => dificultad(t) === 3)), resto = shuffle(mias.filter((t) => dificultad(t) < 3)); mias = [...duras, ...resto.slice(0, Math.max(20, Math.round(duras.length / 2)))]; }
-  const pool = [...guia, ...mias];
-  if (!pool.length) { toast(deMapas && !LM ? "Para esto hay que cargar tus mapas" : "No hay pistas de este tipo en este nivel"); return go("practice"); }
+  const tengo = LM && loaded.some((s) => tipsLM(s).length);
+  const guia = deMapas || (tengo && catId === "ubicacion") ? [] : loaded.flatMap((s) => conTipo(allTips(s, true))), todas = [...guia, ...conTipo(loaded.flatMap((s) => tipsLM(s).filter(sirvePais)))];
+  if (!todas.length) { toast(deMapas && !LM ? "Para esto hay que cargar tus mapas" : "No hay pistas de este tipo en este nivel"); return go("practice"); }
   // Reparte entre países para que no salga siempre el mismo. Tus mapas van por delante de la guía, que tiene un sitio o dos por pista
-  const byCountry = {}, azar = new Map(pool.map((t) => [t, Math.random() + (t.lm || catId === "ubicacion" ? 0 : .6)]));
-  for (const t of antesNuevas([...pool].sort((a, b) => azar.get(a) - azar.get(b)))) (byCountry[t.slug] = byCountry[t.slug] || []).push(t);
-  const picked = [];
-  const lists = shuffle(Object.values(byCountry));
-  for (let i = 0; picked.length < 32 && lists.some((l) => l.length); i++) {
-    const l = lists[i % lists.length];
-    if (l.length) picked.push(l.shift());
-  }
+  const picked = [], coge = (l) => {
+    const porPais = {}, azar = new Map(l.map((t) => [t, Math.random() + (t.lm || catId === "ubicacion" ? 0 : .6)]));
+    for (const t of [...l].sort((a, b) => azar.get(a) - azar.get(b))) (porPais[t.slug] = porPais[t.slug] || []).push(t);
+    const listas = shuffle(Object.values(porPais).map((x) => (catId === "mezcla" ? porTurnos(x, (t) => t.cats?.[0] || "") : x)));
+    for (let i = 0; picked.length < 32 && listas.some((x) => x.length); i++) { const x = listas[i % listas.length]; if (x.length) picked.push(x.shift()); }
+  };
+  // Primero, lo del nivel. De algunos tipos (ciudades, prefijos) hay muy poco de un nivel, o ya lo has visto todo: entonces se completa con el de al lado
+  const n = NUM_NIVEL[level], suyas = todas.filter((t) => delNivel(t, level)), resto = todas.filter((t) => !delNivel(t, level)).map((t) => [t, Math.abs(dificultad(t) - n)]);
+  const faltan = () => picked.length < 20;
+  coge(suyas.filter(porEstrenar)); for (const d of [1, 2]) if (faltan()) coge(resto.filter(([t, x]) => x === d && porEstrenar(t)).map(([t]) => t));
+  if (faltan()) coge(todas.filter((t) => !picked.includes(t)));
   // Una ciudad o una carretera se busca en el mapa de su país
   const enSuMapa = new Set(); if (LM_ZONA.includes(catId)) await Promise.all([...new Set(picked.filter((t) => !t.main).map((t) => t.slug))].map(async (s) => { if (await countryMap(s)) enSuMapa.add(s); }));
   if (currentTab !== tab) return;
@@ -972,7 +966,7 @@ function lookalikes(slug, n) {
     counts.forEach(([x]) => add(x));
   }
   const cats = BY_SLUG[slug]?.cat || [];
-  for (const x of levelCountries("medio")) if ((BY_SLUG[x]?.cat || []).some((c) => cats.includes(c))) add(x);
+  for (const x of unlockOrder().slice(0, 70)) if ((BY_SLUG[x]?.cat || []).some((c) => cats.includes(c))) add(x);
   return out.slice(0, n);
 }
 
@@ -1536,7 +1530,7 @@ async function renderHome() {
   const due = dueCards().length;
   const fresh = Math.min(newLeftToday(), newTipsAvailable(999).length || (S.unlocked.some((s) => !DATA[s]) ? newLeftToday() : 0));
   const daily = getSnapshot("daily"), prac = getSnapshot("practice"), part = juegoGuardado(), dias = diasSeguidos();
-  const level = S.settings.level, rec = record("mundo:" + level), n = due + fresh;
+  const level = S.settings.level, clave = level + (conAnteriores(level) ? "+" : ""), rec = record("mundo:" + clave), n = due + fresh;
   const tipos = ["bolardos", "lineas", "postes", "senales", "matriculas", "arquitectura", "naturaleza", "coche"].map((id) => CATS.find((c) => c.id === id));
   app.innerHTML = `
     <section class="hero"><div class="vista"><div class="world"></div></div>
@@ -1545,13 +1539,13 @@ async function renderHome() {
         <p class="lema">Cinco calles de verdad. Mira bien y márcalas en el mapa.</p>
         ${part ? `<button class="btn big" id="sigue">Seguir en la ronda ${Math.min(RONDAS, part.hechas + 1)} de ${RONDAS}</button><div style="height:10px"></div>` : ""}
         <button class="btn big ${part ? "ghost" : ""}" id="jugar">${part ? "Partida nueva" : "Jugar"}</button>
-        <div class="seg">${Object.entries(LEVELS).map(([id, l]) => `<button data-l="${id}" class="${id === level ? "on" : ""}">${l.name}</button>`).join("")}</div>
-        <p class="rec">${esc(LEVELS[level].desc)}. ${rec ? `Tu récord: <b>${miles(rec)}</b>` : "Máximo: 25.000 puntos"}</p></div></section>
+        ${nivelHTML(level)}
+        <p class="rec">${esc(descNivel(level))}. ${rec ? `Tu récord: <b>${miles(rec)}</b>` : "Máximo: 25.000 puntos"}</p></div></section>
     <div class="lista tres">
       ${prac ? filaHTML('id="cont"', "libro", "Seguir practicando", esc(snapshotLabel(prac).replace(/^Continuar /, ""))) : ""}
       ${n || daily ? filaHTML('id="start"', "libro", daily ? "Seguir el repaso" : "Repaso de hoy", daily ? esc(snapshotLabel(daily)) : `${n} ${n === 1 ? "pista" : "pistas"} de las que ya has visto`) : ""}
       ${filaHTML('id="jpais"', "mapa", "Jugar en un país", "Las cinco rondas en el que elijas")}
-      ${filaHTML('id="jracha"', "racha", "Racha de países", "Uno detrás de otro hasta que falles", record("racha:" + level) || "")}
+      ${filaHTML('id="jracha"', "racha", "Racha de países", "Uno detrás de otro hasta que falles", record("racha:" + clave) || "")}
     </div>
     <div class="cabecera"><h2>Practica una cosa</h2><button class="enlace" id="todos">Ver todas</button></div>
     <div class="tira">${tipos.map((c) => fichaHTML(`data-c="${c.id}"`, c.id, c.name, "", fotoTipo(c.id))).join("")}</div>
@@ -1565,7 +1559,7 @@ async function renderHome() {
   $("#jugar").onclick = () => { if (part && !confirm("¿Empezar otra? La que tienes a medias se pierde.")) return; olvidaJuego(); jugar({ level: S.settings.level }); };
   if ($("#sigue")) $("#sigue").onclick = () => jugar({ sigue: part });
   $("#jpais").onclick = () => go("pick"); $("#jracha").onclick = jugarRacha;
-  app.querySelectorAll("[data-l]").forEach((b) => (b.onclick = () => { S.settings.level = b.dataset.l; save(); const y = scrollY; renderHome().then(() => scrollTo(0, y)); }));
+  ataNivel(() => { const y = scrollY; renderHome().then(() => scrollTo(0, y)); });
   ataCurso();
   if ($("#start")) $("#start").onclick = () => (daily ? resumeSnapshot("daily") : startDaily());
   if ($("#cont")) $("#cont").onclick = () => resumeSnapshot("practice");
@@ -1582,7 +1576,7 @@ function renderPractice() {
   const GRUPOS = [["En la carretera", ["bolardos", "lineas", "guardarrailes", "chevrons", "postes", "infraestructura", "rutas"]], ["Señales y letras", ["senales", "stop", "peatones", "escudos", "matriculas", "idioma", "telefonos"]],
     ["El sitio y lo que pasa por él", ["naturaleza", "vegetacion", "arquitectura", "ciudades", "paradas", "vehiculos", "coche"]]];
   app.innerHTML = `
-    <div class="cabecera"><h1>Practicar</h1><div class="nivel"><div class="seg">${Object.entries(LEVELS).map(([id, l]) => `<button data-l="${id}" class="${id === level ? "on" : ""}">${l.name}</button>`).join("")}</div><p class="small muted">${esc(LM ? LEVELS[level].pista : LEVELS[level].desc)}</p></div></div>
+    <div class="cabecera"><h1>Practicar</h1><div class="nivel">${nivelHTML(level)}<p class="small muted">${esc(descNivel(level))}</p></div></div>
     ${metasHTML(true)}
     <div class="lista tres">${snap ? filaHTML('id="cont"', "libro", "Seguir donde lo dejaste", esc(snapshotLabel(snap).replace(/^Continuar /, ""))) : ""}${lp && lpLabel ? filaHTML('id="repeat"', "racha", "Repetir lo último", esc(lpLabel)) : ""}${["mezcla", "ubicacion"].slice(0, snap && lp ? 1 : 2).map((id) => filaHTML(`data-c="${id}"`, id, id === "mezcla" ? "Todo mezclado" : "Sitios al azar", id === "mezcla" ? "Pistas de todos los tipos" : "Sin decirte en qué fijarte")).join("")}</div>
     ${GRUPOS.map(([n, ids]) => { const l = ids.map(hay).filter(Boolean); return l.length ? `<h3>${n}</h3><div class="fichas siete">${l.map((c) => fichaHTML(`data-c="${c.id}"`, c.id, c.name, "", fotoTipo(c.id))).join("")}</div>` : ""; }).join("")}
@@ -1595,7 +1589,7 @@ function renderPractice() {
   if ($("#cont")) $("#cont").onclick = () => resumeSnapshot("practice");
   if ($("#repeat")) $("#repeat").onclick = () => { clearSnapshot("practice"); lp.countries ? startCountryPractice(lp.countries) : startPractice(lp.catId, lp.level); };
   app.querySelectorAll("[data-rc]").forEach((b) => (b.onclick = () => go("country", b.dataset.rc)));
-  app.querySelectorAll("[data-l]").forEach((b) => (b.onclick = () => { S.settings.level = b.dataset.l; save(); renderPractice(); }));
+  ataNivel(renderPractice);
   app.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => startPractice(b.dataset.c, S.settings.level)));
 }
 
