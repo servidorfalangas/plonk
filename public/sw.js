@@ -1,5 +1,5 @@
-const VERSION = "plonk-v38";
-const SHELL = ["/", "/style.css?v=38", "/lib/tesela.js?v=38", "/vias.js?v=38", "/sitios.js?v=38", "/sincro.js?v=38", "/metas.js?v=38", "/mapa.js?v=38", "/juego.js?v=38", "/curso.js?v=38", "/subtemas.js?v=38", "/temas.js?v=38", "/app.js?v=38", "/manifest.webmanifest", "/mapas/mundo.json", "/fuentes/overpass-latin.woff2", "/icon.svg", "/icon-180.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
+const VERSION = "plonk-v39";
+const SHELL = ["/", "/style.css?v=39", "/lib/tesela.js?v=39", "/vias.js?v=39", "/sitios.js?v=39", "/sincro.js?v=39", "/metas.js?v=39", "/mecanicas.js?v=39", "/mapa.js?v=39", "/juego.js?v=39", "/curso.js?v=39", "/subtemas.js?v=39", "/temas.js?v=39", "/app.js?v=39", "/manifest.webmanifest", "/mapas/mundo.json", "/fuentes/overpass-latin.woff2", "/icon.svg", "/icon-180.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 
 self.addEventListener("install", (e) => {
   // cache: "reload" para no guardar una copia vieja de la caché del navegador

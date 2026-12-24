@@ -177,13 +177,13 @@ async function buscaSitio() {
   let intentos = 0;
   // Con tus mapas, siempre un sitio elegido a mano donde se ve una pista, que se enseña al terminar. Primero se sortea el tipo, para que haya de todo
   for (const x of orden) {
-    const l = tipsLM(x).filter((t) => sirvePais(t) && quedanLM(t) && (g.slug || delNivel(t, g.level, g.mas))); if (!l.length) continue;
+    const l = tipsLM(x).filter((t) => sirvePais(t) && quedanLM(t) && seVeEnCalle(t) && (g.slug || delNivel(t, g.level, g.mas))); if (!l.length) continue;
     for (const t of porTurnos(shuffle([...l]), (q) => q.cats[0] || "").slice(0, 4)) { const r = await sitioLM(t); if (juego !== g) return null; if (r && !yaVisto(r)) return { key: t.key, link: r.link, r }; }
   }
   // Sin ellos: más de la mitad, un sitio cualquiera del país que no haya salido nunca, y a ratos los de la guía
   if (!LM && Math.random() < .6) for (const x of orden.slice(0, 6)) { if (!hayCalle(x)) continue; const p = await unPueblo(x); if (juego !== g) return null; if (p) return p; }
   for (let vuelta = 0; vuelta < (g.slug ? 1 : 2); vuelta++) for (const x of orden) {
-    const pistas = shuffle(DATA[x].steps.flatMap((s) => s.tips).filter((t) => t.links.length && !t.graf && !S.hidden[x + "/" + t.id]));
+    const pistas = shuffle(DATA[x].steps.flatMap((s) => s.tips).filter((t) => t.links.length && !t.graf && !S.hidden[x + "/" + t.id] && seVeEnCalle(t)));
     for (const t of pistas.slice(0, g.slug ? 40 : 2)) {
       const tm = withMeta(t, x), v = viaDe(tm) ? (await conPrisa(sitiosVia(tm, t.links[0]), 5000, [])).filter((r) => !yaVisto(r) && !(S.sinCalle || {})[r.link]) : [];
       if (juego !== g) return null;
@@ -419,7 +419,7 @@ async function jugarRacha() {
     // Primero lo del nivel; si se queda corta, sigue con lo demás para que la racha no se corte sola
     for (const suyo of [true, false]) {
       if (cola.length >= 60) break;
-      const listas = shuffle(pool.map((x) => shuffle((LM && tipsLM(x).length ? tipsLM(x).filter(sirvePais) : allTips(x, true)).filter((t) => t.links.length && delNivel(t, level) === suyo))));
+      const listas = shuffle(pool.map((x) => shuffle((LM && tipsLM(x).length ? tipsLM(x).filter(sirvePais) : allTips(x, true)).filter((t) => t.links.length && seVeEnCalle(t) && delNivel(t, level) === suyo))));
       while (cola.length < 150 && listas.some((l) => l.length)) for (const l of listas) if (l.length) cola.push(l.shift());
     }
     if (!cola.length) { toast("No hay sitios para jugar ahora mismo"); return go("home"); }
@@ -470,7 +470,7 @@ function preguntaPais(item, tip, loc, hint) {
   const k = codigo(tip.slug);
   pantallaMapa({
     media: loc ? svHTML(loc) : `<div class="clue loading-img">${imgHTML(tip.img)}</div>`, hud: hudSesion(), alSalir: quitSession,
-    pregunta: `${loc ? "¿En qué país estás?" : "¿De qué país es esta pista?"}${hint}`, boton: "Es este país", listo: vigilaMedia(item, tip, loc),
+    pregunta: `${loc ? "¿En qué país estás?" : delCoche(tip) ? "¿De qué país es este coche?" : "¿De qué país es esta pista?"}${hint}`, boton: "Es este país", listo: vigilaMedia(item, tip, loc),
     alMarcar: (p, caja, m) => {
       const g = iguales(tip).find((x) => enPais(codigo(x), p)), suyo = enPais(k, p) || juntoA(k, p, 60), delGemelo = !suyo && !!g, ok = suyo || delGemelo, otro = ok ? null : paisDe(p);
       const l = limites(tip.slug), sitio = loc && (loc.a || loc.o) ? [loc.a, loc.o] : l ? [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2] : p;

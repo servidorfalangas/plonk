@@ -953,7 +953,7 @@ async function startPracticeInner(catId, level) {
   if (currentTab !== tab) return;
   const loaded = slugs.filter((s) => DATA[s] || tipsLM(s).length);
   // «¿Qué país es?» solo se pregunta con pistas que distinguen países. En Ubicación aleatoria vale cualquier sitio
-  const conTipo = (l) => l.filter((t) => t.links.length && (catId === "mezcla" || catId === "ubicacion" || (t.cats || []).includes(catId)));
+  const conTipo = (l) => l.filter((t) => t.links.length && (catId === "coche" ? !delCoche(t) || t.img : seVeEnCalle(t)) && (catId === "mezcla" || catId === "ubicacion" || (t.cats || []).includes(catId)));
   const tengo = LM && loaded.some((s) => tipsLM(s).length);
   const guia = deMapas || (tengo && catId === "ubicacion") ? [] : loaded.flatMap((s) => conTipo(allTips(s, true))), todas = [...guia, ...conTipo(loaded.flatMap((s) => tipsLM(s).filter(sirvePais)))];
   if (!todas.length) { toast(deMapas && !LM ? "Para esto hay que cargar tus mapas" : "No hay pistas de este tipo en este nivel"); return go("practice"); }
@@ -1026,7 +1026,7 @@ async function startCountryPractice(selected) {
   } finally { starting = false; }
 }
 function oneCountryQueue(slug, others, mapa) {
-  const where = mapa ? porTurnos(antesNuevas(shuffle(todasTips(slug, true).filter((t) => !t.main && t.links.length))), (t) => subDe(t) || "") : [];
+  const where = mapa ? porTurnos(antesNuevas(shuffle(todasTips(slug, true).filter((t) => !t.main && t.links.length && seVeEnCalle(t)))), (t) => subDe(t) || "") : [];
   const yes = antesNuevas(shuffle(todasTips(slug).filter((t) => t.links.length)));
   // Los «no» salen de los parecidos, por turnos y con los mismos tipos de pista (poste con poste, señal con señal)
   const cats = new Set(yes.flatMap((t) => t.cats));
@@ -1305,8 +1305,9 @@ async function nextItem() {
     if (!sitio) { if (session.counted) session.shown--; session.current = null; return nextItem(); }
     return preguntaZona(item, tip, m, spots, hintHTML(item, tip, sitio.r), sitio);
   }
-  let loc = null;
-  if (navigator.onLine) {
+  // El coche ya no se ve en la calle: se pregunta con la foto en la que sale
+  let loc = null; const conFoto = delCoche(tip) && !!tip.img; if (delCoche(tip) && !conFoto) { session.current = null; return nextItem(); }
+  if (navigator.onLine && !conFoto) {
     const pick = sitioPara(tip, session.catId).catch(() => null);
     // Con mala cobertura no se espera eternamente si la pista tiene foto: se pregunta con ella
     loc = await (tip.img && !item.locOnly ? Promise.race([pick, sleep(12000).then(() => null)]) : pick);
@@ -1315,7 +1316,7 @@ async function nextItem() {
   const noPhoto = !loc && !(tip.img && (navigator.onLine || (await imgCached(tip.img))));
   if (!session) return;
   // Practicando con internet, sin sitio no hay pregunta: una foto suelta no es estar en la calle
-  if (!loc && (item.locOnly || noPhoto || (item.type === "practice" && navigator.onLine))) {
+  if (!loc && (item.locOnly || noPhoto || (item.type === "practice" && navigator.onLine && !conFoto))) {
     if (item.type === "card" && S.cards[item.key]) {
       if (tip.links.length && !tip.lm && tip.links.every((l) => RES[l] === false)) S.hidden[tip.key] = 1; // ya no tiene ubicaciones
       else S.cards[item.key].due = Date.now() + 3600e3; // sin conexión: más tarde
@@ -1380,7 +1381,7 @@ function showCard(item, tip, loc) {
   cierraFinal();
   const isIt = item.q === "esono", igual = iguales(tip); // el que tiene la pista igual no sale de opción: no habría forma de saberlo
   const opts = isIt ? [] : item.among ? shuffle([tip.slug, ...shuffle(item.among.filter((x) => x !== tip.slug)).slice(0, 3)]) : options(tip.slug, (session.pool || COUNTRIES.map((c) => c.slug)).filter((s) => !igual.includes(s)));
-  const ask = isIt ? `${flag(item.target)} ¿Esto es ${esc(countryName(item.target))}?` : item.among && item.among.length === 2 ? (loc ? "¿En cuál de los dos estás?" : "¿De cuál de los dos es?") : loc ? "¿En qué país estás?" : "¿De qué país es esta pista?";
+  const ask = isIt ? `${flag(item.target)} ¿Esto es ${esc(countryName(item.target))}?` : item.among && item.among.length === 2 ? (loc ? "¿En cuál de los dos estás?" : "¿De cuál de los dos es?") : loc ? "¿En qué país estás?" : delCoche(tip) ? "¿De qué país es este coche?" : "¿De qué país es esta pista?";
   app.innerHTML = `<div class="cardscreen">${topbar()}
     <div class="kind">${ask}${hintHTML(item, tip, loc)}</div>
     <div class="media">${loc ? svHTML(loc) : `<div class="clue loading-img">${imgHTML(tip.img)}</div>`}</div>
@@ -1544,9 +1545,9 @@ async function show(tab, arg, back) {
   document.body.dataset.tab = tab;
   if (trObserver) { trObserver.disconnect(); trObserver = null; }
   document.body.classList.remove("fija");
-  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab || (tab === "country" && b.dataset.tab === "countries") || ((tab === "pick" || tab === "mapas") && b.dataset.tab === "practice")));
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab || (tab === "country" && b.dataset.tab === "countries") || ((tab === "pick" || tab === "mapas" || tab === "mecanicas") && b.dataset.tab === "practice")));
   window.scrollTo(0, 0);
-  const screens = { home: renderHome, practice: renderPractice, countries: renderCountries, country: renderCountry, settings: renderSettings, pick: renderPick, mapas: renderMapas };
+  const screens = { home: renderHome, practice: renderPractice, mecanicas: renderMecanicas, countries: renderCountries, country: renderCountry, settings: renderSettings, pick: renderPick, mapas: renderMapas };
   await screens[tab](arg);
   // Al volver a una lista larga, se queda por donde ibas
   if (back && currentTab === tab && !session) window.scrollTo(0, scrollPos[tab] || 0);
@@ -1608,13 +1609,13 @@ function renderPractice() {
   app.innerHTML = `
     <div class="cabecera"><h1>Practicar</h1><div class="nivel">${nivelHTML(level)}<p class="small muted">${esc(descNivel(level))}</p></div></div>
     ${metasHTML(true)}
-    <div class="lista tres">${snap ? filaHTML('id="cont"', "libro", "Seguir donde lo dejaste", esc(snapshotLabel(snap).replace(/^Continuar /, ""))) : ""}${lp && lpLabel ? filaHTML('id="repeat"', "racha", "Repetir lo último", esc(lpLabel)) : ""}${["mezcla", "ubicacion"].slice(0, snap && lp ? 1 : 2).map((id) => filaHTML(`data-c="${id}"`, id, id === "mezcla" ? "Todo mezclado" : "Sitios al azar", id === "mezcla" ? "Pistas de todos los tipos" : "Sin decirte en qué fijarte")).join("")}</div>
+    <div class="lista tres">${filaHTML('id="mecs"', "coche", "Mecánicas", "Generaciones, cámaras, sol y lado de la calle")}${snap ? filaHTML('id="cont"', "libro", "Seguir donde lo dejaste", esc(snapshotLabel(snap).replace(/^Continuar /, ""))) : ""}${lp && lpLabel ? filaHTML('id="repeat"', "racha", "Repetir lo último", esc(lpLabel)) : ""}${["mezcla", "ubicacion"].slice(0, Math.max(0, 2 - !!snap - !!(lp && lpLabel)) || 1).map((id) => filaHTML(`data-c="${id}"`, id, id === "mezcla" ? "Todo mezclado" : "Sitios al azar", id === "mezcla" ? "Pistas de todos los tipos" : "Sin decirte en qué fijarte")).join("")}</div>
     ${GRUPOS.map(([n, ids]) => { const l = ids.map(hay).filter(Boolean); return l.length ? `<h3>${n}</h3><div class="fichas siete">${l.map((c) => fichaHTML(`data-c="${c.id}"`, c.id, c.name, "", fotoTipo(c.id))).join("")}</div>` : ""; }).join("")}
     <div class="cabecera"><h2>Un país</h2><button class="enlace" id="pickc">Elegir uno o varios</button></div>
     ${(S.settings.recent || []).length ? `<div class="chips recent">${S.settings.recent.filter((x) => BY_SLUG[x]).map((x) => `<button class="chip" data-rc="${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>` : `<p class="small muted">Con uno, eliges qué practicar dentro de él. Con dos o más, aprendes a distinguirlos.</p>`}
     ${pairs.length ? `<h3>Los que más confundes</h3><div class="chips wrap">${pairs.map(([a, b, n]) => pairBtn(a, b, ` <span class="muted">${n} fallos</span>`)).join("")}</div>` : ""}
     <section id="clases">${PORCLASE ? clasesHTML() : ""}</section>`;
-  $("#pickc").onclick = () => go("pick"); ponClases($("#clases"));
+  $("#mecs").onclick = () => go("mecanicas"); $("#pickc").onclick = () => go("pick"); ponClases($("#clases"));
   ataMetas("practice");
   if ($("#cont")) $("#cont").onclick = () => resumeSnapshot("practice");
   if ($("#repeat")) $("#repeat").onclick = () => { clearSnapshot("practice"); lp.countries ? startCountryPractice(lp.countries) : startPractice(lp.catId, lp.level); };

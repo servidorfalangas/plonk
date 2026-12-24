@@ -15,7 +15,7 @@ async function cargaCiudades() { if (!CIUDADES) try { const r = await pide("/map
 const deZona = (slug) => DATA[slug].steps.flatMap((s) => s.tips).filter((t) => !t.main && !S.hidden[slug + "/" + t.id]);
 const subDe = (t) => (t.sub2 === undefined ? (t.sub2 = subtemaDe(t.text)) : t.sub2);
 // Las pistas de un subtema que tienen sitio en Street View, y las láminas (mapas e infografías) que lo explican
-const pistasZona = (slug, id) => todasTips(slug, true).filter((t) => !t.main && t.links.length && (id === "varios" ? VARIOS[slug]?.has(t.key) : subDe(t) === id));
+const pistasZona = (slug, id) => todasTips(slug, true).filter((t) => !t.main && t.links.length && seVeEnCalle(t) && (id === "varios" ? VARIOS[slug]?.has(t.key) : subDe(t) === id));
 const laminasDe = (slug, id) => deZona(slug).filter((t) => t.img && !t.links.length && subDe(t) === id).map((t) => withMeta(t, slug));
 const VARIOS = {};
 const recortes = (slug, id) => Object.entries(LAMINAS?.[paisMapa(slug)]?.l || {}).filter(([, l]) => l.t === id);

@@ -90,7 +90,7 @@ function colaLeccion(slug, l, todas, otros) {
     return cand[0] || null;
   };
   const pregunta = (t, vuelta) => {
-    if (zona(t)) return { type: "practice", key: t.key, q: "mapa" };
+    if (zona(t) && seVeEnCalle(t)) return { type: "practice", key: t.key, q: "mapa" };
     const o = pareja(t);
     if (vuelta === 1 && o) return { type: "practice", key: (Math.random() < .5 ? t : o).key, q: "pais", among: [slug, o.slug] };
     // La segunda vez, a veces se enseña la del otro país: así no vale contestar siempre que sí
