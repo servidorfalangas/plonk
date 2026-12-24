@@ -84,7 +84,7 @@ for (const n of Object.keys(MOVILES)) {
   const p = await abrir(n);
   await inicio(p); await foto(p, "1-inicio");
   ok((await desborda(p)) <= 0, "Inicio no se desplaza de lado");
-  for (const [t, sel] of [["practice", ".mode"], ["countries", "#cq"], ["settings", "#npd"]]) {
+  for (const [t, sel] of [["practice", ".ficha"], ["countries", "#cq"], ["settings", "#npd"]]) {
     await p.click(`#tabs [data-tab=${t}]`); await p.waitForSelector(sel); await foto(p, "2-" + t);
     ok((await desborda(p)) <= 0, t + " no se desplaza de lado");
   }

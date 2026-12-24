@@ -1,0 +1,5 @@
+<!DOCTYPE html><meta charset="utf-8"><meta name="robots" content="noindex"><style>body{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:4px}.m{height:480px;background:#8fdaee}#log{grid-column:span 2;font:11px monospace;margin:0}</style><div class="m" id="a"></div><div class="m" id="b"></div><div class="m" id="c"></div><div class="m" id="d"></div><pre id="log"></pre><script>addEventListener("error",e=>log.textContent+=e.message+"\n")</script><script src="/prueba-ol.js"></script><script src="/prueba-olms.js"></script><script src="/mapa.js"></script><script>
+const v = { a: [[10, 25], 1.6], b: [[8, 47], 4.2], c: [[-4, 40.2], 6.2], d: [[-51, -21], 5.4] }, f = window.olms && (olms.apply || olms.default || olms);
+log.textContent += typeof f + "\n";
+for (const k in v) { const s = estiloMapa(); s.center = v[k][0]; s.zoom = v[k][1]; f(k, s).then((m) => { m.getView().setCenter(ol.proj.fromLonLat(v[k][0])); m.getView().setZoom(v[k][1] + 1); }).catch((e) => log.textContent += e.message + "\n"); }
+</script>

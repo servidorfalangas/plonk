@@ -202,6 +202,17 @@ async function unPueblo(slug) {
   const r = await sitioNuevo(slug);
   return r && { key: slug + "/pueblo", link: r.link, r };
 }
+// La calle de la portada: un sitio bonito y con pista, que será tu primera ronda si le das a Jugar
+let PORTADA = null;
+async function eligePortada() {
+  const level = S.settings.level; if (!LM || !navigator.onLine) return null; if (PORTADA && PORTADA.level === level) return PORTADA;
+  for (const x of shuffle(levelCountries(level)).slice(0, 12)) {
+    await cargaMetas(x); const l = shuffle(tipsLM(x).filter((t) => sirvePais(t) && quedanLM(t) && t.cats.some((c) => c === "naturaleza" || c === "arquitectura") && dificultad(t) < 3));
+    for (const t of l.slice(0, 2)) { const r = await sitioLM(t); if (r && !yaVisto(r)) return (PORTADA = { level, key: t.key, link: r.link, r }); }
+  }
+  return null;
+}
+async function ponPortada(caja) { const p = await eligePortada().catch(() => null); if (p && caja && caja.isConnected && !session) { caja.insertAdjacentHTML("beforeend", svHTML(p.r)); const t = $(".hero-in .lema"); if (t) t.textContent = "Esta calle es tu primera ronda. Mira bien, márcala en el mapa y sigue con otras cuatro."; } }
 let sitioListo = null;
 const preparaSitio = () => (sitioListo = buscaSitio().catch(() => null));
 
@@ -213,7 +224,8 @@ async function siguienteRonda() {
   let ronda = abierta;
   if (!ronda) {
     app.innerHTML = `<div class="juego"><div class="carga"><b>Ronda ${g.rondas.length + 1}</b><span>Viajando…</span></div></div>`;
-    const s = await (sitioListo || buscaSitio()); sitioListo = null;
+    const suya = !g.rondas.length && !g.slug && PORTADA && PORTADA.level === g.level && !yaVisto(PORTADA.r) ? { key: PORTADA.key, link: PORTADA.link, r: PORTADA.r } : null; if (suya) { PORTADA = null; await loadCountryLocal(suya.key.split("/")[0]); }
+    const s = suya || (await (sitioListo || buscaSitio())); sitioListo = null;
     if (juego !== g) return;
     if (!s) { toast("No se encontró ningún sitio que funcione. Prueba en un rato"); return salJuego(); }
     ronda = s; g.rondas.push(ronda);

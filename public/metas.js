@@ -14,18 +14,12 @@ const LM_ZONA = ["ciudades", "rutas", "telefonos", "carteles"], LM_SUB = { telef
 async function cargaCabecera() { const c = await dataGet("lm/cab"); LM = c && c.plonk === "metas" && c.paises ? c : null; }
 // Alaska, Hawái, Azores y Madeira tienen guía propia; los demás códigos largos (IL/PS) van por las dos primeras letras
 const claveLM = (code) => { const k = String(code || "").toUpperCase(); return /^(US|PT|UM)-/.test(k) ? k : k.slice(0, 2); };
-// El color y la foto de cada tipo, para reconocerlo de un vistazo en cualquier pantalla. Las fotos son de Learnable Meta y solo salen con tus mapas cargados
-const COLORES = { bolardos: "#ff7a6b", lineas: "#ffc531", guardarrailes: "#a9bdd6", chevrons: "#ffe04a", senales: "#ff9a45", stop: "#ff5d5d", peatones: "#4fb0ff", escudos: "#43cf93", postes: "#d9a066", infraestructura: "#e6c35c", matriculas: "#6f9bff",
-  idioma: "#ff86c8", telefonos: "#35d6cb", carteles: "#7fd0ff", naturaleza: "#5fd47a", vegetacion: "#a4dc55", arquitectura: "#d79aff", ciudades: "#ff8fa8", rutas: "#c4ccda", coche: "#9aa6ff", vehiculos: "#ffb27a", paradas: "#5cc4ff", mezcla: "#ffc531", ubicacion: "#ff7a6b",
-  telefono: "#35d6cb", carretera: "#43cf93", sobre: "#ffb27a", mapa: "#7fd0ff", ojo: "#d79aff", libro: "#ffe04a", racha: "#ff9a45", mundo: "#7fd0ff", dif: "#ff86c8" };
-const colorDe = (id) => COLORES[id] || "#93b4ff";
-// Los temas de un país: cada uno, siempre el mismo color, y distinto del de al lado
-const PALETA = ["#ffc531", "#6f9bff", "#5fd47a", "#ff86c8", "#35d6cb", "#ff9a45", "#d79aff", "#a4dc55", "#4fb0ff", "#ff7a6b", "#ffe27a", "#8fe0c0", "#ffb3a0"];
-const colorTema = (id) => { const i = SUBTEMAS.findIndex(([x]) => "st:" + x === id); return i >= 0 ? PALETA[i % PALETA.length] : null; };
+// La foto de cada tipo, para reconocerlo de un vistazo. Son de Learnable Meta y solo salen con tus mapas cargados
 const FOTOS_TIPO = {"bolardos":"847/MleSPE6rFn3cj2t6RqVEp9pbA67nSRcH03lB.avif","postes":"621/ZPO0quvQ3EQGZYTh9PMHK6OAsmxxRaEpM27l.avif","lineas":"863/VCF9N5O9zOfs53OuidllhGUSs68ICDursxAw.avif","senales":"768/NilDhtUxD2NxH7LqbXD5YUJQhvXJZNyDsgaG.avif","matriculas":"611/idlliv4S4oTlO8bqzJzbLYP9Umld5jrY5DCa.avif","idioma":"768/Cvhf9InS6IVxF1ppodTJRs88f6d9a3fAfXv3.avif","naturaleza":"100/Rh8PlAnV2iA9DZrf7PlQDdBjDRJ7XJdnCzez.avif","arquitectura":"1072/z3248j3kCHW8B7wDx7ruHRy2mKfsfX2vrh4q.avif","coche":"8280/1778937316094-OhV.avif","guardarrailes":"611/unsuubWZ41ZdE5RhFnqL6u84E9Yunt4ZKdtf.avif","ciudades":"4649/1761385187742-AuD.avif","rutas":"768/dc24Tnijk3mHDbYmYTPaegml82bShMW4ZiEF.avif","telefonos":"1398/O9j4egS6mh1rB48VVhsWfXF8ZwqOodWM2UVE.avif","escudos":"310/kBb6I9HuqqNurvmNmXs4UI2jHTCxra343LUY.avif","infraestructura":"5940/1768859993075-tOG.avif","vegetacion":"937/1762291576409-s6S.avif","vehiculos":"681/iUC1oE32WwC4cuFq3lG3qKw6lUXuEGCrzuaZ.avif","paradas":"768/vUiysEGn8W2y5ZqlztFLaO8AGaBuyOmDgBiQ.avif","chevrons":"768/9kGAtk2AmQa3FQqJ5miwRJzS967oggMl9KIs.avif","stop":"847/KgczVAMHn25AHkn7wr57QQT75rmFr2H6S8Yi.avif","peatones":"847/oVFgDdGXEkvft5mmYBKW4lo3BC2q70vadOkk.avif"};
 const fotoTipo = (id) => (LM && FOTOS_TIPO[id] ? "lm:" + FOTOS_TIPO[id] : null);
-// Una ficha con su foto arriba y su nombre sobre un color propio
-const fichaHTML = (atr, icon, nombre, desc = "", foto = null, color = null) => `<button class="ficha" ${atr} style="--c:${color || colorDe(icon)}"><span class="fi">${foto ? imgHTML(foto) : ""}<i>${ic(icon)}</i></span><b>${esc(nombre)}</b>${desc ? `<small>${desc}</small>` : ""}</button>`;
+// Lo que se practica en la calle, con su foto; lo que se aprende en una tabla o un mapa, en filas
+const fichaHTML = (atr, icon, nombre, desc = "", foto = null) => `<button class="ficha" ${atr}><span class="fi">${foto ? imgHTML(foto) : ic(icon)}</span><b>${esc(nombre)}</b>${desc ? `<small>${desc}</small>` : ""}</button>`;
+const filaHTML = (atr, icon, nombre, desc = "", val = "") => `<button class="fila" ${atr}>${ic(icon)}<span><b>${esc(nombre)}</b>${desc ? `<small>${desc}</small>` : ""}</span>${val ? `<span class="val">${val}</span>` : ""}</button>`;
 
 const slugDe = (code) => COUNTRIES.find((c) => claveLM(c.code) === code)?.slug || null;
 const codigoLM = (slug) => { const k = claveLM(BY_SLUG[slug]?.code); return LM && LM.paises[k] ? k : null; };

@@ -1537,25 +1537,29 @@ async function renderHome() {
   const fresh = Math.min(newLeftToday(), newTipsAvailable(999).length || (S.unlocked.some((s) => !DATA[s]) ? newLeftToday() : 0));
   const daily = getSnapshot("daily"), prac = getSnapshot("practice"), part = juegoGuardado(), dias = diasSeguidos();
   const level = S.settings.level, rec = record("mundo:" + level), n = due + fresh;
+  const tipos = ["bolardos", "lineas", "postes", "senales", "matriculas", "arquitectura", "naturaleza", "coche"].map((id) => CATS.find((c) => c.id === id));
   app.innerHTML = `
-    <section class="hero"><div class="world"></div>
+    <section class="hero"><div class="vista"><div class="world"></div></div>
       <div class="hero-top"><b class="logo">Plonk</b>${dias ? `<span class="fuego">${ic("racha")}${dias} ${dias === 1 ? "día" : "días"}</span>` : ""}</div>
       <div class="hero-in"><h1>¿Dónde estás?</h1>
-        <p>Cinco sitios de Street View. Mira bien y márcalos en el mapa.</p>
-        ${part ? `<button class="btn big" id="sigue">Seguir la partida (ronda ${Math.min(RONDAS, part.hechas + 1)} de ${RONDAS})</button>` : ""}
+        <p class="lema">Cinco calles de verdad. Mira bien y márcalas en el mapa.</p>
+        ${part ? `<button class="btn big" id="sigue">Seguir en la ronda ${Math.min(RONDAS, part.hechas + 1)} de ${RONDAS}</button><div style="height:10px"></div>` : ""}
         <button class="btn big ${part ? "ghost" : ""}" id="jugar">${part ? "Partida nueva" : "Jugar"}</button>
         <div class="seg">${Object.entries(LEVELS).map(([id, l]) => `<button data-l="${id}" class="${id === level ? "on" : ""}">${l.name}</button>`).join("")}</div>
-        <p class="rec">${esc(LEVELS[level].desc)}. ${rec ? `Tu récord: <b>${miles(rec)}</b> de 25.000` : "Máximo: 25.000 puntos"}</p></div></section>
-    ${prac ? `<button class="btn ghost" id="cont">${esc(snapshotLabel(prac))}</button>` : ""}
-    <div class="duo">
-      <button class="carta" id="jpais">${ic("mapa")}<b>Un país</b><span>Las cinco rondas en el que elijas</span></button>
-      <button class="carta" id="jracha">${ic("racha")}<b>Racha</b><span>${record("racha:" + level) ? `Tu récord: ${record("racha:" + level)} seguidos` : "Países seguidos sin fallar"}</span></button>
+        <p class="rec">${esc(LEVELS[level].desc)}. ${rec ? `Tu récord: <b>${miles(rec)}</b>` : "Máximo: 25.000 puntos"}</p></div></section>
+    <div class="lista tres">
+      ${prac ? filaHTML('id="cont"', "libro", "Seguir practicando", esc(snapshotLabel(prac).replace(/^Continuar /, ""))) : ""}
+      ${n || daily ? filaHTML('id="start"', "libro", daily ? "Seguir el repaso" : "Repaso de hoy", daily ? esc(snapshotLabel(daily)) : `${n} ${n === 1 ? "pista" : "pistas"} de las que ya has visto`) : ""}
+      ${filaHTML('id="jpais"', "mapa", "Jugar en un país", "Las cinco rondas en el que elijas")}
+      ${filaHTML('id="jracha"', "racha", "Racha de países", "Uno detrás de otro hasta que falles", record("racha:" + level) || "")}
     </div>
+    <div class="cabecera"><h2>Practica una cosa</h2><button class="enlace" id="todos">Ver todas</button></div>
+    <div class="tira">${tipos.map((c) => fichaHTML(`data-c="${c.id}"`, c.id, c.name, "", fotoTipo(c.id))).join("")}</div>
     ${cursoHTML()}
-    ${n || daily ? `<h2>Repaso</h2><p class="muted">${n ? `${due ? `<b>${due}</b> ${due === 1 ? "pista" : "pistas"} de las que ya sabes` : ""}${due && fresh ? " y " : ""}${fresh ? `<b>${fresh}</b> ${fresh === 1 ? "nueva" : "nuevas"}` : ""}.` : "Lo tienes a medias."}</p>
-    <button class="btn ghost" id="start">${daily ? esc(snapshotLabel(daily)) : `Empezar repaso (${n} ${n === 1 ? "pista" : "pistas"})`}</button>` : ""}
     <div id="install" style="margin-top:14px">${installHTML(false)}</div>
-    <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google. Mapas © OpenStreetMap, OpenMapTiles (con OpenFreeMap) y geoBoundaries (CC BY 4.0). Pueblos de GeoNames (CC BY 4.0) y prefijos de libphonenumber (Apache 2.0).</p>`;
+    <p class="small muted" style="margin-top:40px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google. Mapas © OpenStreetMap, OpenMapTiles (con OpenFreeMap) y geoBoundaries (CC BY 4.0). Pueblos de GeoNames (CC BY 4.0) y prefijos de libphonenumber (Apache 2.0).</p>`;
+  $("#todos").onclick = () => go("practice"); app.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => startPractice(b.dataset.c, S.settings.level)));
+  setTimeout(() => ponPortada(app.querySelector(".hero .vista")), 60);
   drawWorld(app.querySelector(".world"));
   bindInstall();
   $("#jugar").onclick = () => { if (part && !confirm("¿Empezar otra? La que tienes a medias se pierde.")) return; olvidaJuego(); jugar({ level: S.settings.level }); };
@@ -1572,24 +1576,20 @@ function renderPractice() {
   const snap = getSnapshot("practice");
   const lp = S.settings.lastPractice;
   const pairs = confusedPairs().slice(0, 4);
-  const lpLabel = lp ? (lp.countries ? lp.countries.filter((x) => BY_SLUG[x]).map(countryName).join(", ") : `${CATS.find((c) => c.id === lp.catId)?.name} · ${LEVELS[lp.level]?.name}`) : "";
+  const lpLabel = lp ? (lp.countries ? lp.countries.filter((x) => BY_SLUG[x]).map(countryName).join(", ") : `${CATS.find((c) => c.id === lp.catId)?.name}, en ${LEVELS[lp.level]?.name.toLowerCase()}`) : "";
   const hay = (id) => { const c = CATS.find((x) => x.id === id); return c && (!c.lm || (LM && Object.values(LM.paises).some((p) => p.c?.[id]))) ? c : null; };
-  const GRUPOS = [["En la carretera", ["bolardos", "lineas", "guardarrailes", "chevrons", "rutas"]], ["Postes y mobiliario", ["postes", "infraestructura", "paradas"]], ["Señales", ["senales", "stop", "peatones", "escudos"]], ["Letras y números", ["matriculas", "idioma", "telefonos"]],
-    ["Paisaje y edificios", ["naturaleza", "vegetacion", "arquitectura", "ciudades"]], ["Coches", ["coche", "vehiculos"]], ["De todo", ["mezcla", "ubicacion"]]];
+  // Siete por fila en el PC: cada grupo cabe en una
+  const GRUPOS = [["En la carretera", ["bolardos", "lineas", "guardarrailes", "chevrons", "postes", "infraestructura", "rutas"]], ["Señales y letras", ["senales", "stop", "peatones", "escudos", "matriculas", "idioma", "telefonos"]],
+    ["El sitio y lo que pasa por él", ["naturaleza", "vegetacion", "arquitectura", "ciudades", "paradas", "vehiculos", "coche"]]];
   app.innerHTML = `
-    <h1>Practicar</h1>
-    ${snap ? `<button class="btn" id="cont">${esc(snapshotLabel(snap))}</button><div style="height:8px"></div>` : ""}
-    ${lp && lpLabel ? `<button class="btn ${snap ? "ghost" : ""}" id="repeat">Repetir: ${esc(lpLabel)}</button>` : ""}
+    <div class="cabecera"><h1>Practicar</h1><div class="nivel"><div class="seg">${Object.entries(LEVELS).map(([id, l]) => `<button data-l="${id}" class="${id === level ? "on" : ""}">${l.name}</button>`).join("")}</div><p class="small muted">${esc(LM ? LEVELS[level].pista : LEVELS[level].desc)}</p></div></div>
     ${metasHTML(true)}
-    <section class="bloque"><h2>Un país</h2><p class="small muted">Eliges qué practicar dentro de él. Con dos o más, a distinguirlos.</p>
-      <button class="btn ghost" id="pickc">Elegir uno o varios países</button>
-      ${(S.settings.recent || []).length ? `<div class="chips recent">${S.settings.recent.filter((x) => BY_SLUG[x]).map((x) => `<button class="chip" data-rc="${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>` : ""}
-      ${pairs.length ? `<h3>Los que más confundes</h3><div class="chips wrap">${pairs.map(([a, b, n]) => pairBtn(a, b, ` <span class="muted">· ${n} fallos</span>`)).join("")}</div>` : ""}</section>
-    <section class="bloque"><h2>Un tipo de pista, en todo el mundo</h2>
-      <div class="seg">${Object.entries(LEVELS).map(([id, l]) => `<button data-l="${id}" class="${id === level ? "on" : ""}">${l.name}</button>`).join("")}</div>
-      <p class="small muted" style="margin-top:6px">${esc(LM ? LEVELS[level].pista : LEVELS[level].desc)}</p>
-      ${GRUPOS.map(([n, ids]) => { const l = ids.map(hay).filter(Boolean); return l.length ? `<h3>${n}</h3><div class="fichas">${l.map((c) => fichaHTML(`data-c="${c.id}"`, c.id, c.name, "", fotoTipo(c.id))).join("")}</div>` : ""; }).join("")}</section>
-    <section class="bloque" id="clases">${PORCLASE ? clasesHTML() : ""}</section>`;
+    <div class="lista tres">${snap ? filaHTML('id="cont"', "libro", "Seguir donde lo dejaste", esc(snapshotLabel(snap).replace(/^Continuar /, ""))) : ""}${lp && lpLabel ? filaHTML('id="repeat"', "racha", "Repetir lo último", esc(lpLabel)) : ""}${["mezcla", "ubicacion"].slice(0, snap && lp ? 1 : 2).map((id) => filaHTML(`data-c="${id}"`, id, id === "mezcla" ? "Todo mezclado" : "Sitios al azar", id === "mezcla" ? "Pistas de todos los tipos" : "Sin decirte en qué fijarte")).join("")}</div>
+    ${GRUPOS.map(([n, ids]) => { const l = ids.map(hay).filter(Boolean); return l.length ? `<h3>${n}</h3><div class="fichas siete">${l.map((c) => fichaHTML(`data-c="${c.id}"`, c.id, c.name, "", fotoTipo(c.id))).join("")}</div>` : ""; }).join("")}
+    <div class="cabecera"><h2>Un país</h2><button class="enlace" id="pickc">Elegir uno o varios</button></div>
+    ${(S.settings.recent || []).length ? `<div class="chips recent">${S.settings.recent.filter((x) => BY_SLUG[x]).map((x) => `<button class="chip" data-rc="${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>` : `<p class="small muted">Con uno, eliges qué practicar dentro de él. Con dos o más, aprendes a distinguirlos.</p>`}
+    ${pairs.length ? `<h3>Los que más confundes</h3><div class="chips wrap">${pairs.map(([a, b, n]) => pairBtn(a, b, ` <span class="muted">${n} fallos</span>`)).join("")}</div>` : ""}
+    <section id="clases">${PORCLASE ? clasesHTML() : ""}</section>`;
   $("#pickc").onclick = () => go("pick"); ponClases($("#clases"));
   ataMetas("practice");
   if ($("#cont")) $("#cont").onclick = () => resumeSnapshot("practice");
@@ -1701,12 +1701,13 @@ async function renderCountry(slug) {
   const cover = views.find((t) => t.main && t.cats.includes("naturaleza")) || views.find((t) => t.main && t.cats.includes("arquitectura")) || views.find((t) => t.main) || views[0];
   app.innerHTML = `
     <div class="cover">${cover ? imgHTML(cover.img) : ""}<button class="x" id="b" aria-label="Volver">←</button><h1>${esc(countryName(slug))} ${flag(slug)}</h1></div>
-    <div class="row dosbtn"><button class="btn" id="pj">Jugar aquí</button><button class="btn dos" id="pc">Practicar de todo un poco</button></div>${record("pais:" + slug) ? `<p class="small muted center" style="margin-top:8px">Tu récord aquí: ${miles(record("pais:" + slug))} de 25.000</p>` : ""}
+    <div class="row dosbtn"><button class="btn" id="pj">Jugar aquí</button><button class="btn dos" id="pc">De todo un poco</button></div>${record("pais:" + slug) ? `<p class="small muted center" style="margin-top:8px">Tu récord aquí: ${miles(record("pais:" + slug))} de 25.000</p>` : ""}
     ${BY_SLUG[slug]?.solo ? `<p class="small muted center" style="margin:12px 0">Plonk It aún no tiene guía de este país: todo sale de tus mapas.</p>` : `<div class="small muted" style="margin:12px 0 6px">¿En qué se diferencia de…?</div>`}
     <div class="chips wrap" style="margin-bottom:12px">${(BY_SLUG[slug]?.solo ? [] : lookalikes(slug, 4)).map((x) => `<button class="chip" data-cmp="${slug}>${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>
+    <nav class="saltos">${[["s-practicar", "Practicar"], ["s-mapas", "Mapas"], ["s-curso", "Curso"], ...(BY_SLUG[slug]?.solo ? [] : [["s-guia", "Guía completa"]])].map(([id, n]) => `<button data-salto="${id}">${n}</button>`).join("")}</nav>
     <div id="temas"></div>
     ${rutaHTML(slug)}
-    ${BY_SLUG[slug]?.solo ? "" : `<h2 class="center">Guía completa</h2>`}
+    ${BY_SLUG[slug]?.solo ? "" : `<h2 id="s-guia">Guía completa</h2>`}
     <div class="steps">${(BY_SLUG[slug]?.solo ? [] : d.steps).map((st, i) => `<button class="step" data-go="${i}">${i + 1}. ${esc(stepTitle(st.title))}</button>`).join("")}</div>
     ${(BY_SLUG[slug]?.solo ? [] : d.steps).map((st, i) => `
       <details class="gsec" id="sec${i}">
@@ -1723,6 +1724,7 @@ async function renderCountry(slug) {
     setTimeout(() => sec.scrollIntoView({ block: "start" }), 400);
   }));
   $("#b").onclick = goBack;
+  app.querySelectorAll("[data-salto]").forEach((b) => (b.onclick = () => document.getElementById(b.dataset.salto)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })));
   $("#pc").onclick = () => startCountryPractice([slug]);
   temasDe(slug).then((l) => { const d = $("#temas"); if (d && my === guideReq && currentTab === "country") { d.innerHTML = temasHTML(slug, l); ataTemas(slug, l); } }).catch(() => {});
   $("#pj").onclick = () => jugar({ slug });
@@ -1889,7 +1891,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 function installHTML(full) {
   if (INSTALLED || (!full && lsGet("plonk_noinstall"))) return "";
   const hasData = Object.keys(S.cards).length > 0;
-  const how = installEvent ? `<button class="btn" id="doinst">📲 Instalar</button>`
+  const how = installEvent ? `<button class="btn" id="doinst">Instalar</button>`
     : IOS ? `<p class="small">En Safari: botón <b>Compartir</b> → <b>Añadir a pantalla de inicio</b>.</p>${hasData ? `<p class="small muted">En iPhone la app instalada empieza de cero: antes usa <b>Exportar</b> en Ajustes y, ya dentro de la app nueva, <b>Importar</b>.</p>` : ""}`
     : `<p class="small">En Chrome: menú <b>⋮</b> → <b>Añadir a pantalla de inicio</b> → <b>Instalar</b>.</p>`;
   return `<div class="panel inst"><b>Ponla como app en el móvil</b>
@@ -2090,7 +2092,7 @@ function applyLook() {
   document.documentElement.classList.toggle("light", light);
   document.documentElement.classList.toggle("big", S.settings.fsz === "l");
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = "#10163a";
+  if (m) m.content = "#232527";
 }
 try { matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyLook); } catch {}
 

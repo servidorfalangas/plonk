@@ -152,7 +152,7 @@ function ataCurso() {
 function rutaHTML(slug) {
   const c = estadoCurso(slug), h = hechasDe(slug);
   if (!c.total) return "";
-  return `<h2 class="center">Curso de ${esc(countryName(slug))}</h2><div class="progress grande"><i style="width:${(c.n / c.total) * 100}%"></i></div><p class="small muted center">${c.n ? `${c.n} de ${c.total} lecciones` : `${c.total} ${c.total === 1 ? "lección" : "lecciones"} de unos minutos`}</p>
+  return `<h2 id="s-curso">Curso de ${esc(countryName(slug))}</h2><div class="progress grande"><i style="width:${(c.n / c.total) * 100}%"></i></div><p class="small muted">${c.n ? `${c.n} de ${c.total} lecciones` : `${c.total} ${c.total === 1 ? "lección" : "lecciones"} de unos minutos`}</p>
     <div class="ruta">${[1, 2, 3].map((v) => { const l = c.lecciones.filter((x) => x.nivel === v); if (!l.length) return ""; const ya = l.filter((x) => h[x.id] != null).length, abierto = c.sigue ? c.sigue.nivel === v : v === 1;
       return `<details ${abierto ? "open" : ""}><summary><b>${NIVELES[v][0]}</b><span class="small muted">${NIVELES[v][1]}</span><span class="badge ${ya === l.length ? "on" : ""}">${ya}/${l.length}</span></summary><ol>${l.map((x) => { const ok = h[x.id] != null, toca = c.sigue === x; return `<li class="${ok ? "ok" : toca ? "toca" : ""}"><button data-lec="${esc(x.id)}"><span class="punto">${ok ? "✓" : ic(x.cats[0]) || ic("ubicacion")}</span><span class="info"><b>${esc(x.nombre)}</b><span class="small muted">${ok ? `${h[x.id]} % a la primera` : `${x.tips.length} ${x.tips.length === 1 ? "pista" : "pistas"}`}</span></span>${toca ? `<span class="ve">${c.n ? "Seguir" : "Empezar"}</span>` : ""}</button></li>`; }).join("")}</ol></details>`; }).join("")}</div>`;
 }

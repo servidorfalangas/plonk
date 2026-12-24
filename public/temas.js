@@ -77,11 +77,11 @@ async function temasDe(slug) {
     const modos = [l.length >= 2 && "sitios", rec.length && "piezas", l.length >= 2 && "pistas", !deLM && (lam.length || rec.length) && calle && "calle"].filter(Boolean);
     if (!modos.length) { sueltas.push(...l); continue; }
     const piezas = rec.reduce((a, [, x]) => a + x.r.length, 0), sitios = l.reduce((a, t) => a + (t.lm ? t.lm.k : t.links.length), 0);
-    temas.push({ id: "st:" + id, icon, nombre, modos, foto: (l.find((t) => t.lm && t.img && /Major Bajor|Identify/.test(LM?.autores?.[t.lm.a]?.[0] || "")) || l.find((t) => t.img) || lam[0] || {}).img || null, peso: l.length + lam.length * 3 + piezas, desc: [piezas && `${piezas} para distinguir`, l.length && `${l.length} ${l.length === 1 ? "pista" : "pistas"}, ${miles(sitios)} ${sitios === 1 ? "sitio" : "sitios"}`, !piezas && lam.length && `${lam.length} ${lam.length === 1 ? "mapa" : "mapas"}`].filter(Boolean).join(" · ") });
+    temas.push({ id: "st:" + id, icon, nombre, modos, foto: (l.find((t) => t.lm && t.img && /Major Bajor|Identify/.test(LM?.autores?.[t.lm.a]?.[0] || "")) || l.find((t) => t.img) || lam[0] || {}).img || null, peso: l.length + lam.length * 3 + piezas, desc: [piezas && `${piezas} para distinguir`, l.length && `${l.length} ${l.length === 1 ? "pista" : "pistas"}, ${miles(sitios)} ${sitios === 1 ? "sitio" : "sitios"}`, !piezas && lam.length && `${lam.length} ${lam.length === 1 ? "mapa" : "mapas"}`].filter(Boolean).join(", ") });
   }
   // Los prefijos de siempre se practican en los sitios donde se ve un teléfono, y no van dos veces
   const tel = temas.findIndex((t) => t.id === "st:codigos-zona"), cods = out.find((t) => t.id === "codigos" || t.id === "p:codigos2");
-  if (cods && tel >= 0 && temas[tel].modos[0] === "sitios") { const t = temas.splice(tel, 1)[0]; cods.modos = ["sitios", ...cods.modos.filter((x) => x !== "calle")]; cods.foto = t.foto; cods.desc += ` · ${t.desc}`; }
+  if (cods && tel >= 0 && temas[tel].modos[0] === "sitios") { const t = temas.splice(tel, 1)[0]; cods.modos = ["sitios", ...cods.modos.filter((x) => x !== "calle")]; cods.foto = t.foto; cods.desc = t.desc; }
   out.push(...temas.sort((a, b) => b.peso - a.peso));
   sueltas.push(...todas.filter((t) => !subDe(t)));
   VARIOS[slug] = new Set(sueltas.map((t) => t.key));
@@ -90,9 +90,9 @@ async function temasDe(slug) {
 }
 const temasHTML = (slug, l) => {
   if (!l.length) return "";
-  const carta = (t) => { const b = record(`tema:${slug}:${t.id}`); return fichaHTML(`data-tema="${t.id}"`, t.icon, t.nombre, `${esc(t.desc)}${b ? `<br>Lo mejor: ${b} %` : ""}`, t.foto, colorTema(t.id)); };
-  const calle = l.filter((t) => t.modos[0] === "sitios" || t.foto), datos = l.filter((t) => !calle.includes(t));
-  return `${calle.length ? `<h2>¿Qué quieres practicar?</h2><p class="small muted">En Street View, en sitios de ${esc(countryName(slug))} donde se ve.</p><div class="fichas">${calle.map(carta).join("")}</div>` : ""}${datos.length ? `<h2>Mapas para aprenderse</h2><div class="fichas">${datos.map(carta).join("")}</div>` : ""}`;
+  const carta = (t) => { const b = record(`tema:${slug}:${t.id}`); return t.foto ? fichaHTML(`data-tema="${t.id}"`, t.icon, t.nombre, `${esc(t.desc)}${b ? `. Lo mejor: ${b} %` : ""}`, t.foto) : filaHTML(`data-tema="${t.id}"`, t.icon, t.nombre, esc(t.desc), b ? `${b} %` : ""); };
+  const calle = l.filter((t) => t.foto), datos = l.filter((t) => !calle.includes(t));
+  return `${calle.length ? `<h2 id="s-practicar">¿Qué quieres practicar?</h2><p class="small muted">En Street View, en sitios de ${esc(countryName(slug))} donde se ve.</p><div class="fichas">${calle.map(carta).join("")}</div>` : ""}${datos.length ? `<h2 id="s-mapas">Mapas para aprenderse</h2><div class="lista tres">${datos.map(carta).join("")}</div>` : ""}`;
 };
 function ataTemas(slug, l) { app.querySelectorAll("[data-tema]").forEach((b) => (b.onclick = () => abreTema(slug, l.find((t) => t.id === b.dataset.tema)))); }
 
@@ -105,7 +105,7 @@ function mapasDe(clase) {
   const l = []; for (const c of COUNTRIES) for (const [id, n] of (PORCLASE?.[clase] || {})[paisMapa(c.slug)] || []) l.push([c.slug, id, n, Object.values(S.temas?.[c.slug + ":" + id] || {}).filter((x) => x >= 1).length]);
   return l;
 }
-const clasesHTML = () => `<h3>Mapas por tema</h3><div class="modes">${CLASES.map(([id, icon, nombre]) => { const l = mapasDe(id); return l.length ? `<button class="mode" data-clase="${id}"><span>${ic(icon)}</span><i>${esc(nombre)}<small>${new Set(l.map(([s]) => s)).size} países</small></i></button>` : ""; }).join("")}</div>`;
+const clasesHTML = () => `<h2>Mapas para aprenderse</h2><p class="small muted">Prefijos, matrículas, carreteras… Primero la chuleta y luego a contestar.</p><div class="lista tres">${CLASES.map(([id, icon, nombre]) => { const l = mapasDe(id); return l.length ? filaHTML(`data-clase="${id}"`, icon, nombre, `${new Set(l.map(([s]) => s)).size} países`) : ""; }).join("")}</div>`;
 async function ponClases(sitio) { await cargaClases(); if (!sitio.isConnected || !PORCLASE) return; sitio.innerHTML = clasesHTML(); sitio.querySelectorAll("[data-clase]").forEach((b) => (b.onclick = () => go("mapas", b.dataset.clase))); }
 async function renderMapas(clase) {
   const [id, , nombre, que] = CLASES.find(([x]) => x === clase) || CLASES[0]; await cargaClases(); if (currentTab !== "mapas") return;
