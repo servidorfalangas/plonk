@@ -123,7 +123,7 @@ async function empezarLeccion(slug, id) {
     await loadCountry(slug);
     const c = estadoCurso(slug), l = c.lecciones.find((x) => x.id === id) || c.sigue || c.lecciones[0];
     if (!l) { toast("Este país no tiene pistas para un curso"); return go("country", slug); }
-    const zona = l.nivel > 1;
+    recupera(slug); const zona = l.nivel > 1;
     if (zona && (!navigator.onLine || !(await countryMap(slug)) || !(await mapaListo()))) { toast("Esta lección usa el mapa: hace falta internet"); return go("country", slug); }
     // Parecidos, para preguntar «¿cuál es de aquí?» con el mismo tipo de pista
     const otros = lookalikes(slug, 5);
@@ -144,33 +144,37 @@ function otrosDe(slug, otros) {
 }
 const fuerza = (t) => { const c = S.cards[t.key + (t.main ? "|p" : "|z")]; return c ? c.ivl - c.lapses * 2 + Math.random() : Math.random() * 2; }; // cuánto te la sabes
 function colaLeccion(slug, l, todas, otros) {
-  const zona = (t) => !t.main, pareja = otrosDe(slug, otros);
+  const zona = (t) => !t.main, pareja = otrosDe(slug, otros), k = (t) => t.key + (t.main ? "|p" : "|z");
+  const suya = (t) => (zona(t) ? { type: "practice", key: t.key, q: "mapa" } : { type: "practice", key: t.key, q: "esono", target: slug });
+  const ajena = (t, o) => ({ type: "practice", key: o.key, q: "esono", target: slug, suya: k(t) });
+  // Dos preguntas por pista. La suya sale siempre al menos una vez; en la otra, casi siempre, la de otro país: así ni se queda sin preguntar ni vale contestar que sí a todo
+  const plan = new Map(), calles = (t) => (t.lm ? t.lm.k : t.links.filter((l) => RES[l] !== false).length);
   const pregunta = (t, vuelta) => {
-    if (zona(t)) return { type: "practice", key: t.key, q: "mapa" };
-    if (!seVeEnCalle(t)) return { type: "practice", key: t.key, q: "esono", target: slug };
-    const o = pareja(t);
-    if (vuelta === 1 && o) return { type: "practice", key: (Math.random() < .5 ? t : o).key, q: "pais", among: [slug, o.slug] };
-    // La segunda vez, a veces se enseña la del otro país: así no vale contestar siempre que sí
-    return o && Math.random() < .5 ? { type: "practice", key: o.key, q: "esono", target: slug } : { type: "practice", key: t.key, q: "esono", target: slug };
+    if (zona(t) || !seVeEnCalle(t)) return suya(t);
+    if (!plan.has(t.key)) { const x = Math.random(); plan.set(t.key, { o: pareja(t), va: x < .4 ? 1 : x < .8 || calles(t) < 2 ? 2 : 0 }); }
+    const { o, va } = plan.get(t.key), es = !o || va !== vuelta;
+    if (vuelta === 1 && o) return { type: "practice", key: es ? t.key : o.key, q: "pais", among: [slug, o.slug], ...(es ? {} : { suya: k(t) }) };
+    return es ? suya(t) : ajena(t, o);
   };
+  const deAntes = (t) => { const o = !zona(t) && Math.random() < .5 && pareja(t); return { ...(o ? ajena(t, o) : suya(t)), repasa: true }; };
   // Se empieza por lo que peor te sabes de lecciones anteriores: acordarse cuesta, y es lo que hace que se quede
   const antes = todas.slice(0, todas.indexOf(l)).filter((x) => !x.prueba && hecha(slug, x) && (x.nivel > 1) === (l.nivel > 1)).flatMap((x) => x.tips).filter((t) => zona(t) || seVeEnCalle(t)).map((t) => [t, fuerza(t)]).sort((a, b) => a[1] - b[1]).map(([t]) => t);
   const toca = (t) => (S.cards[t.key + (t.main ? "|p" : "|z")]?.due || 1e15) <= Date.now(), previas = S.lecHoy?.d === today() && S.lecHoy.n >= 2 ? 4 : 2; antes.sort((a, b) => toca(b) - toca(a));
-  const cola = antes.slice(0, previas).map((t) => ({ ...pregunta(t, 2), key: t.key, repasa: true }));
+  const cola = antes.slice(0, previas).map(deAntes);
   for (let i = 0; i < l.tips.length; i += 2) {
     const par = l.tips.slice(i, i + 2);
     for (const t of par) cola.push({ type: "intro", learn: true, simple: !zona(t), key: t.key });
     for (const t of shuffle([...par])) cola.push(pregunta(t, 1));
   }
-  cola.push(...shuffle([...l.tips, ...antes.slice(previas, previas + 2)]).map((t) => pregunta(t, 2)));
+  cola.push(...shuffle([...l.tips.map((t) => pregunta(t, 2)), ...antes.slice(previas, previas + 2).map(deAntes)]));
   return cola;
 }
 // La prueba: calles sin pista de en qué fijarse. En «¿es o no es?», mitad y mitad; en las regiones, en el mapa. Primero lo que peor te sabes
 function colaPrueba(slug, l, todas, otros) {
   const peor = l.tips.map((t) => [t, fuerza(t)]).sort((a, b) => a[1] - b[1]).map(([t]) => t), sin = { type: "practice", sinPista: true };
   if (l.nivel > 1) return shuffle(peor.slice(0, 8)).map((t) => ({ ...sin, key: t.key, q: "mapa" }));
-  const pareja = otrosDe(slug, otros), suyas = peor.filter(seVeEnCalle).slice(0, 6), ajenas = suyas.map(pareja).filter(Boolean).slice(0, 5);
-  return shuffle([...suyas, ...ajenas]).map((t) => ({ ...sin, key: t.key, q: "esono", target: slug }));
+  const pareja = otrosDe(slug, otros), suyas = peor.filter(seVeEnCalle).slice(0, 6), ajenas = suyas.map((t) => [t, pareja(t)]).filter(([, o]) => o).slice(0, 5);
+  return shuffle([...suyas.map((t) => ({ ...sin, key: t.key })), ...ajenas.map(([t, o]) => ({ ...sin, key: o.key, suya: t.key + "|p" }))]).map((q) => ({ ...q, q: "esono", target: slug }));
 }
 // Lo que se enseña en una lección vuelve mañana y, si aciertas, cada vez más tarde. Lo de una región se pregunta en su mapa
 function alRepaso(t, bien) {
@@ -178,18 +182,28 @@ function alRepaso(t, bien) {
   if (!S.cards[k] && (!t.main || t.links.length || t.img)) S.cards[k] = { ...newCard(), s: "review", step: 2, ivl: 1, ease: bien ? 2.5 : 2.2, due: Date.now() + DAY - 3 * 3600000 };
 }
 
+// Pistas de lecciones hechas que se quedaron sin tarjeta (las borraba un fallo si faltaban los mapas): vuelven, repartidas en varios días
+function recupera(slug) {
+  let n = 0; if (!Object.keys(hechasDe(slug)).length) return 0;
+  for (const t of cursoDe(slug).filter((l) => !l.prueba && hechasDe(slug)[l.id] != null).flatMap((l) => l.tips)) {
+    const k = t.key + (t.main ? "|p" : "|z"); if (S.cards[k] || !S.introduced[t.key]) continue;
+    alRepaso(t, true); if (S.cards[k]) S.cards[k].due += (n++ % 5) * DAY;
+  }
+  if (n) { apunta("r", slug, n); save(); } return n;
+}
+
 const RECAP_MAX = 8, MUCHAS = 4; // a partir de cuatro lecciones en un día, casi todo lo nuevo se olvida
 function recapHTML(l, res, donde = {}) {
   const l1 = l.tips.filter((t) => !l.prueba || res[t.key] != null).sort((a, b) => (res[a.key] !== false) - (res[b.key] !== false)).slice(0, RECAP_MAX);
-  return l1.length ? `<div class="recap">${l1.map((t) => `<button class="${res[t.key] === false ? "mal" : "bien"}" data-abre>${t.img ? `<span class="mini">${imgHTML(t.img)}</span>` : ""}<span class="tiptext" data-tr="${esc(t.key)}">${textHTML(t.text)}</span><i aria-label="${res[t.key] === false ? "Fallada" : "Acertada"}">${res[t.key] === false ? "✗" : "✓"}</i></button>${calleHTML(t.key, donde[t.key], "Ver la calle que fallaste", "linkbtn")}`).join("")}</div>` : "";
+  return l1.length ? `<div class="recap">${l1.map((t) => `<button class="${res[t.key] === false ? "mal" : "bien"}" data-abre>${t.img ? `<span class="mini">${imgHTML(t.img)}</span>` : ""}<span class="tiptext" data-tr="${esc(t.key)}">${textHTML(t.text)}</span><i aria-label="${res[t.key] === false ? "Fallada" : res[t.key] ? "Acertada" : "Sin preguntar"}">${res[t.key] === false ? "✗" : res[t.key] ? "✓" : "–"}</i></button>${calleHTML(t.key, donde[t.key], "Ver la calle que fallaste", "linkbtn")}`).join("")}</div>` : "";
 }
 function finLeccion(s) {
   const { slug, id } = s.leccion, n = s.shownFirst || s.goal, pct = n ? Math.round((s.firstRight / n) * 100) : 0, res = s.res || {};
   const m = (S.curso[slug] = S.curso[slug] || { h: {} }), l0 = cursoDe(slug).find((x) => x.id === id) || { tips: [] };
   m.h[id] = Math.max(m.h[id] || 0, pct); m.u = Date.now();
   if (!l0.prueba) for (const t of l0.tips) alRepaso(t, res[t.key] !== false);
-  // Lo que se falla en una prueba vuelve mañana, aunque no tocara
-  else for (const t of l0.tips) { const c = S.cards[t.key + (t.main ? "|p" : "|z")]; if (res[t.key] === false && c) { c.due = Math.min(c.due, Date.now() + DAY - 3 * 3600000); c.ivl = 1; } else if (res[t.key] === false) alRepaso(t, false); }
+  // Lo que se falla vuelve mañana, aunque no tocara: también lo de lecciones anteriores
+  for (const t of cursoDe(slug).filter((x) => !x.prueba).flatMap((x) => x.tips)) if (res[t.key] === false) { alRepaso(t, false); aManana(t.key + (t.main ? "|p" : "|z")); }
   if (!S.unlocked.includes(slug)) S.unlocked.push(slug);
   if (S.lecHoy?.d !== today()) S.lecHoy = { d: today(), n: 0 }; if (!l0.prueba) S.lecHoy.n++;
   save(); apuntaDia(); const basta = !l0.prueba && S.lecHoy.n >= MUCHAS;
@@ -210,9 +224,24 @@ function finLeccion(s) {
 }
 
 // Dónde se ve una pista de región: las zonas donde caen sus sitios y las que nombra el texto
+const ACOMPANA = /(?:^|[^\w])(In|The|Of|And|Or|Most|Mostly|Only|Around|Near|Across|From|Also|While|Both|Rural|Central|(?:North|South|East|West)(?:ern|east|west|eastern|western)?|State|Province|Region|Parts?)[ ]$/;
+// Las regiones que nombra el texto. «Todo menos Yamaguchi» no es Yamaguchi, «Eure-et-Loir» no es Eure y «Catalunya Nord» no es Nord
+function dichasEn(tip, m) {
+  let x = textoDe({ text: tip.text.map((l) => l + " .") }).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(except(ing)?|excluding|apart from|aside from|other than|but not|not (found |seen |used |common |present )?(in|to be confused)|never in|rarely in)\b[^.;:)\n]*/gi, " . ").replace(/\b(unlike|rather than|as opposed to|outside( of)?|similar to|resembl\w+|confused with|compared to)\b[^.,;:)\n]*/gi, " . ");
+  const nombres = m.r.map(([n], i) => [i, String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim()]).filter(([, n]) => n.length > 3).sort((a, b) => b[1].length - a[1].length), out = [];
+  for (const [i, n] of nombres) {
+    const re = new RegExp(`(?<![\\w-])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/[ -]/g, "[ -]")}(?![\\w-])`, "gi");
+    x = x.replace(re, (v, pos, todo) => {
+      const antes = todo.slice(0, pos), luego = todo.slice(pos + v.length); if (!/^[A-Z]/.test(v)) return v;
+      const pegadoA = /[A-Z][\w']*[ -]$/.test(antes) && !ACOMPANA.test(antes), pegadoL = /^[ -][A-Z]/.test(luego) && !/^ (State|Province|Region|Oblast|Krai|Prefecture|County|Island|Republic|Department|District)/.test(luego) && !/^ (and|or)\b/i.test(luego);
+      if (!pegadoA && !pegadoL && !out.includes(i)) out.push(i); return "·".repeat(v.length); // tapado: así «Mato Grosso do Sul» no cuenta también como Mato Grosso
+    });
+  }
+  return out;
+}
 function zonasDe(tip, m, spots) {
-  const n = new Map(), todos = spots.slice(0, 40).map((s) => [s, regionAt(m, s.x, s.y)]), txt = ` ${normName(textoDe(tip)).replace(/[^a-z0-9]+/g, " ")} `; for (const [, i] of todos) if (i >= 0) n.set(i, (n.get(i) || 0) + 1);
-  const total = [...n.values()].reduce((a, b) => a + b, 0), dichas = m.r.flatMap(([nombre], i) => { const x = normName(nombre).replace(/[^a-z0-9]+/g, " ").trim(); return x.length > 3 && txt.includes(` ${x} `) ? [i] : []; });
+  const n = new Map(), todos = spots.slice(0, 40).map((s) => [s, regionAt(m, s.x, s.y)]); for (const [, i] of todos) if (i >= 0) n.set(i, (n.get(i) || 0) + 1);
+  const total = [...n.values()].reduce((a, b) => a + b, 0), dichas = dichasEn(tip, m);
   // Si el texto dice la zona («solo en Ceará»), manda él: otra solo cuenta si tiene muchos de los sitios
   const top = [...n].sort((a, b) => b[1] - a[1]).filter(([i, k]) => dichas.includes(i) || (k / total >= (dichas.some((d) => n.has(d)) ? .25 : .08) && (k > 1 || total < 6))).map(([i]) => i); top.push(...dichas.filter((i) => !top.includes(i)));
   const pts = todos.filter(([, i]) => i < 0 || !top.length || top.includes(i)).map(([s]) => s); // un sitio suelto lejos de los demás solo despista

@@ -509,11 +509,12 @@ function preguntaZona(item, tip, zona, spots, hint, sitio) {
       // Acertar la región vale, pero en las enormes (Siberia) hay que quedarse además algo cerca
       const vale = (s) => { const km = kmBetween(p, [s.lat, s.lng]); return km <= lim || (km <= lim * 3 && mia >= 0 && mia === regionAt(zona, s.x, s.y)); };
       // También vale otro sitio donde la guía dice que se ve la misma pista
-      const da = vale(sitio) ? sitio : spots.find(vale), mejor = da || sitio, km = kmBetween(p, [mejor.lat, mejor.lng]), reg = regionAt(zona, mejor.x, mejor.y);
+      const cerca = vale(sitio) ? sitio : spots.find(vale), mejor = cerca || sitio, dicha = !cerca && mia >= 0 && dichasEn(tip, zona).includes(mia), da = cerca || dicha, km = kmBetween(p, [mejor.lat, mejor.lng]), ptsKm = dicha ? Math.min(km, lim) : km, reg = regionAt(zona, mejor.x, mejor.y);
+      for (const reg1 of dicha && mia !== reg ? [mia] : []) L.polygon(regs[reg1].aros, { interactive: false, color: "#1fae78", weight: 2, fillColor: "#1fae78", fillOpacity: .28 }).addTo(m);
       if (reg >= 0) L.polygon(regs[reg].aros, { interactive: false, color: "#1fae78", weight: 2, fillColor: "#1fae78", fillOpacity: .28 }).addTo(m);
-      if (!item.retry && !session.inRetry) { session.pts = (session.pts || 0) + puntos(km, escala); session.npts = (session.npts || 0) + 1; }
+      if (!item.retry && !session.inRetry) { session.pts = (session.pts || 0) + puntos(ptsKm, escala); session.npts = (session.npts || 0) + 1; }
       const otra = da ? null : conCualTeLias(tip, zona, p, lim); if (otra) { apuntaLio(tip.key, otra.key); session.lio = [tip.key, otra.key]; }
-      answer(item, tip, sitio.r, null, { contraste: otra ? contrasteHTML(tip, otra, zona) : "", correct: !!da, title: da ? "✓ ¡Bien!" : "✗ No era ahí", sub: `${reg >= 0 && regs[reg].nombre ? esc(regs[reg].nombre) + ", a" : "A"} ${kmTexto(km)}. ${miles(puntos(km, escala))} puntos` });
+      answer(item, tip, sitio.r, null, { contraste: otra ? contrasteHTML(tip, otra, zona) : "", correct: !!da, title: da ? "✓ ¡Bien!" : "✗ No era ahí", sub: `${dicha ? `En ${esc(regs[mia].nombre)} también se ve. Esta calle: ` : ""}${reg >= 0 && regs[reg].nombre ? esc(regs[reg].nombre) + ", a" : "A"} ${kmTexto(km)}. ${miles(puntos(ptsKm, escala))} puntos` });
       ensenaSitio(m, p, [mejor.lat, mejor.lng], "#back .sheet", spots.filter((s) => s !== mejor && kmBetween([s.lat, s.lng], [mejor.lat, mejor.lng]) > escala / 60).slice(0, 12).map((s) => [s.lat, s.lng]));
     },
   });

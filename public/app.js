@@ -735,6 +735,13 @@ function grade(key, correct) {
   return true;
 }
 
+// Fallada fuera de su propia pregunta: vuelve mañana
+function aManana(k, cuenta = true) {
+  const c = S.cards[k]; if (!c) return;
+  if (cuenta && c.ivl > 1) { c.lapses++; c.ease = Math.max(1.3, c.ease - .2); }
+  Object.assign(c, { s: "review", step: 2, ivl: 1, due: Math.min(c.due > Date.now() ? c.due : Infinity, Date.now() + DAY - 3 * 3600000) });
+}
+
 /* ---------------- Progreso y desbloqueo ---------------- */
 
 function countryProgress(slug) {
@@ -883,7 +890,7 @@ let lastLink = {};
 function dueCards() {
   const now = Date.now();
   return Object.entries(S.cards)
-    .filter(([k, c]) => c.due <= now && S.unlocked.includes(k.split("/")[0]) && DATA[k.split("/")[0]] && !S.hidden[k.replace(/\|[plz]$/, "")] && !findTip(k.replace(/\|[plz]$/, ""))?.graf)
+    .filter(([k, c]) => c.due <= now && S.unlocked.includes(k.split("/")[0]) && DATA[k.split("/")[0]] && !S.hidden[k.replace(/\|[plz]$/, "")] && !findTip(k.replace(/\|[plz]$/, ""))?.graf && !(k.includes("/lm:") && !findTip(k.replace(/\|[plz]$/, "")))) // las de tus mapas esperan a que los cargues
     .sort((a, b) => (now - a[1].due) / Math.max(1, a[1].ivl) - (now - b[1].due) / Math.max(1, b[1].ivl)) // antes las que aún puedes salvar: con unos días sin entrar, no da tiempo a todas
     .map(([k]) => k);
 }
@@ -926,6 +933,7 @@ async function startDailyInner() {
     const still = first.filter((s) => !DATA[s]);
     if (still.length) await loadMany(still, (i, n) => loadingScreen(`Descargando pistas… ${i}/${n}`));
   }
+  for (const s of Object.keys(S.curso || {})) if (DATA[s]) recupera(s);
   const todas = dueCards(), due = juntaLios(todas.slice(0, todas.length > TANDA + 5 ? TANDA : 80));
   const fresh = newTipsAvailable(newLeftToday());
   const queue = [];
@@ -948,9 +956,10 @@ async function mezclaRepaso(queue) {
   const usadas = new Set(), out = [];
   for (const q of queue) {
     if (q.type !== "card" || q.q) { out.push(q); continue; }
-    const slug = de(q), t = findTip(q.key.replace(/\|[plz]$/, "")); out.push({ ...q, q: "esono", target: slug }); if (!t) continue;
+    const slug = de(q), t = findTip(q.key.replace(/\|[plz]$/, "")); if (!t) { out.push(q); continue; }
     const o = shuffle(otros[slug].flatMap((x) => tipsPais(x).filter((y) => y.links.length && seVeEnCalle(y) && !iguales(y).includes(slug) && !usadas.has(y.key) && y.cats.some((c) => t.cats.includes(c)))))[0];
-    if (o) { usadas.add(o.key); out.push({ type: "practice", key: o.key, q: "esono", target: slug, locOnly: true }); }
+    // Sin otra con la que compararla, «¿es o no es?» se contestaría siempre que sí
+    out.push(o ? { ...q, q: "esono", target: slug } : q); if (o) { usadas.add(o.key); out.push({ type: "practice", key: o.key, q: "esono", target: slug, locOnly: true, suya: q.key }); }
   }
   // De seis en seis, para que no se adivine por el orden, sin separar una ficha nueva de lo suyo
   for (let i = 0; i < out.length; i += 6) if (out.slice(i, i + 6).every((q) => q.type !== "intro")) out.splice(i, 6, ...shuffle(out.slice(i, i + 6)));
@@ -1155,11 +1164,11 @@ const SESSION_KEY = "plonk_session_v1";
 const snapKey = (mode) => SESSION_KEY + (mode === "daily" ? "_d" : "");
 function saveSnapshot() {
   if (!session || ["juego", "racha", "tema"].includes(session.mode)) return;
-  const { retryQueue, mode, done, right, wrong, firstRight, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, current, counted, meta, aprendidas, fallos, res, donde, leccion, tema, pts, npts } = session;
+  const { retryQueue, mode, done, right, wrong, firstRight, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, current, counted, meta, aprendidas, fallos, res, donde, liadas, sabidas, leccion, tema, pts, npts } = session;
   // La tarjeta que está en pantalla sin responder también se guarda
   const queue = current ? [current, ...session.queue] : session.queue;
   const shown = session.shown - (current && counted ? 1 : 0);
-  try { localStorage.setItem(snapKey(mode), JSON.stringify({ v: 2, t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, meta, aprendidas, fallos, res, donde, leccion, tema, pts, npts })); } catch {}
+  try { localStorage.setItem(snapKey(mode), JSON.stringify({ v: 2, t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, meta, aprendidas, fallos, res, donde, liadas, sabidas, leccion, tema, pts, npts })); } catch {}
 }
 function getSnapshot(mode) {
   try {
@@ -1326,7 +1335,8 @@ async function nextItem() {
   const tip = findTip(tipKey);
   if (!tip) {
     // Solo se borra la tarjeta si Plonkit ha quitado la pista; si el país no se ha podido cargar, se deja como está
-    if (S.cards[item.key] && DATA[tipKey.split("/")[0]]) { delete S.cards[item.key]; save(); }
+    // Las de tus mapas no se borran nunca: en este aparato puede faltar el archivo, y al sincronizar se perderían en todos
+    if (S.cards[item.key] && DATA[tipKey.split("/")[0]] && !tipKey.includes("/lm:")) { delete S.cards[item.key]; save(); }
     return nextItem();
   }
   app.innerHTML = topbar() + `<div class="loading">Cargando ubicación…</div>`;
@@ -1336,14 +1346,15 @@ async function nextItem() {
     if (session !== s) return;
     const spots = m && navigator.onLine ? await Promise.race([mapSpots(tip, m), sleep(9000).then(() => [])]) : [];
     if (session !== s) return;
-    // Sin saber dónde está de verdad no se pregunta
-    if (!spots.length) { session.current = null; return nextItem(); }
+    // Sin saber dónde está de verdad no se pregunta. Si es del repaso, se deja para otro día: si no, se quedaría pendiente para siempre
+    const luego = () => { const c = item.type === "card" && navigator.onLine && S.cards[item.key]; if (c) { if (!tip.lm && tip.links.length && tip.links.every((l) => RES[l] === false)) S.hidden[tip.key] = 1; else c.due = Date.now() + DAY; save(); } session.current = null; return nextItem(); };
+    if (!spots.length) return luego();
     if (!session.inRetry) { session.shown++; session.counted = true; }
     if (!(await mapaListo())) { session.current = null; return nextItem(); }
     if (session !== s) return;
     const sitio = await sitioZona(tip, m, spots);
     if (session !== s) return;
-    if (!sitio) { if (session.counted) session.shown--; session.current = null; return nextItem(); }
+    if (!sitio) { if (session.counted) session.shown--; return luego(); }
     empiezaP(); return preguntaZona(item, tip, m, spots, hintHTML(item, tip, sitio.r), sitio);
   }
   let loc = null;
@@ -1501,7 +1512,13 @@ function answer(item, tip, isLoc, chosen, where) {
   if (item.type === "card") {
     if (!S.cards[item.key]) S.cards[item.key] = newCard();
     again = grade(item.key, correct);
-    if (!again) session.aprendidas = (session.aprendidas || 0) + 1;
+    if (!again && session.liadas?.includes(item.key)) aManana(item.key, false); else if (!again) { session.aprendidas = (session.aprendidas || 0) + 1; (session.sabidas = session.sabidas || []).push(item.key); }
+  }
+  // Decir que otro país es el tuyo también es no saberse la pista: la tuya vuelve mañana
+  if (!correct && item.suya && !item.retry && !session.inRetry) {
+    const k = item.suya; if (S.cards[k] && !session.liadas?.includes(k)) aManana(k); (session.liadas = session.liadas || []).push(k);
+    if (session.sabidas?.includes(k)) { session.sabidas = session.sabidas.filter((x) => x !== k); session.aprendidas--; }
+    if (session.leccion) (session.res = session.res || {})[k.replace(/\|[pz]$/, "")] = false;
   }
   session.done++; session.current = null;
   if (correct) session.right++; else { session.wrong++; if (!session.inRetry) session.fallos = (session.fallos || 0) + 1; }
@@ -1524,6 +1541,8 @@ function answer(item, tip, isLoc, chosen, where) {
     session.queue.splice(1, 0, q); if (i < 0) { session.total++; if (session.goal) session.goal++; }
   }
   if (!correct && item.type === "practice" && session.mode === "practice" && !item.retry && !session.inRetry && (porEstrenar(tip) || !navigator.onLine) && !session.retryQueue.some((q) => q.key === item.key)) session.retryQueue.push({ ...item, retry: true });
+  // Si no le quedan más calles, volver a enseñar la misma foto no sirve: se explica otra vez, y mañana vuelve
+  else if (!correct && session.leccion && item.type === "practice" && tip.slug === session.leccion.slug && !item.retry && !session.inRetry && !session.retryQueue.some((q) => q.key === tip.key)) session.retryQueue.push({ type: "intro", learn: true, simple: item.q !== "mapa", otraVez: true, key: tip.key });
   // Lo que se vuelve a fallar en el repaso de fallos se explica otra vez antes de preguntarlo por última vez
   if (!correct && session.inRetry && session.mode === "practice" && !item.otra) { if (session.leccion && tip.slug === session.leccion.slug) session.queue.push({ type: "intro", learn: true, simple: item.q !== "mapa", otraVez: true, key: tip.key }); session.queue.push({ ...item, otra: true }); }
   if (!correct && session.mode === "practice" && !item.retry && session0.fallos.length < 5 && !session0.fallos.includes(tip.key)) session0.fallos.push(tip.key);
