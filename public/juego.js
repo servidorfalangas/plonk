@@ -347,9 +347,9 @@ function cuenta(el, hasta, ms = 800) {
 }
 const frase = (p) => (p >= 4990 ? "¡Clavado!" : p >= 4000 ? "¡Muy cerca!" : p >= 2500 ? "Bien visto" : p >= 1000 ? "Por la zona" : "Bastante lejos");
 // Lo que delataba el sitio: la pista de la guía de donde sale
-function pistaHTML(key) {
+function pistaHTML(key, r) {
   const t = findTip(key);
-  return t && t.lm ? explicaLM(t) : t ? `<p class="small muted seek">La pista de este sitio:</p>${t.img ? `<div class="clue small-clue" data-zoom>${imgHTML(t.img)}</div>` : ""}${catsHTML(t)}${tipTextHTML(t)}` : "";
+  return t && t.lm ? explicaLM(t) : t ? `${varianteHTML(t, r)}<p class="small muted seek">La pista de este sitio:</p>${t.img ? `<div class="clue small-clue" data-zoom>${imgHTML(t.img)}</div>` : ""}${catsHTML(t)}${tipTextHTML(t)}` : "";
 }
 function pintaResultado(ronda, n, m) {
   const slug = ronda.key.split("/")[0];
@@ -357,7 +357,7 @@ function pintaResultado(ronda, n, m) {
       <div class="donde"><b>${flag(slug)} ${esc(countryName(slug))}</b><span>${ronda.g ? `${frase(ronda.pts)}${/[!]$/.test(frase(ronda.pts)) ? "" : "."} A ${kmTexto(ronda.km)}` : "Se acabó el tiempo"}</span></div></div>
       <div class="progress"><i style="width:0"></i></div>
       <button class="btn" id="next">${n < RONDAS ? "Siguiente ronda" : "Ver el resultado"}</button>
-      <div class="pista">${pistaHTML(ronda.key)}</div></div>`;
+      <div class="pista">${pistaHTML(ronda.key, ronda.r)}</div></div>`;
   cuenta($("#pts"), ronda.pts);
   requestAnimationFrame(() => requestAnimationFrame(() => { const i = app.querySelector(".panelj .progress i"); if (i) i.style.width = ronda.pts / 50 + "%"; }));
   suena(ronda.pts >= 2500 ? "bien" : "mal");
@@ -375,7 +375,7 @@ function finJuego() {
   app.innerHTML = `<div class="final"><div class="marcador"><span>${g.slug ? flag(g.slug) + " " : ""}${esc(nombre)}</span><b id="total">0</b><span>de 25.000 puntos</span>${nuevo ? `<em>${antes ? `¡Récord! Antes ${miles(antes)}` : "Tu primera marca"}</em>` : `<span>Tu récord: ${miles(antes)}</span>`}</div>
     <div class="lienzo fijo"></div>
     <div class="row"><button class="btn" id="otra">Otra partida</button><button class="btn ghost" id="home">Salir</button></div>
-    <h2>Ronda a ronda</h2><div class="rondas">${g.rondas.map((r, i) => { const s = r.key.split("/")[0]; return `<details><summary><span class="num">${i + 1}</span><span class="info"><b>${flag(s)} ${esc(countryName(s))}</b><span class="small muted">${r.g ? "A " + kmTexto(r.km) : "Sin marcar"}</span></span><b class="p">${miles(r.pts)}</b></summary><div class="pista">${pistaHTML(r.key) || `<p class="small muted">Un pueblo cualquiera, sin pista de la guía.</p>`}</div></details>`; }).join("")}</div></div>`;
+    <h2>Ronda a ronda</h2><div class="rondas">${g.rondas.map((r, i) => { const s = r.key.split("/")[0]; return `<details><summary><span class="num">${i + 1}</span><span class="info"><b>${flag(s)} ${esc(countryName(s))}</b><span class="small muted">${r.g ? "A " + kmTexto(r.km) : "Sin marcar"}</span></span><b class="p">${miles(r.pts)}</b></summary><div class="pista">${pistaHTML(r.key, r.r) || `<p class="small muted">Un pueblo cualquiera, sin pista de la guía.</p>`}</div></details>`; }).join("")}</div></div>`;
   window.scrollTo(0, 0);
   cuenta($("#total"), total, 1200); suena("fin");
   $("#otra").onclick = () => { cierraFinal(); jugar({ slug: g.slug, level: g.level }); };

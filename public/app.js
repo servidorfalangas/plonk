@@ -202,6 +202,32 @@ const GRAFICO = /(?<![a-z])maps?(?![a-z])|infographic|darkmode|(?<![a-z])topo|lo
 const ES_MAPA = /\b(?:this|the|a|an|on|following) (?:[\w-]+ ){0,3}maps?\b|divided into|(?:regions|provinces|prefectures|states) of\b/i;
 
 // Recalcula enlaces útiles y categorías de cada pista (vale para datos viejos y nuevos)
+const ENLACE = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
+// «La mayoría de países usa esta otra», «no lo confundas con…»: el enlace enseña justo lo que no es
+const CONTRA = /\b(unlike|whereas|most (other )?countries|other countries|elsewhere|not to be confused|(do not|don.?t) (confuse|mix)|mix(ed)? (it |them )?up|similar\b[^.]{0,60}\b(can|may) (also )?be (seen|found)|look(s)? (very |extremely )?similar to)\b/i;
+// La frase de una línea donde está un enlace
+function fraseDe(L, url) {
+  const partes = []; let x = L.replace(ENLACE, (m) => `\u0001${partes.push(m) - 1}\u0002`);
+  const vuelve = (s) => s.replace(/\u0001(\d+)\u0002/g, (_, i) => partes[+i]);
+  return vuelve(x.split(/(?<=[.!?:])\s+/).find((s) => vuelve(s).includes(url)) || x);
+}
+// Una pista puede contar varias cosas («con antena», «sin antena»), cada una con su enlace: cuál es la de este
+function varianteDe(tip, link) {
+  if (!tip || tip.lm || !link || tip.links.length < 2) return null;
+  const lineas = tip.text.flatMap((x) => String(x).split("\n"));
+  for (const L of lineas) {
+    if (!L.includes("(" + link + ")")) continue;
+    const punto = /^\s*[-•*]\s+/.test(L), f = punto ? L.replace(/^\s*[-•*]\s+/, "") : fraseDe(L, link), ls = [...f.matchAll(ENLACE)], a = ls.find((m) => m[2] === link); if (!a) return null;
+    const ancla = a[1].replace(/\*\*/g, "").trim(); if (ls.length === 1 && f.length < 260) return f.trim();
+    return /^(here|here too|this|these|that|see|several|some|\d+|examples?|link)$/i.test(ancla) ? null : ancla[0].toUpperCase() + ancla.slice(1);
+  }
+  return null;
+}
+// Lo que se ve justo en esta calle, cuando la pista cuenta más de una cosa
+function varianteHTML(tip, loc) {
+  const v = loc && varianteDe(tip, loc.link); if (!v) return "";
+  return `<div class="esta"><b>En esta calle</b>${tipTextHTML({ key: tip.key + "~" + tip.links.indexOf(loc.link), text: [v] })}</div>`;
+}
 function enrich(d) {
   const isOther = otherCountryMatcher(d.slug);
   const main = d.steps.length ? idStep(d) : null;
@@ -212,9 +238,10 @@ function enrich(d) {
     const good = [...imageLinks];
     for (const L of t.text.flatMap((x) => String(x).split("\n"))) {
       if (/^\s*(\*\*)?\s*(note|nota|however|in contrast)\b/i.test(L)) continue; // contraejemplos
-      for (const m of L.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g)) {
+      for (const m of L.matchAll(ENLACE)) {
         const [, anchor, url] = m;
         if (!url.match(MAPS_LINK) || isOther(anchor) || good.includes(url)) continue;
+        const f = fraseDe(L, url).replace(/^\s*[-•*]\s+/, ""); if (CONTRA.test(f) || isOther(f.replace(ENLACE, "$1").replace(/\*\*/g, "").slice(0, 24))) continue; // «Switzerland car coverage is always [low-cam]»
         good.push(url);
       }
     }
@@ -376,7 +403,8 @@ function findTip(key) {
   if (id && id.startsWith("lm:")) return buscaLM(slug, id);
   const d = DATA[slug];
   if (!d) return null;
-  for (const s of d.steps) { const t = s.tips.find((x) => x.id === id); if (t) return withMeta(t, slug); }
+  const [base, n] = (id || "").split("~");
+  for (const s of d.steps) { const t = s.tips.find((x) => x.id === base); if (!t) continue; const y = withMeta(t, slug); return n === undefined ? y : { ...y, key, text: [varianteDe(y, y.links[+n]) || ""] }; }
   return null;
 }
 
@@ -1456,7 +1484,8 @@ function answer(item, tip, isLoc, chosen, where) {
       <button class="whybtn" id="why">${closed ? "Ver por qué ▾" : "Ocultar explicación ▴"}</button>
       <div class="sheet-body">
         ${correct || !chosen ? "" : `<button class="btn ghost small cmpbtn" data-cmp="${tip.slug}>${esc(chosen)}">${ic("dif")} ${esc(countryName(tip.slug))} o ${esc(countryName(chosen))}: ver las diferencias</button>`}
-        ${tip.lm ? explicaLM(tip) : tip.img && isLoc ? `<p class="small muted seek">${isLoc.c && !isLoc.via ? `Una pista de ${esc(countryName(tip.slug))}. Búscala en la calle; no siempre sale:` : "La pista de este sitio:"}</p><div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
+        ${varianteHTML(tip, isLoc)}
+        ${tip.lm ? explicaLM(tip) : tip.img && isLoc ? `<p class="small muted seek">${isLoc.c && !isLoc.via ? `Una pista de ${esc(countryName(tip.slug))}. Búscala en la calle; no siempre sale:` : varianteDe(tip, isLoc.link) ? "La foto de la guía, que puede ser de otra de las variantes:" : "La pista de este sitio:"}</p><div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
         ${tip.lm ? "" : catsHTML(tip) + tipTextHTML(tip)}
         <button class="linkbtn muted" id="hide">No volver a mostrar esta tarjeta</button>
       </div>

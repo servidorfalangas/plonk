@@ -75,9 +75,10 @@ function botonNegro(caja, r, otro) {
 }
 
 /* ---- Sitios donde se ve una pista ---- */
-// Por la vía solo se busca lo que se ha comprobado que funciona: líneas y coche de Google, siempre; postes, guardarraíles y bolardos, solo los mirados a ojo.
+// Por la vía solo se busca lo que se ha comprobado que funciona: líneas, siempre; postes, guardarraíles y bolardos, solo los mirados a ojo.
 // Lo demás (carteles, casas, paisaje…) sale en los sitios exactos de la guía
-const A_OJO = ["bolardos", "postes", "guardarrailes"], SEGURAS = ["lineas", "coche"];
+const A_OJO = ["bolardos", "postes", "guardarrailes"], SEGURAS = ["lineas"];
+// El coche no se repite por la carretera: unos metros más allá Google enseña la foto más nueva, de otro año y con otro coche. Solo vale la panorámica exacta
 const NO_SIGUE = /zebra|crosswalk|crossing|junction|intersection|stop line|give way|yield|arrow|bike lane|bus lane|parking/i; // marcas que están en un punto y no a lo largo
 function viaDe(tip) {
   if (tip.lm) return "";
@@ -102,14 +103,16 @@ const enlacesVia = (tip) => (OJO[tip.key] ? tip.links.slice(0, 1) : viaDe(tip) ?
 const conPrisa = (p, ms, si) => Promise.race([p.catch(() => si), sleep(ms).then(() => si)]);
 const ordenVisto = (r) => { let n = 0; const k = claveSitio(r.a, r.o); for (const x of vistos()) { if (x === k) return n; n++; } return -1; };
 // El sitio de una pregunta: siempre uno donde se ve la pista. Antes los que no han salido nunca; si no quedan, el que hace más que no sale
+// Un enlace de la guía puede enseñar otro país para comparar: ese no sirve de pregunta
+const enSuPais = (slug, r) => { const k = codigo(slug); return !GEO || !GEO[k] || !(r.a || r.o) || enPais(k, [r.a, r.o]) || juntoA(k, [r.a, r.o], 60); };
 async function sitioPista(tip) {
   if (tip.lm) return sitioLM(tip);
-  const otra = parejaLM(tip); if (otra && quedanLM(otra)) { const r = await sitioLM(otra); if (r && !yaVisto(r)) return r; }
-  const malos = S.sinCalle || {}, bueno = (r) => r && !malos[r.link];
+  const varias = tip.links.filter((l) => varianteDe(tip, l)).length > 1, otra = !varias && !tip.cats.includes("coche") && parejaLM(tip); if (otra && quedanLM(otra)) { const r = await sitioLM(otra); if (r && !yaVisto(r)) return r; }
+  const malos = S.sinCalle || {}, bueno = (r) => r && !malos[r.link] && enSuPais(tip.slug, r);
   const via = (await conPrisa(Promise.all(enlacesVia(tip).map((l) => sitiosVia(tip, l).catch(() => []))), 4500, [])).flat().filter(bueno), nuevos = via.filter((r) => !yaVisto(r));
   // El primer enlace es el de la foto de la guía: solo si no hay otra cosa
   const [foto, ...otros] = tip.links, guia = async (l) => { if (!l || RES[l] === false) return null; const r = await resolveLink(l); return r ? { ...r, link: l } : null; };
-  const ejemplos = (await conPrisa(Promise.all(shuffle([...otros]).slice(0, 4).map(guia)), 3500, [])).filter(Boolean), frescos = ejemplos.filter((r) => !yaVisto(r));
+  const ejemplos = (await conPrisa(Promise.all(shuffle([...otros]).slice(0, 4).map(guia)), 3500, [])).filter(bueno), frescos = ejemplos.filter((r) => !yaVisto(r));
   const elige = [...nuevos, ...frescos]; if (elige.length) return elige[Math.floor(Math.random() * elige.length)];
   const f = await conPrisa(guia(foto), 4000, null); if (f && !yaVisto(f)) return f;
   return [...via, ...ejemplos, f].filter(Boolean).sort((x, y) => ordenVisto(x) - ordenVisto(y))[0] || null;
