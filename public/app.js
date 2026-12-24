@@ -29,9 +29,9 @@ function family(slug) { const c = (BY_SLUG[slug]?.code || "").slice(0, 2).toUppe
 const START_UNLOCKED = 3;
 const UNLOCK_THRESHOLD = 0.8;
 const LEVELS = {
-  facil: { name: "Fácil", desc: "Los 25 países que más salen", count: 25 },
-  medio: { name: "Medio", desc: "Los 70 países más comunes", count: 70 },
-  dificil: { name: "Difícil", desc: "Todos los países de Plonkit", count: Infinity },
+  facil: { name: "Fácil", desc: "Los 25 países que más salen", pista: "Lo típico de cada país", count: 25 },
+  medio: { name: "Medio", desc: "Los 70 países más comunes", pista: "Más países y pistas menos conocidas", count: 70 },
+  dificil: { name: "Difícil", desc: "Todos los países de Plonkit", pista: "Todo, hasta lo que solo sale en una región", count: Infinity },
 };
 const CATS = [
   { id: "mezcla", name: "Todo mezclado", icon: ic("mezcla") },
@@ -40,12 +40,15 @@ const CATS = [
   { id: "postes", name: "Postes", icon: ic("postes"), tags: ["pole"], re: /\bpoles?\b|utility pole|electricity|power ?lines?/i },
   { id: "lineas", name: "Líneas de carretera", icon: ic("lineas"), tags: ["roadline"], re: /road ?lines?|cent(re|er) ?lines?|outer ?lines?|edge ?lines?|dashed|road ?markings?/i },
   { id: "senales", name: "Señales", icon: ic("senales"), tags: ["chevron/sign"], re: /\bsigns?\b|chevrons?|sign ?posts?|signage/i },
-  { id: "matriculas", name: "Matrículas", icon: ic("matriculas"), tags: ["license plates"], re: /licen[cs]e ?plates?|number ?plates?|^(?!.*\bpoles?\b).*\bplates?\b/i },
+  { id: "matriculas", name: "Matrículas", icon: ic("matriculas"), tags: ["license plates"], re: /licen[cs]e ?plates?|number ?plates?|^(?!.*\b(poles?|bollards?|markers?|posts?|signs?|house|street|gas)\b).*\b(front|rear|yellow|white|blue|red|black|green|long|short|cars?|vehicles?)\b.*\bplates?\b/i },
   { id: "idioma", name: "Idioma y escritura", icon: ic("idioma"), tags: ["language"], re: /language|alphabet|\bscript\b|word for|diacritic|spelling|characters|letters?\b/i },
   { id: "naturaleza", name: "Naturaleza y paisaje", icon: ic("naturaleza"), tags: ["vegetation", "landscape"], re: /vegetation|\bsoil\b|\btrees?\b|\bpalms?\b|landscape|mountains?|desert|forest|grass|terrain|climate|\bhills?\b/i },
   { id: "arquitectura", name: "Arquitectura", icon: ic("arquitectura"), tags: ["architecture"], re: /\bhouses?\b|buildings?|\broofs?\b|architecture|\bwalls?\b|fences?/i },
   { id: "coche", name: "Coche y cámara", icon: ic("coche"), tags: [], re: /google car|\bcamera\b|\bgen ?[1-4]\b|generation [1-4]|antenna|snorkel|\bblur|follow car|trekker|roof ?rack|car meta/i },
   { id: "guardarrailes", name: "Guardarraíles", icon: ic("guardarrailes"), tags: ["guardrail"], re: /guard ?rails?/i },
+  // Los que solo tienen tus mapas
+  ...[["ciudades", "Cosas típicas de ciudades"], ["rutas", "Carreteras concretas"], ["carteles", "Nombres de sitios"], ["telefonos", "Prefijos de teléfono"], ["escudos", "Números de carretera"], ["infraestructura", "Infraestructura"],
+    ["vegetacion", "Vegetación y cultivos"], ["vehiculos", "Vehículos"], ["paradas", "Paradas de bus"], ["chevrons", "Chevrones"], ["stop", "Señales de stop"], ["peatones", "Pasos de peatones"]].map(([id, name]) => ({ id, name, icon: ic(id), lm: true })),
 ];
 const NAME_OVERRIDES = {
   "US-AK": "Alaska", "US-HI": "Hawái", "UM-MQ": "Islas menores de EE. UU.",
@@ -262,6 +265,7 @@ async function loadCountries() {
 
 // Solo de la caché local (rápido, sin red)
 async function loadCountryLocal(slug) {
+  await cargaMetas(slug);
   if (DATA[slug]) return DATA[slug];
   const c = await dataGet("c_" + slug);
   if (c && c.d && c.d.v === 2) { DATA[slug] = enrich(c.d); DATA[slug]._t = c.t; return c.d; }
@@ -368,6 +372,7 @@ function allTips(slug, extraSteps) {
 }
 function findTip(key) {
   const [slug, id] = key.split("/");
+  if (id && id.startsWith("lm:")) return buscaLM(slug, id);
   const d = DATA[slug];
   if (!d) return null;
   for (const s of d.steps) { const t = s.tips.find((x) => x.id === id); if (t) return withMeta(t, slug); }
@@ -377,6 +382,7 @@ function findTip(key) {
 /* ---------------- Imágenes y Street View ---------------- */
 
 function imgHTML(path, alt = "") {
+  if (path && path.startsWith("lm:")) { const u = fotoLM(path.slice(3)); return u ? `<img src="${esc(u)}" alt="${esc(alt)}" loading="lazy" referrerpolicy="no-referrer">` : ""; }
   if (!path || !/^\/images\/[\w\-./%() ]+$/.test(path)) return "";
   const clean = path.replace(/^\/images\//, "").split("/").map(encodeURIComponent).join("/");
   return `<img src="/pimg/${esc(clean)}" data-fb="https://www.plonkit.net/images/resize/600/80/${esc(clean)}" alt="${esc(alt)}" loading="lazy">`;
@@ -417,6 +423,7 @@ function parseMaps(u) {
 }
 
 async function resolveLink(link) {
+  if (link.startsWith("lm:")) { const t = findTip(link.slice(3)); return t ? sitioLM(t) : null; }
   if (link in RES) return RES[link];
   // El servidor resuelve el enlace y comprueba que la panorámica siga existiendo
   let r = null;
@@ -449,7 +456,7 @@ async function pickLocation(tip, avoid, mustDiffer) {
 function svHTML(r) {
   if (r.c) return `<div class="sv"><iframe src="https://www.google.com/maps/embed?pb=!4v0!6m6!1m5!2m2!1d${+r.a}!2d${+r.o}!3f${+r.h || 0}!4f${+r.t || 0}!5f${r.z == null ? 0.4 : (+r.z).toFixed(2)}" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe></div>`;
   if (!/^[\w-]{10,}$/.test(String(r.p))) return "";
-  const zoom = Math.max(0, Math.min(2.5, Math.log2(90 / (r.f || 75)) - 0.3));
+  const zoom = r.z != null ? +r.z : Math.max(0, Math.min(2.5, Math.log2(90 / (r.f || 75)) - 0.3));
   const pb = `!4v0!6m8!1m7!1s${r.p}!2m2!1d${r.a || 0}!2d${r.o || 0}!3f${(+r.h || 0).toFixed(2)}!4f${(+r.t || 0).toFixed(2)}!5f${zoom.toFixed(2)}`;
   return `<div class="sv"><iframe src="https://www.google.com/maps/embed?pb=${pb}" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe></div>`;
 }
@@ -521,7 +528,7 @@ const trPending = [];
 let trBusy = false;
 function prepTip(tip) {
   const lines = tip.text.flatMap((l) => String(l).split("\n")).filter((l) => l.trim());
-  return { lines, prot: lines.map((l) => protect(preFix(l))) };
+  return { lines, prot: lines.map((l) => protect(!tip.lm || tip.cats.includes("matriculas") ? preFix(l) : l)) };
 }
 function finishTr(prep, out) {
   return {
@@ -567,8 +574,10 @@ async function trFlush() {
     }
   } finally { trBusy = false; }
 }
+// La misma pista en dos países se traduce una vez
+const trClave = (tip) => "tr" + TR_VER + "_" + (tip.lm ? "2" + tip.id : tip.key);
 async function translateTip(tip, priority) {
-  const key = "tr" + TR_VER + "_" + tip.key;
+  const key = trClave(tip);
   if (TR_MEM[key]) return TR_MEM[key];
   const cached = await dataGet(key);
   if (cached) return (TR_MEM[key] = cached);
@@ -612,7 +621,7 @@ function fillTranslations(root = app, priority = false) {
       };
     };
     if (S.settings.original) return render(null);
-    const cached = TR_MEM["tr" + TR_VER + "_" + tip.key];
+    const cached = TR_MEM[trClave(tip)];
     if (cached) return render(cached);
     render(null, true);
     try { render(await translateTip(tip, priority)); } catch { render(null); }
@@ -719,7 +728,7 @@ function overallMastery() {
   }
   return total ? mastered / total : 0;
 }
-function nextLocked() { return unlockOrder().find((s) => !S.unlocked.includes(s)) || null; }
+function nextLocked() { return unlockOrder().find((s) => !S.unlocked.includes(s) && !BY_SLUG[s].solo) || null; }
 
 async function unlock(slug, silent) {
   if (!slug || S.unlocked.includes(slug)) return;
@@ -906,27 +915,41 @@ async function startPractice(catId, level) {
 async function startPracticeInner(catId, level) {
   const tab = currentTab;
   loadingScreen("Preparando…");
-  const slugs = levelCountries(level);
+  // Con tus mapas, el nivel va por lo difícil de la pista: en fácil también entran Malasia o Chequia
+  const slugs = levelCountries(LM && level === "facil" ? "medio" : LM && level === "medio" && catId !== "ubicacion" ? "dificil" : level);
   const missing = [];
+  const deMapas = !!CATS.find((c) => c.id === catId)?.lm; // para estos no hace falta la guía
   for (const s of slugs) if (!(await loadCountryLocal(s))) missing.push(s);
-  if (missing.length) await loadMany(missing, (i, n) => { if (currentTab === tab) loadingScreen(`Preparando países… ${i}/${n}\n(solo la primera vez)`); });
+  for (let i = missing.length; i--;) if (tipsLM(missing[i]).length) missing.splice(i, 1); // sus pistas ya están aquí: la guía llega luego por detrás
+  if (missing.length && !deMapas) await loadMany(missing, (i, n) => { if (currentTab === tab) loadingScreen(`Preparando países… ${i}/${n}\n(solo la primera vez)`); });
   if (currentTab !== tab) return;
-  const loaded = slugs.filter((s) => DATA[s]);
+  const loaded = slugs.filter((s) => DATA[s] || tipsLM(s).length);
   // «¿Qué país es?» solo se pregunta con pistas que distinguen países. En Ubicación aleatoria vale cualquier sitio
   // Gastados los sitios de las generales, entran las de zona del mismo tipo: el objeto está ahí igual y así no se repite
   const conTipo = (l) => l.filter((t) => t.links.length && (catId === "mezcla" || catId === "ubicacion" || (t.cats || []).includes(catId)));
-  const pool = loaded.flatMap((s) => { if (catId === "ubicacion") return conTipo(allTips(s, true)); const l = conTipo(allTips(s)); return catId === "mezcla" || l.some(porEstrenar) ? l : [...conTipo(allTips(s, true)).filter((t) => !t.main && porEstrenar(t)), ...l]; });
-  if (!pool.length) { toast("No hay pistas de este tipo en este nivel"); return go("practice"); }
-  // Reparte entre países para que no salga siempre el mismo
-  const byCountry = {};
-  for (const t of catId === "ubicacion" ? shuffle(pool) : antesNuevas(shuffle(pool))) (byCountry[t.slug] = byCountry[t.slug] || []).push(t);
+  // Fácil, lo típico de cada país; medio, también lo menos conocido; difícil, hasta lo que solo sale en una región
+  const tope = catId === "ubicacion" ? 3 : { facil: 1, medio: 2, dificil: 3 }[level], tengo = LM && loaded.some((s) => tipsLM(s).length);
+  const guia = deMapas ? [] : tengo ? (catId === "ubicacion" ? [] : loaded.flatMap((s) => conTipo(allTips(s)))) : loaded.flatMap((s) => { if (catId === "ubicacion") return conTipo(allTips(s, true)); const l = conTipo(allTips(s)); return catId === "mezcla" || l.some(porEstrenar) ? l : [...conTipo(allTips(s, true)).filter((t) => !t.main && porEstrenar(t)), ...l]; });
+  const todas = conTipo(loaded.flatMap((s) => tipsLM(s).filter(sirvePais))); let mias = [];
+  // De algunos tipos (prefijos, ciudades) casi no hay nada típico: se sube de dificultad hasta tener de sobra
+  for (let d = tope; d <= 3; d++) { mias = todas.filter((t) => dificultad(t) <= d); if (mias.length + guia.length >= 20 && new Set(mias.map((t) => t.slug)).size >= 6) break; }
+  // En difícil, sobre todo lo difícil
+  if (tope === 3 && catId !== "ubicacion") { const duras = shuffle(mias.filter((t) => dificultad(t) === 3)), resto = shuffle(mias.filter((t) => dificultad(t) < 3)); mias = [...duras, ...resto.slice(0, Math.max(20, Math.round(duras.length / 2)))]; }
+  const pool = [...guia, ...mias];
+  if (!pool.length) { toast(deMapas && !LM ? "Para esto hay que cargar tus mapas" : "No hay pistas de este tipo en este nivel"); return go("practice"); }
+  // Reparte entre países para que no salga siempre el mismo. Tus mapas van por delante de la guía, que tiene un sitio o dos por pista
+  const byCountry = {}, azar = new Map(pool.map((t) => [t, Math.random() + (t.lm || catId === "ubicacion" ? 0 : .6)]));
+  for (const t of antesNuevas([...pool].sort((a, b) => azar.get(a) - azar.get(b)))) (byCountry[t.slug] = byCountry[t.slug] || []).push(t);
   const picked = [];
   const lists = shuffle(Object.values(byCountry));
   for (let i = 0; picked.length < 32 && lists.some((l) => l.length); i++) {
     const l = lists[i % lists.length];
     if (l.length) picked.push(l.shift());
   }
-  const queue = picked.map((t) => ({ type: "practice", key: t.key, q: "pais", locOnly: catId === "ubicacion" }));
+  // Una ciudad o una carretera se busca en el mapa de su país
+  const enSuMapa = new Set(); if (LM_ZONA.includes(catId)) await Promise.all([...new Set(picked.filter((t) => !t.main).map((t) => t.slug))].map(async (s) => { if (await countryMap(s)) enSuMapa.add(s); }));
+  if (currentTab !== tab) return;
+  const queue = picked.map((t) => ({ type: "practice", key: t.key, q: !t.main && enSuMapa.has(t.slug) ? "mapa" : "pais", locOnly: true }));
   S.settings.lastPractice = { catId, level }; save();
   const cat = CATS.find((c) => c.id === catId);
   beginSession({ mode: "practice", queue, pool: loaded, catId, level, goal: Math.min(20, queue.length), label: `${cat.name} (${LEVELS[level].name})` });
@@ -980,11 +1003,11 @@ async function startCountryPractice(selected) {
   } finally { starting = false; }
 }
 function oneCountryQueue(slug, others, mapa) {
-  const where = mapa ? antesNuevas(shuffle(allTips(slug, true).filter((t) => !t.main && t.links.length))) : [];
-  const yes = antesNuevas(shuffle(allTips(slug).filter((t) => t.links.length)));
+  const where = mapa ? porTurnos(antesNuevas(shuffle(todasTips(slug, true).filter((t) => !t.main && t.links.length))), (t) => subDe(t) || "") : [];
+  const yes = antesNuevas(shuffle(todasTips(slug).filter((t) => t.links.length)));
   // Los «no» salen de los parecidos, por turnos y con los mismos tipos de pista (poste con poste, señal con señal)
   const cats = new Set(yes.flatMap((t) => t.cats));
-  const lists = shuffle(others.map((x) => antesNuevas(shuffle(allTips(x).filter((t) => t.links.length))).sort((a, b) => b.cats.some((c) => cats.has(c)) - a.cats.some((c) => cats.has(c)))));
+  const lists = shuffle(others.map((x) => antesNuevas(shuffle(todasTips(x).filter((t) => t.links.length && !iguales(t).includes(slug)))).sort((a, b) => b.cats.some((c) => cats.has(c)) - a.cats.some((c) => cats.has(c)))));
   const no = [];
   for (let i = 0; no.length < 32 && lists.some((l) => l.length); i++) { const t = lists[i % lists.length].shift(); if (t) no.push(t); }
   const isIt = [];
@@ -1005,7 +1028,7 @@ function oneCountryQueue(slug, others, mapa) {
 }
 function severalQueue(slugs) {
   if (slugs.length < 2) return [];
-  const lists = shuffle(slugs.map((x) => antesNuevas(shuffle(allTips(x).filter((t) => t.links.length)))));
+  const lists = shuffle(slugs.map((x) => antesNuevas(shuffle(tipsPais(x).filter((t) => t.links.length && !iguales(t).some((y) => slugs.includes(y)))))));
   const out = [];
   while (out.length < 32 && lists.some((l) => l.length)) for (const l of shuffle([...lists])) if (l.length && out.length < 32) out.push(l.shift());
   return out.map((t) => ({ type: "practice", key: t.key, q: "pais", among: slugs }));
@@ -1055,6 +1078,8 @@ function mapMargin(m) {
 }
 // Sitios reales de la pista que caen dentro del mapa
 async function mapSpots(tip, m) {
+  if (tip.lm) return zonasLM(tip, m);
+  const otra = parejaLM(tip); if (otra && (otra.lm.q || []).length) return zonasLM(otra, m);
   const out = [];
   await Promise.all(tip.links.slice(0, 4).map(async (l) => {
     const r = await resolveLink(l);
@@ -1070,11 +1095,11 @@ const SESSION_KEY = "plonk_session_v1";
 const snapKey = (mode) => SESSION_KEY + (mode === "daily" ? "_d" : "");
 function saveSnapshot() {
   if (!session || ["juego", "racha", "tema"].includes(session.mode)) return;
-  const { retryQueue, mode, done, right, wrong, firstRight, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, current, counted, meta, aprendidas, fallos, leccion, tema } = session;
+  const { retryQueue, mode, done, right, wrong, firstRight, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, current, counted, meta, aprendidas, fallos, leccion, tema, pts, npts } = session;
   // La tarjeta que está en pantalla sin responder también se guarda
   const queue = current ? [current, ...session.queue] : session.queue;
   const shown = session.shown - (current && counted ? 1 : 0);
-  try { localStorage.setItem(snapKey(mode), JSON.stringify({ v: 2, t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, meta, aprendidas, fallos, leccion, tema })); } catch {}
+  try { localStorage.setItem(snapKey(mode), JSON.stringify({ v: 2, t: Date.now(), queue, retryQueue, mode, done, right, wrong, firstRight, shown, total, goal, pool, catId, level, countries, label, inRetry, shownFirst, conf, meta, aprendidas, fallos, leccion, tema, pts, npts })); } catch {}
 }
 function getSnapshot(mode) {
   try {
@@ -1107,7 +1132,7 @@ async function resumeSnapshot(mode) {
     const missing = [];
     for (const sl of slugs) if (!(await loadCountryLocal(sl))) missing.push(sl);
     if (missing.length) await loadMany(missing);
-    if (x.countries && x.countries.length === 1) await countryMap(x.countries[0]);
+    await Promise.all([...new Set([...(x.countries && x.countries.length === 1 ? x.countries : []), ...[...x.queue, ...(x.retryQueue || [])].filter((q) => q.q === "mapa").map((q) => q.key.split("/")[0])])].map(countryMap));
     beginSession(x);
   } finally { starting = false; }
 }
@@ -1129,6 +1154,7 @@ function prefetchSessionLocations() {
     if (!t) continue;
     translateTip(t).catch(() => {});
     if (session.catId === "ubicacion") pueblosDe(t.slug); else for (const l of enlacesVia(t)) sitiosVia(t, l).catch(() => {});
+    if (t.lm) { sitiosLM(t).catch(() => {}); const u = t.img && fotoLM(t.img.slice(3)); if (u) { const i = new Image(); i.referrerPolicy = "no-referrer"; i.src = u; } continue; }
     if (q.simple) { for (const k of [q.key]) { const x = k && findTip(k); if (x && x.img && /^\/images\/[\w\-./%() ]+$/.test(x.img)) new Image().src = imgURL(x.img); } continue; }
     if (q.q === "mapa" || q.learn) { t.links.slice(0, 4).forEach((l) => resolveLink(l)); continue; }
     if (session.catId !== "ubicacion") t.links.slice(0, 4).forEach((l) => resolveLink(l));
@@ -1166,7 +1192,7 @@ function endSession(paused, popped) {
     const first = s.mode === "practice" ? `<div class="stat"><b>${s.firstRight}/${s.shownFirst || s.goal}</b><span>a la primera</span></div>` : `<div class="stat"><b>${s.aprendidas || 0}${s.meta ? "/" + s.meta : ""}</b><span>pistas aprendidas</span></div>`;
     app.innerHTML = `
       <h1>${paused ? "Sesión en pausa" : s.mode === "daily" ? "Sesión terminada" : "Práctica terminada"}</h1>
-      <div class="stats">${first}<div class="stat"><b>${s.mode === "practice" ? s.fallos || 0 : s.wrong}</b><span>fallos</span></div></div>
+      <div class="stats">${first}<div class="stat"><b>${s.mode === "practice" ? s.fallos || 0 : s.wrong}</b><span>fallos</span></div>${s.npts ? `<div class="stat"><b>${miles(s.pts)}</b><span>de ${miles(s.npts * 5000)} puntos en el mapa</span></div>` : ""}</div>
       ${pairs.length ? `<div class="panel"><div class="small muted" style="margin-bottom:8px">Te has liado con estos. Tócalos para ver en qué se diferencian:</div><div class="chips wrap">${pairs.join("")}</div></div>` : ""}
       ${paused ? `<button class="btn" id="cont">Continuar</button><div style="height:10px"></div>` : ""}
       ${s.mode === "practice" && !paused ? `<div class="row"><button class="btn" id="again">Otra ronda</button><button class="btn ghost" id="mode">Cambiar modo</button></div><div style="height:10px"></div>` : ""}
@@ -1253,20 +1279,22 @@ async function nextItem() {
     if (session !== s) return;
     const sitio = await sitioZona(tip, m, spots);
     if (session !== s) return;
+    if (!sitio) { if (session.counted) session.shown--; session.current = null; return nextItem(); }
     return preguntaZona(item, tip, m, spots, hintHTML(item, tip, sitio.r), sitio);
   }
   let loc = null;
   if (navigator.onLine) {
     const pick = sitioPara(tip, session.catId).catch(() => null);
     // Con mala cobertura no se espera eternamente si la pista tiene foto: se pregunta con ella
-    loc = await (tip.img && !item.locOnly ? Promise.race([pick, sleep(7000).then(() => null)]) : pick);
+    loc = await (tip.img && !item.locOnly ? Promise.race([pick, sleep(12000).then(() => null)]) : pick);
   }
   if (!session) return;
   const noPhoto = !loc && !(tip.img && (navigator.onLine || (await imgCached(tip.img))));
   if (!session) return;
-  if (!loc && (item.locOnly || noPhoto)) {
+  // Practicando con internet, sin sitio no hay pregunta: una foto suelta no es estar en la calle
+  if (!loc && (item.locOnly || noPhoto || (item.type === "practice" && navigator.onLine))) {
     if (item.type === "card" && S.cards[item.key]) {
-      if (tip.links.length && tip.links.every((l) => RES[l] === false)) S.hidden[tip.key] = 1; // ya no tiene ubicaciones
+      if (tip.links.length && !tip.lm && tip.links.every((l) => RES[l] === false)) S.hidden[tip.key] = 1; // ya no tiene ubicaciones
       else S.cards[item.key].due = Date.now() + 3600e3; // sin conexión: más tarde
       save();
     }
@@ -1297,11 +1325,11 @@ function showIntro(item) {
   if (!tip) return nextItem();
   app.innerHTML = `${topbar()}
     <div class="kind">${item.simple ? `Así se reconoce ${esc(countryName(tip.slug))}` : item.learn ? `Fíjate en esto: solo se ve en una parte de ${esc(countryName(tip.slug))}` : "Pista nueva"}</div>
-    ${tip.img ? `<div class="clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
+    ${tip.lm ? fotosLM(tip, "clue", 0, 1) : tip.img ? `<div class="clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
     <div class="intro-head"><span class="flag">${flag(tip.slug)}</span><b>${esc(countryName(tip.slug))}</b></div>
     ${catsHTML(tip)}
     ${tip.links.length && !item.learn ? `<p class="small muted">Te lo preguntaré en Street View, en sitios donde se ve.</p>` : ""}
-    ${tipTextHTML(tip)}
+    ${tipTextHTML(tip)}${tip.lm ? fotosLM(tip, "clue", 1) : ""}${autorHTML(tip)}
     <div class="spacer"></div>
     <div class="actionbar"><button class="btn" id="ok">Entendido</button></div>`;
   bindQuit();
@@ -1322,13 +1350,13 @@ function showIntro(item) {
   };
 }
 
-const hintOf = (tip) => CATS.find((c) => c.re && c.id === tip.cats[0]);
+const hintOf = (tip) => CATS.find((c) => (c.re || c.lm) && c.id === tip.cats[0]);
 // En un sitio cualquiera no se pide fijarse en nada: puede no estar
-const hintHTML = (item, tip, loc) => { const h = session.mode === "practice" && (CATS.find((c) => c.id === session.catId && c.re) || (item.q && hintOf(tip))); return h && !(loc && loc.c && !loc.via) ? `<span class="hint">Fíjate en ${h.icon} ${esc(h.name.toLowerCase())}</span>` : ""; };
+const hintHTML = (item, tip, loc) => { const h = session.mode === "practice" && session.catId !== "ubicacion" && (CATS.find((c) => c.id === session.catId && (c.re || c.lm)) || (item.q && hintOf(tip))); if (session.tema && h) return `<span class="hint">Fíjate en ${ic(session.tema.tema.icon)} ${esc(session.tema.tema.nombre.toLowerCase())}</span>`; return h && !(loc && loc.c && !loc.via) ? `<span class="hint">Fíjate en ${h.icon} ${esc(h.name.toLowerCase())}</span>` : ""; };
 function showCard(item, tip, loc) {
   cierraFinal();
-  const isIt = item.q === "esono";
-  const opts = isIt ? [] : item.among ? shuffle([tip.slug, ...shuffle(item.among.filter((x) => x !== tip.slug)).slice(0, 3)]) : options(tip.slug, session.pool || null);
+  const isIt = item.q === "esono", igual = iguales(tip); // el que tiene la pista igual no sale de opción: no habría forma de saberlo
+  const opts = isIt ? [] : item.among ? shuffle([tip.slug, ...shuffle(item.among.filter((x) => x !== tip.slug)).slice(0, 3)]) : options(tip.slug, (session.pool || COUNTRIES.map((c) => c.slug)).filter((s) => !igual.includes(s)));
   const ask = isIt ? `${flag(item.target)} ¿Esto es ${esc(countryName(item.target))}?` : item.among && item.among.length === 2 ? (loc ? "¿En cuál de los dos estás?" : "¿De cuál de los dos es?") : loc ? "¿En qué país estás?" : "¿De qué país es esta pista?";
   app.innerHTML = `<div class="cardscreen">${topbar()}
     <div class="kind">${ask}${hintHTML(item, tip, loc)}</div>
@@ -1419,7 +1447,7 @@ function answer(item, tip, isLoc, chosen, where) {
   saveSnapshot();
   if (navigator.vibrate) try { navigator.vibrate(correct ? 15 : [30, 40, 30]); } catch {}
   // Hoja inferior: veredicto + Siguiente siempre a mano, explicación desplazable debajo
-  const closed = correct && !where;
+  const closed = false; // la pista sale siempre, sin tener que pedirla
   const era = `${flag(tip.slug)} ${esc(countryName(tip.slug))}`;
   $("#back").innerHTML = `<div class="sheet ${correct ? "good" : "bad"} ${closed ? "collapsed" : ""} ${where ? "where" : ""}">
       <div class="grab"></div>
@@ -1433,9 +1461,8 @@ function answer(item, tip, isLoc, chosen, where) {
       <button class="whybtn" id="why">${closed ? "Ver por qué ▾" : "Ocultar explicación ▴"}</button>
       <div class="sheet-body">
         ${correct || !chosen ? "" : `<button class="btn ghost small cmpbtn" data-cmp="${tip.slug}>${esc(chosen)}">${ic("dif")} ${esc(countryName(tip.slug))} o ${esc(countryName(chosen))}: ver las diferencias</button>`}
-        ${tip.img && isLoc ? `<p class="small muted seek">${isLoc.c && !isLoc.via ? `Una pista de ${esc(countryName(tip.slug))}. Búscala en la calle; no siempre sale:` : "Esto es lo que había que ver:"}</p><div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
-        ${catsHTML(tip)}
-        ${tipTextHTML(tip)}
+        ${tip.lm ? explicaLM(tip) : tip.img && isLoc ? `<p class="small muted seek">${isLoc.c && !isLoc.via ? `Una pista de ${esc(countryName(tip.slug))}. Búscala en la calle; no siempre sale:` : "La pista de este sitio:"}</p><div class="clue small-clue" data-zoom>${imgHTML(tip.img)}</div>` : ""}
+        ${tip.lm ? "" : catsHTML(tip) + tipTextHTML(tip)}
         <button class="linkbtn muted" id="hide">No volver a mostrar esta tarjeta</button>
       </div>
     </div>`;
@@ -1546,25 +1573,28 @@ function renderPractice() {
   const lp = S.settings.lastPractice;
   const pairs = confusedPairs().slice(0, 4);
   const lpLabel = lp ? (lp.countries ? lp.countries.filter((x) => BY_SLUG[x]).map(countryName).join(", ") : `${CATS.find((c) => c.id === lp.catId)?.name} · ${LEVELS[lp.level]?.name}`) : "";
+  const hay = (id) => { const c = CATS.find((x) => x.id === id); return c && (!c.lm || (LM && Object.values(LM.paises).some((p) => p.c?.[id]))) ? c : null; };
+  const GRUPOS = [["En la carretera", ["bolardos", "lineas", "guardarrailes", "chevrons", "rutas"]], ["Postes y mobiliario", ["postes", "infraestructura", "paradas"]], ["Señales", ["senales", "stop", "peatones", "escudos"]], ["Letras y números", ["matriculas", "idioma", "telefonos"]],
+    ["Paisaje y edificios", ["naturaleza", "vegetacion", "arquitectura", "ciudades"]], ["Coches", ["coche", "vehiculos"]], ["De todo", ["mezcla", "ubicacion"]]];
   app.innerHTML = `
     <h1>Practicar</h1>
-    <p class="lead muted">Entrena lo que quieras. No cuenta para el repaso diario.</p>
     ${snap ? `<button class="btn" id="cont">${esc(snapshotLabel(snap))}</button><div style="height:8px"></div>` : ""}
     ${lp && lpLabel ? `<button class="btn ${snap ? "ghost" : ""}" id="repeat">Repetir: ${esc(lpLabel)}</button>` : ""}
-    <h3>Nivel</h3>
-    <div class="seg">${Object.entries(LEVELS).map(([id, l]) => `<button data-l="${id}" class="${id === level ? "on" : ""}">${l.name}</button>`).join("")}</div>
-    <p class="small muted" style="margin-top:6px">${esc(LEVELS[level].desc)}${level === "dificil" ? ` (${COUNTRIES.length})` : ""}</p>
-    <h3>Por país</h3>
-    <button class="mode wide" id="pickc"><span>${ic("mundo")}</span>Elegir uno o varios países</button>
-    ${(S.settings.recent || []).length ? `<div class="chips recent">${S.settings.recent.filter((x) => BY_SLUG[x]).map((x) => `<button class="chip" data-rc="${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>` : ""}
-    ${pairs.length ? `<h3>Los que más confundes</h3><div class="chips wrap">${pairs.map(([a, b, n]) => pairBtn(a, b, ` <span class="muted">· ${n} fallos</span>`)).join("")}</div>` : ""}
-    <div id="clases">${PORCLASE ? clasesHTML() : ""}</div>
-    <h3>Por tipo de pista</h3>
-    <div class="modes">${CATS.map((c) => `<button class="mode" data-c="${c.id}"><span>${c.icon}</span>${esc(c.name)}</button>`).join("")}</div>`;
+    ${metasHTML(true)}
+    <section class="bloque"><h2>Un país</h2><p class="small muted">Eliges qué practicar dentro de él. Con dos o más, a distinguirlos.</p>
+      <button class="btn ghost" id="pickc">Elegir uno o varios países</button>
+      ${(S.settings.recent || []).length ? `<div class="chips recent">${S.settings.recent.filter((x) => BY_SLUG[x]).map((x) => `<button class="chip" data-rc="${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>` : ""}
+      ${pairs.length ? `<h3>Los que más confundes</h3><div class="chips wrap">${pairs.map(([a, b, n]) => pairBtn(a, b, ` <span class="muted">· ${n} fallos</span>`)).join("")}</div>` : ""}</section>
+    <section class="bloque"><h2>Un tipo de pista, en todo el mundo</h2>
+      <div class="seg">${Object.entries(LEVELS).map(([id, l]) => `<button data-l="${id}" class="${id === level ? "on" : ""}">${l.name}</button>`).join("")}</div>
+      <p class="small muted" style="margin-top:6px">${esc(LM ? LEVELS[level].pista : LEVELS[level].desc)}</p>
+      ${GRUPOS.map(([n, ids]) => { const l = ids.map(hay).filter(Boolean); return l.length ? `<h3>${n}</h3><div class="fichas">${l.map((c) => fichaHTML(`data-c="${c.id}"`, c.id, c.name, "", fotoTipo(c.id))).join("")}</div>` : ""; }).join("")}</section>
+    <section class="bloque" id="clases">${PORCLASE ? clasesHTML() : ""}</section>`;
   $("#pickc").onclick = () => go("pick"); ponClases($("#clases"));
+  ataMetas("practice");
   if ($("#cont")) $("#cont").onclick = () => resumeSnapshot("practice");
   if ($("#repeat")) $("#repeat").onclick = () => { clearSnapshot("practice"); lp.countries ? startCountryPractice(lp.countries) : startPractice(lp.catId, lp.level); };
-  app.querySelectorAll("[data-rc]").forEach((b) => (b.onclick = () => startCountryPractice([b.dataset.rc])));
+  app.querySelectorAll("[data-rc]").forEach((b) => (b.onclick = () => go("country", b.dataset.rc)));
   app.querySelectorAll("[data-l]").forEach((b) => (b.onclick = () => { S.settings.level = b.dataset.l; save(); renderPractice(); }));
   app.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => startPractice(b.dataset.c, S.settings.level)));
 }
@@ -1671,14 +1701,14 @@ async function renderCountry(slug) {
   const cover = views.find((t) => t.main && t.cats.includes("naturaleza")) || views.find((t) => t.main && t.cats.includes("arquitectura")) || views.find((t) => t.main) || views[0];
   app.innerHTML = `
     <div class="cover">${cover ? imgHTML(cover.img) : ""}<button class="x" id="b" aria-label="Volver">←</button><h1>${esc(countryName(slug))} ${flag(slug)}</h1></div>
-    <div class="row dosbtn"><button class="btn" id="pj">Jugar aquí</button><button class="btn dos" id="pc">Practicar</button></div>${record("pais:" + slug) ? `<p class="small muted center" style="margin-top:8px">Tu récord aquí: ${miles(record("pais:" + slug))} de 25.000</p>` : ""}
-    <div class="small muted" style="margin:12px 0 6px">¿En qué se diferencia de…?</div>
-    <div class="chips wrap" style="margin-bottom:12px">${lookalikes(slug, 4).map((x) => `<button class="chip" data-cmp="${slug}>${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>
+    <div class="row dosbtn"><button class="btn" id="pj">Jugar aquí</button><button class="btn dos" id="pc">Practicar de todo un poco</button></div>${record("pais:" + slug) ? `<p class="small muted center" style="margin-top:8px">Tu récord aquí: ${miles(record("pais:" + slug))} de 25.000</p>` : ""}
+    ${BY_SLUG[slug]?.solo ? `<p class="small muted center" style="margin:12px 0">Plonk It aún no tiene guía de este país: todo sale de tus mapas.</p>` : `<div class="small muted" style="margin:12px 0 6px">¿En qué se diferencia de…?</div>`}
+    <div class="chips wrap" style="margin-bottom:12px">${(BY_SLUG[slug]?.solo ? [] : lookalikes(slug, 4)).map((x) => `<button class="chip" data-cmp="${slug}>${x}">${flag(x)} ${esc(countryName(x))}</button>`).join("")}</div>
     <div id="temas"></div>
     ${rutaHTML(slug)}
-    <h2 class="center">Guía completa</h2>
-    <div class="steps">${d.steps.map((st, i) => `<button class="step" data-go="${i}">${i + 1}. ${esc(stepTitle(st.title))}</button>`).join("")}</div>
-    ${d.steps.map((st, i) => `
+    ${BY_SLUG[slug]?.solo ? "" : `<h2 class="center">Guía completa</h2>`}
+    <div class="steps">${(BY_SLUG[slug]?.solo ? [] : d.steps).map((st, i) => `<button class="step" data-go="${i}">${i + 1}. ${esc(stepTitle(st.title))}</button>`).join("")}</div>
+    ${(BY_SLUG[slug]?.solo ? [] : d.steps).map((st, i) => `
       <details class="gsec" id="sec${i}">
         <summary>Paso ${i + 1} - ${esc(stepTitle(st.title))} <span class="muted small">(${st.tips.length})</span></summary>
         ${st.tips.map((t) => `<div class="guide-tip">
@@ -1745,6 +1775,7 @@ async function renderSettings() {
     ${cached < COUNTRIES.length ? `<button class="btn ghost small" id="dl">Descargar todos ahora</button><div style="height:12px"></div>` : ""}
     <p class="small muted">Fotos de todo tu repaso guardadas: ${photos}/${tips.length}.</p>
     ${photos < tips.length ? `<button class="btn ghost small" id="pack">Guardar las fotos que faltan (${tips.length - photos})</button>` : ""}
+    ${metasHTML()}
     <h2>Copia de seguridad</h2>
     <p class="small muted">El progreso se guarda solo en este móvil. Exporta una copia de vez en cuando por si borras los datos del navegador.</p>
     <div class="row">
@@ -1762,7 +1793,7 @@ async function renderSettings() {
       <button class="btn ghost small" id="reset" style="color:var(--bad)">Borrar progreso</button>
     </div>
     <p class="small muted" style="margin-top:20px">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0. Panorámicas © Google Street View. Traducción automática.</p>`;
-  bindInstall();
+  bindInstall(); ataMetas("settings");
   $("#npd").onchange = (e) => { S.settings.newPerDay = +e.target.value; save(); toast("Guardado"); };
   $("#orig").onchange = (e) => { S.settings.original = e.target.checked; save(); toast("Guardado"); };
   $("#tiempo").onchange = (e) => { S.settings.tiempo = +e.target.value; save(); toast("Guardado"); };
@@ -2076,7 +2107,13 @@ window.addEventListener("online", () => { if (COUNTRIES.length) { prefetchAll();
 async function boot() {
   applyLook();
   watchBadge();
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  if ("serviceWorker" in navigator) {
+    // Cuando llega una versión nueva se pone sola: en el momento si no estás haciendo nada, y si no, al acabar
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => {
+      const pone = () => (session || starting || document.querySelector(".lightbox") ? setTimeout(pone, 3000) : location.reload()); pone();
+    }, { once: true });
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
   // Que el móvil no borre el progreso cuando le falte espacio
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   // Limpieza de la caché antigua (versión 1 guardaba los países en localStorage)
@@ -2085,6 +2122,7 @@ async function boot() {
   try {
     loadingScreen("Cargando…");
     await loadCountries();
+    await cargaCabecera(); ponSinGuia();
     await initUnlocked();
     hist("replaceState", nav);
     await show("home");

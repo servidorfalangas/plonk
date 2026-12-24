@@ -36,6 +36,14 @@ function cursoDe(slug) {
     cierra();
   };
   parte(1, generales); parte(2, zonas.filter((t) => !raras(t))); parte(3, zonas.filter(raras));
+  // Detrás van las de tus mapas que la guía no cuenta: así las lecciones ya hechas siguen siendo las mismas
+  const { usadas } = parejas(slug), mapas = tipsLM(slug).filter((t) => t.img && t.lm.i !== "b" && !t.cats.includes("carteles") && !usadas.has(t.key));
+  // De cada tema, las que en más sitios salen: son las que más vas a ver
+  const mejores = (l, de, n, tope) => { const m = new Map(); for (const t of [...l].sort((a, b) => b.lm.k - a.lm.k)) { const k = de(t); if (!m.has(k)) m.set(k, []); if (m.get(k).length < n) m.get(k).push(t); } return [...m.values()].sort((a, b) => b.reduce((s, t) => s + t.lm.k, 0) - a.reduce((s, t) => s + t.lm.k, 0)).flat().slice(0, tope); };
+  const tipo = (t) => t.cats[0] || "otras";
+  parte(1, mejores(mapas.filter((t) => t.main && sirvePais(t) && dificultad(t) < 3), tipo, 4, 24));
+  if (tieneMapa) { parte(2, mejores(mapas.filter((t) => !t.main && !raras({ ...t, paso: "" }) && !t.cats.includes("rutas")), tipo, 4, 48)); parte(3, mejores(mapas.filter((t) => !t.main && (raras({ ...t, paso: "" }) || t.cats.includes("rutas"))), tipo, 8, 16)); }
+  lecciones.sort((a, b) => a.nivel - b.nivel);
   const veces = {};
   for (const l of lecciones) {
     const n = l.cats.slice(0, 2).map(nombreCat), base = n.length > 1 ? `${n[0]} ${/^i(?!a)/i.test(n[1]) ? "e" : "y"} ${enMinuscula(n[1])}` : n[0], k = l.nivel + base;

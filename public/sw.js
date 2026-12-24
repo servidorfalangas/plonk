@@ -1,5 +1,5 @@
-const VERSION = "plonk-v31";
-const SHELL = ["/", "/style.css?v=31", "/lib/tesela.js?v=31", "/vias.js?v=31", "/sitios.js?v=31", "/juego.js?v=31", "/curso.js?v=31", "/subtemas.js?v=31", "/temas.js?v=31", "/app.js?v=31", "/manifest.webmanifest", "/mapas/mundo.json", "/fuentes/unbounded-800.woff2", "/fuentes/poppins-400.woff2", "/fuentes/poppins-600.woff2", "/fuentes/poppins-700.woff2", "/icon.svg", "/icon-180.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
+const VERSION = "plonk-v35";
+const SHELL = ["/", "/style.css?v=35", "/lib/tesela.js?v=35", "/vias.js?v=35", "/sitios.js?v=35", "/metas.js?v=35", "/mapa.js?v=35", "/juego.js?v=35", "/curso.js?v=35", "/subtemas.js?v=35", "/temas.js?v=35", "/app.js?v=35", "/manifest.webmanifest", "/mapas/mundo.json", "/fuentes/unbounded-800.woff2", "/fuentes/poppins-400.woff2", "/fuentes/poppins-600.woff2", "/fuentes/poppins-700.woff2", "/icon.svg", "/icon-180.png", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 
 self.addEventListener("install", (e) => {
   // cache: "reload" para no guardar una copia vieja de la caché del navegador

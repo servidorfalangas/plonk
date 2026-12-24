@@ -36,10 +36,13 @@ Solo se pregunta algo que no se sepa de antemano:
 ## Aspecto (v15)
 Inspirado en Plonk It (Poppins, verde azulado, gris piedra, fotos sin marco) sin copiar su logotipo ni sus dibujos. Letra: Poppins (OFL). Banderas: flag-icons (MIT). `mapas/mundo.json` se hace con `dev/mundo.mjs` (Natural Earth). A partir de 900 px de ancho, el menú va arriba y las guías a dos columnas.
 
-## De dónde salen los sitios (v31)
+## De dónde salen los sitios (v35)
 Si se pregunta por una pista, el sitio es uno donde **se ve**; si no, vale cualquiera. Todo en `public/sitios.js` y `public/vias.js`.
 - **Los ejemplos exactos de la guía.** El primero es el de la foto que se enseña, así que solo sale si no hay otra cosa.
 - **La misma carretera, más adelante** (`vias.js`): se sigue la vía del ejemplo en teselas de OpenFreeMap y se mira en el mismo ángulo. Comprobado mirando calles: con líneas y coche de Google funciona siempre. Con postes, guardarraíles y bolardos falla mucho, así que solo salen los de la lista `OJO`, mirados uno a uno. Con casas, paisaje y carteles no funciona y no se usa.
+- **Tus mapas** (`metas.js`): los mapas de GeoGuessr hechos con Learnable Meta, con la explicación, la foto y el autor de cada pista. `dev/metas.py` los junta en un archivo (`plonk-mapas.json.gz`) que se carga una vez en Ajustes. Van delante de la guía en su tipo y en su país. **Ese archivo no se sube aquí**: textos, fotos y sitios son de los autores de cada mapa.
 - **Un pueblo cualquiera** (`public/mapas/pueblos`, con `dev/pueblos.py`): partidas, «Ubicación aleatoria» y «En la calle».
 
 Los que ya han salido se guardan en el móvil (`plonk_vistos_v1`) y no se repiten hasta gastarlos. El orden y las distancias de `PASOS` no se pueden cambiar sin rehacer `OJO`: sus letras son puestos de esa lista.
+
+El mapa donde se marca (`mapa.js`) se dibuja con MapLibre GL (BSD) y teselas de OpenFreeMap (© OpenMapTiles, datos de OpenStreetMap). Sin WebGL cae en las de OpenStreetMap.

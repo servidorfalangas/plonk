@@ -15,7 +15,7 @@ async function cargaCiudades() { if (!CIUDADES) try { const r = await pide("/map
 const deZona = (slug) => DATA[slug].steps.flatMap((s) => s.tips).filter((t) => !t.main && !S.hidden[slug + "/" + t.id]);
 const subDe = (t) => (t.sub2 === undefined ? (t.sub2 = subtemaDe(t.text)) : t.sub2);
 // Las pistas de un subtema que tienen sitio en Street View, y las láminas (mapas e infografías) que lo explican
-const pistasZona = (slug, id) => allTips(slug, true).filter((t) => !t.main && t.links.length && (id === "varios" ? VARIOS[slug]?.has(t.key) : subDe(t) === id));
+const pistasZona = (slug, id) => todasTips(slug, true).filter((t) => !t.main && t.links.length && (id === "varios" ? VARIOS[slug]?.has(t.key) : subDe(t) === id));
 const laminasDe = (slug, id) => deZona(slug).filter((t) => t.img && !t.links.length && subDe(t) === id).map((t) => withMeta(t, slug));
 const VARIOS = {};
 const recortes = (slug, id) => Object.entries(LAMINAS?.[paisMapa(slug)]?.l || {}).filter(([, l]) => l.t === id);
@@ -67,23 +67,33 @@ async function temasDe(slug) {
   const regs = m.r.filter(([n]) => n);
   if (regs.length >= 5) out.push({ id: "regiones", icon: "mapa", nombre: "Regiones", desc: `Dónde está cada una de las ${regs.length}`, modos: calle ? ["nombres", "calle"] : ["nombres"] });
   // Cada país enseña sus propios temas: primero los que más dan de sí. Los de una sola pista van juntos
-  const sueltas = [], temas = [], todas = allTips(slug, true).filter((t) => !t.main && t.links.length);
+  const sueltas = [], temas = [], todas = todasTips(slug, true).filter((t) => !t.main && t.links.length);
   for (const [id, icon, nombre] of SUBTEMAS) {
     const l = todas.filter((t) => subDe(t) === id), lam = laminasDe(slug, id), rec = recortes(slug, id);
     if (l.length < 2 && !lam.length && !rec.length) { sueltas.push(...l); continue; }
     if (id === "codigos-zona" && (cod[k] || suyos) && l.length < 2) { sueltas.push(...l); continue; }
-    const modos = [rec.length && "piezas", l.length >= 2 && "pistas", (lam.length || rec.length) && calle && "calle"].filter(Boolean);
+    const deLM = l.filter((t) => t.lm).length;
+    // Con sitios elegidos a mano, a practicar en todos ellos. Soltarte en una calle cualquiera, solo si no hay otra cosa
+    const modos = [l.length >= 2 && "sitios", rec.length && "piezas", l.length >= 2 && "pistas", !deLM && (lam.length || rec.length) && calle && "calle"].filter(Boolean);
     if (!modos.length) { sueltas.push(...l); continue; }
-    const piezas = rec.reduce((a, [, x]) => a + x.r.length, 0), sitios = l.reduce((a, t) => a + t.links.length, 0);
-    temas.push({ id: "st:" + id, icon, nombre, modos, peso: l.length + lam.length * 3 + piezas, desc: [piezas && `${piezas} para distinguir`, l.length && `${l.length} ${l.length === 1 ? "pista" : "pistas"}, ${sitios} ${sitios === 1 ? "sitio" : "sitios"}`, !piezas && lam.length && `${lam.length} ${lam.length === 1 ? "mapa" : "mapas"}`].filter(Boolean).join(" · ") });
+    const piezas = rec.reduce((a, [, x]) => a + x.r.length, 0), sitios = l.reduce((a, t) => a + (t.lm ? t.lm.k : t.links.length), 0);
+    temas.push({ id: "st:" + id, icon, nombre, modos, foto: (l.find((t) => t.lm && t.img && /Major Bajor|Identify/.test(LM?.autores?.[t.lm.a]?.[0] || "")) || l.find((t) => t.img) || lam[0] || {}).img || null, peso: l.length + lam.length * 3 + piezas, desc: [piezas && `${piezas} para distinguir`, l.length && `${l.length} ${l.length === 1 ? "pista" : "pistas"}, ${miles(sitios)} ${sitios === 1 ? "sitio" : "sitios"}`, !piezas && lam.length && `${lam.length} ${lam.length === 1 ? "mapa" : "mapas"}`].filter(Boolean).join(" · ") });
   }
+  // Los prefijos de siempre se practican en los sitios donde se ve un teléfono, y no van dos veces
+  const tel = temas.findIndex((t) => t.id === "st:codigos-zona"), cods = out.find((t) => t.id === "codigos" || t.id === "p:codigos2");
+  if (cods && tel >= 0 && temas[tel].modos[0] === "sitios") { const t = temas.splice(tel, 1)[0]; cods.modos = ["sitios", ...cods.modos.filter((x) => x !== "calle")]; cods.foto = t.foto; cods.desc += ` · ${t.desc}`; }
   out.push(...temas.sort((a, b) => b.peso - a.peso));
   sueltas.push(...todas.filter((t) => !subDe(t)));
   VARIOS[slug] = new Set(sueltas.map((t) => t.key));
   if (sueltas.length >= 2) out.push({ id: "st:varios", icon: "mezcla", nombre: "Cosas sueltas", desc: `${sueltas.length} pistas de un solo sitio`, modos: ["pistas"] });
   return out;
 }
-const temasHTML = (slug, l) => (l.length ? `<h2 class="center">Mapas por tema</h2><div class="temas">${l.map((t) => { const b = record(`tema:${slug}:${t.id}`); return `<button class="carta" data-tema="${t.id}">${ic(t.icon)}<b>${esc(t.nombre)}</b><span>${esc(t.desc)}${b ? `<br>Lo mejor: ${b} %` : ""}</span></button>`; }).join("")}</div>` : "");
+const temasHTML = (slug, l) => {
+  if (!l.length) return "";
+  const carta = (t) => { const b = record(`tema:${slug}:${t.id}`); return fichaHTML(`data-tema="${t.id}"`, t.icon, t.nombre, `${esc(t.desc)}${b ? `<br>Lo mejor: ${b} %` : ""}`, t.foto, colorTema(t.id)); };
+  const calle = l.filter((t) => t.modos[0] === "sitios" || t.foto), datos = l.filter((t) => !calle.includes(t));
+  return `${calle.length ? `<h2>¿Qué quieres practicar?</h2><p class="small muted">En Street View, en sitios de ${esc(countryName(slug))} donde se ve.</p><div class="fichas">${calle.map(carta).join("")}</div>` : ""}${datos.length ? `<h2>Mapas para aprenderse</h2><div class="fichas">${datos.map(carta).join("")}</div>` : ""}`;
+};
 function ataTemas(slug, l) { app.querySelectorAll("[data-tema]").forEach((b) => (b.onclick = () => abreTema(slug, l.find((t) => t.id === b.dataset.tema)))); }
 
 /* ---------------- Todos los mapas, por clase ---------------- */
@@ -116,7 +126,7 @@ async function renderMapas(clase) {
 }
 
 /* ---------------- La chuleta ---------------- */
-const MODOS = { calle: "En Street View", numeros: "Con números", tabla: "¿De dónde es?", nombres: "Con los nombres", piezas: "Distinguirlas", pistas: "Pista a pista" };
+const MODOS = { sitios: "Practicar en Street View", calle: "En una calle cualquiera", numeros: "Con números", tabla: "¿De dónde es?", nombres: "Con los nombres", piezas: "Distinguirlas", pistas: "Aprenderlas de dos en dos" };
 // Un trozo de una lámina, ampliado
 function recorteHTML(img, l, [x, y, w, h], alto) {
   const k = Math.min(alto / h, 280 / w), px = (n) => (n * k).toFixed(1) + "px";
@@ -150,7 +160,7 @@ async function abreTema(slug, tema) {
   if (tema.id.startsWith("st:")) {
     const c = tema.id.slice(3), l = pistasZona(slug, c), rec = recortes(slug, c);
     // Los mapas de la guía sobre lo mismo van primero: son la mejor chuleta
-    const hoja = (t) => `<div class="guide-tip">${t.img ? `<div class="clue" data-zoom>${imgHTML(t.img)}</div>` : ""}<div class="body">${tipTextHTML(t)}</div></div>`;
+    const hoja = (t) => `<div class="guide-tip">${t.img ? `<div class="clue" data-zoom>${imgHTML(t.img)}</div>` : ""}<div class="body">${tipTextHTML(t)}${autorHTML(t)}</div></div>`;
     cuerpo.innerHTML = `${rec.map(([img, x]) => `<div class="piezas">${x.r.map((q) => `<figure>${recorteHTML(img, x, q, 150)}<figcaption>${esc(q.slice(4).join(", "))}</figcaption></figure>`).join("")}</div>`).join("")}<div class="hojas">${[...laminasDe(slug, c), ...l].map(hoja).join("")}<p class="small muted">Contenido de Plonk It (plonkit.net), licencia CC BY-NC-SA 4.0.</p></div>`;
     return fillTranslations(cuerpo);
   }
@@ -246,6 +256,7 @@ function ajustaLetrero(caja) {
 const EN_RONDA = 10;
 async function empezarTema(slug, tema, modo = tema.modos[0]) {
   if (starting || session) return;
+  if (modo === "sitios") return empezarSitios(slug, tema);
   if (modo === "pistas") return empezarPistasZona(slug, tema);
   if (modo === "calle") return empezarCalle(slug, tema);
   starting = true; const tab = currentTab;
@@ -319,6 +330,21 @@ function finTema(t) {
     <button class="btn" id="otra">Otra ronda</button><div style="height:12px"></div><div class="row"><button class="btn ghost" id="chu">Ver la chuleta</button><button class="btn ghost" id="home">Salir</button></div></div>`;
   $("#otra").onclick = () => empezarTema(t.slug, t.tema, t.modo); $("#chu").onclick = () => abreTema(t.slug, t.tema); $("#home").onclick = () => (nav.tab === "mapas" ? go("mapas", nav.arg) : go("country", t.slug));
 }
+// Todos los sitios de un tema, uno detrás de otro y sin repetir: «los aisladores de Brasil»
+const POR_RONDA = 15;
+async function empezarSitios(slug, tema) {
+  if (starting || session) return;
+  starting = true; const tab = currentTab;
+  try {
+    loadingScreen("Preparando…");
+    if (!(await countryMap(slug)) || !(await mapaListo())) { toast("No se pudo cargar el mapa. Prueba en un rato"); return go("country", slug); }
+    if (currentTab !== tab) return;
+    const l = antesNuevas(shuffle(pistasZona(slug, tema.id.startsWith("st:") ? tema.id.slice(3) : "codigos-zona"))), cola = [], veces = new Map();
+    for (let v = 0; cola.length < 40 && v < 20; v++) for (const t of l) { const n = t.lm ? t.lm.k - ((S.lmv || {})[t.key] || 0) : t.links.length; if (cola.length < 40 && (v === 0 || n > v)) cola.push(t); }
+    if (!cola.length) { toast("No hay sitios de esto ahora mismo"); return go("country", slug); }
+    beginSession({ mode: "practice", queue: cola.map((t) => ({ type: "practice", key: t.key, q: "mapa" })), pool: [slug], catId: CATS.some((c) => c.id === tema.icon) ? tema.icon : "mezcla", countries: [slug], tema: { slug, tema: { ...tema, modos: ["sitios"] } }, goal: Math.min(POR_RONDA, cola.length), label: `${countryName(slug)}: ${enMinuscula(tema.nombre)}` });
+  } finally { starting = false; }
+}
 // Las pistas de zona de un tema, en Street View: cada una sale en varios de sus sitios
 async function empezarPistasZona(slug, tema) {
   if (starting || session) return;
@@ -334,7 +360,7 @@ async function empezarPistasZona(slug, tema) {
       for (const t of par) if (!S.learned[t.key]) queue.push({ type: "intro", learn: true, key: t.key });
       queue.push(...shuffle([...par]).map((t) => ({ type: "practice", key: t.key, q: "mapa" })));
     }
-    queue.push(...shuffle(elegidas.filter((t) => t.links.length > 1)).slice(0, 5).map((t) => ({ type: "practice", key: t.key, q: "mapa" })));
+    queue.push(...shuffle(elegidas.filter((t) => (t.lm ? t.lm.k : t.links.length) > 1)).slice(0, 5).map((t) => ({ type: "practice", key: t.key, q: "mapa" })));
     beginSession({ mode: "practice", queue, pool: [slug], catId: CATS.some((c) => c.id === tema.icon) ? tema.icon : "mezcla", countries: [slug], tema: { slug, tema }, goal: queue.filter((q) => q.type !== "intro").length, label: `${countryName(slug)}: ${enMinuscula(tema.nombre)}` });
   } finally { starting = false; }
 }
